@@ -101,7 +101,7 @@ static class Boots
     static Boot Make(bool machine, string list, string entry, string command, string file)
     {
         FileVersionInfo v = Svcs.Info(file); string name = null; if (v != null) { name = (v.ProductName ?? "").Trim(); if (name == "" || name.IndexOf("Operating System", StringComparison.OrdinalIgnoreCase) >= 0) name = (v.FileDescription ?? "").Trim(); }
-        if (name != null && (name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) || name.Equals("Update", StringComparison.OrdinalIgnoreCase) || name.StartsWith("Squirrel", StringComparison.OrdinalIgnoreCase))) name = entry; if (list == "StartupFolder") name = Path.GetFileNameWithoutExtension(entry); if (string.IsNullOrEmpty(name)) name = entry;
+        if (name != null && (name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) || name.Equals("Update", StringComparison.OrdinalIgnoreCase) || name.StartsWith("Squirrel", StringComparison.OrdinalIgnoreCase))) name = entry; if (list == "StartupFolder") name = Path.GetFileNameWithoutExtension(entry); if (string.IsNullOrEmpty(name)) name = entry; if (entry.StartsWith(Walls.RunName)) name = entry.Substring(Walls.RunName.Length) + " (Core Wall)";
         return new Boot { Key = (machine ? "M|" : "U|") + list + "|" + entry, Name = name, Entry = entry, List = list, Machine = machine, Command = command, File = file, Maker = Svcs.Maker(file), On = IsOn(machine, list, entry), Missing = !File.Exists(file), Source = list == "StartupFolder" ? "Startup Folder" : machine ? "All Users" : "Your Account" };
     }
     static void Runs(List<Boot> all, bool machine, string list, string path)

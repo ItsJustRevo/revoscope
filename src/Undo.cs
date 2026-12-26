@@ -51,7 +51,7 @@ partial class Form1
                 case "Startup App": if (p.Length < 3) { rc = 87; break; } if (p[0] == "M") { Admin("Undo Changes", "--startup " + p[1] + " " + (c.Old == "on" ? "on" : "off") + " \"" + p[2] + "\"", bad, done); return; } rc = Boots.Set(false, p[1], p[2], c.Old == "on"); break;
                 case "Service": Admin("Undo Changes", "--service " + c.Old + " \"" + c.Id + "\"", bad, done); return;
                 case "Cores": UndoCores(c, bad, done); return;
-                case "Leftovers": rc = Leftovers.PutBack(c.Old); break; case "Stale Entry": rc = Stale.PutBack(c.Old); if (rc == 2) { Message("Undo Changes", bad, "The saved copy isn't there anymore. Copies of old drivers are kept for 30 days."); return; } break;
+                case "Wall": rc = UndoWall(c); break; case "Leftovers": rc = Leftovers.PutBack(c.Old); break; case "Stale Entry": rc = Stale.PutBack(c.Old); if (rc == 2) { Message("Undo Changes", bad, "The saved copy isn't there anymore. Copies of old drivers are kept for 30 days."); return; } break;
                 default: rc = 87; break;
             }
         }

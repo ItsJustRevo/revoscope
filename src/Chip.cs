@@ -26,7 +26,7 @@ class ChipView : LiveView
     class Heat { public Brush Top, Left, Right, Glow; }
     class Cell { public CoreInfo Core; public FormattedText Name; public double X, Y; public int Group, At; }
     class Pipe { public double[] P; public int Group; public double Phase; }
-    Iso cpu = new Iso(), gpu = new Iso(); double[] shown, gpuShown; List<Cell> cells; List<Pipe> pipes = new List<Pipe>(); Heat[][] heats; Brush[] tiles; int[] tileOrder; DrawingVisual live, chip; double time; const int Tiles = 6;
+    Iso cpu = new Iso(), gpu = new Iso(); double[] aim, shown, gpuAim, gpuShown; List<Cell> cells; List<Pipe> pipes = new List<Pipe>(); Heat[][] heats; Brush[] tiles; int[] tileOrder; DrawingVisual live, chip; double time; const int Tiles = 6;
     readonly Dictionary<int, FormattedText> digits = new Dictionary<int, FormattedText>(), clocks = new Dictionary<int, FormattedText>();
 
     static Brush Fade(DC a, DC b, double angle) { LinearGradientBrush g = new LinearGradientBrush(Hue(a.A, a.R, a.G, a.B), Hue(b.A, b.R, b.G, b.B), angle); g.Freeze(); return g; }
@@ -98,7 +98,7 @@ class ChipView : LiveView
             Put(d, Middle[0], rx, tall - 20, 30 * t, Text, true, 0); double after = Make(Middle[0], 30 * t, Text, true).Width + 10; Put(d, Middle[1], rx + after, tall - 20, 13 * t + 1, Muted, false, 0); Put(d, Middle[2], rx, tall - 1, 13 * t + 1, Muted, false, 0);
         }
         if (ridge > 0) Temps(new Rect(m, z.Height - ridge, z.Width - 2 * m, ridge - 4), Tints[0], GpuTints[0], GpuTints[2], DC.FromArgb(44, 50, 66), Muted);
-        Paint(1);
+        Paint(0);
     }
     static readonly DC[] GpuTints = { DC.FromArgb(150, 132, 255), DC.FromArgb(214, 150, 226), DC.FromArgb(255, 146, 92) };
     static string Under(Cluster k) { return (k.Temp.HasValue ? k.Temp.Value.ToString("0") + " °C, " : "") + k.Detail; }
@@ -129,7 +129,7 @@ class ChipView : LiveView
     protected override void Tick(double dt) { time += dt; Paint(dt); }
     void Paint(double dt)
     {
-        if (live == null || cells == null) return; Follow(ref shown, Model.Cores.Select(c => c.Use).ToArray(), dt, 6); Follow(ref gpuShown, new[] { D.GpuUse }, dt, 5); double u = cpu.U;
+        if (live == null || cells == null) return; Glide(ref aim, ref shown, Model.Cores.Select(c => c.Use).ToArray(), dt, 9); Glide(ref gpuAim, ref gpuShown, new[] { D.GpuUse }, dt, 8); double u = cpu.U;
         using (DrawingContext d = live.RenderOpen())
         {
             if (flow == null || flow.Length != pipes.Count) flow = pipes.Select(p => p.Phase % 1).ToArray(); int each = 0;

@@ -36,7 +36,7 @@ partial class Form1
     public void SetStyle(int n) { SetLook(n, Setting("Colors" + n, 0)); }
     public void SetLook(int n, int scheme)
     {
-        Color[] old = Skin.All; Skin.Use(n, scheme); foreach (LiveView v in styles) v.Live = false; styles[n] = NewStyle(n); styles[n].D = live; styles[n].Delay = rate + 150; styles[n].Span = Spans[spanBox.SelectedIndex] * 60000;   // a fresh view, so nothing keeps the old colors
+        Color[] old = Skin.All; Skin.Use(n, scheme); foreach (LiveView v in styles) v.Live = false; styles[n] = NewStyle(n); styles[n].D = live; styles[n].Delay = rate + 300; styles[n].Span = Spans[spanBox.SelectedIndex] * 60000;   // a fresh view, so nothing keeps the old colors
         Color[] now = Skin.All; Dictionary<int, Color> map = new Dictionary<int, Color>(); for (int i = 0; i < old.Length; i++) map[old[i].ToArgb()] = now[i];
         SuspendLayout(); Recolor(this, map); ResumeLayout(); graphs[0].Tint = Skin.Accent; liveHost.Child = styles[n]; styleBox.Repaint(); rateBox.Repaint(); spanBox.Repaint(); overlayBox.Repaint(); siteBox.Repaint(); if (styleBox.SelectedIndex != n) styleBox.SelectedIndex = n; colorBox.Repaint(); if (colorBox.SelectedIndex != Skin.Scheme) colorBox.SelectedIndex = Skin.Scheme;
         foreach (Plots p in new Plots[] { graphs[0], graphs[1], gpuView, cpuView, netView, healthView, scoreView }) if (p != null) p.Update(); Invalidate(true);

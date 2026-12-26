@@ -12,7 +12,7 @@ class CityView : LiveView
     static readonly DC[] Tints = { DC.FromArgb(255, 206, 120), DC.FromArgb(124, 214, 255), DC.FromArgb(255, 160, 190), DC.FromArgb(160, 230, 170), DC.FromArgb(200, 170, 255), DC.FromArgb(255, 180, 120), DC.FromArgb(150, 200, 255), DC.FromArgb(230, 220, 150) };
     static readonly DC Big = DC.FromArgb(206, 160, 255);
     class Tower { public CoreInfo Core; public Rect R; public int Cols, Rows, Group; int[] order; public int[] Order { get { if (order == null) { Random r = new Random(Cols * 31 + Rows); order = Enumerable.Range(0, Cols * Rows).OrderBy(n => r.Next()).ToArray(); } return order; } } }
-    List<Tower> towers; Tower gpu; DrawingVisual lights, cars; double[] shown; double time, road, ground, wide;
+    List<Tower> towers; Tower gpu; DrawingVisual lights, cars; double[] aim, shown; double time, road, ground, wide;
 
     static Brush Down(DC a, DC b) { LinearGradientBrush g = new LinearGradientBrush(Hue(a.R, a.G, a.B), Hue(b.R, b.G, b.B), 90); g.Freeze(); return g; }
     static Rect Window(Tower t, int n) { double w = t.R.Width / (t.Cols + 0.5), h = t.R.Height / (t.Rows + 0.8); return new Rect(t.R.X + w * (n % t.Cols + 0.42), t.R.Y + h * (n / t.Cols + 0.7), w * 0.62, h * 0.52); }
@@ -47,14 +47,14 @@ class CityView : LiveView
             Put(d, "GPU " + (double.IsNaN(D.GpuUse) ? "" : D.GpuUse.ToString("0") + "%"), gpu.R.X + gpu.R.Width / 2, ground + 14, 12, Fill(Big, 255), true, 1); Put(d, GpuMhz, gpu.R.X + gpu.R.Width / 2, ground + 28, 11, Muted, false, 1);
             for (int i = 0; i < k.Count; i++) { Tower a = towers.First(t => t.Group == i), b = towers.Last(t => t.Group == i); Put(d, k[i].Name + ", " + k[i].Use.ToString("0") + "% busy" + (k[i].Temp.HasValue ? ", " + k[i].Temp.Value.ToString("0") + " °C" : ""), (a.R.X + b.R.Right) / 2, ground + 46, 12, Muted, false, 1); }
         }
-        if (foot > 0) Temps(new Rect(m, h + 2, z.Width - 2 * m, foot - 6), Tints[1], Big, DC.FromArgb(255, 132, 104), Skin.Line, Muted); Paint(1);
+        if (foot > 0) Temps(new Rect(m, h + 2, z.Width - 2 * m, foot - 6), Tints[1], Big, DC.FromArgb(255, 132, 104), Skin.Line, Muted); Paint(0);
     }
 
     protected override void Tick(double dt) { time += dt; Paint(dt); }
     void Paint(double dt)
     {
-        if (lights == null || towers == null) return; double[] goal = towers.Select(t => t.Core.Use).Concat(new[] { D.GpuUse }).ToArray(); bool moved = Follow(ref shown, goal, dt, 5);
-        if (moved || dt >= 1) using (DrawingContext d = lights.RenderOpen())
+        if (lights == null || towers == null) return; double[] goal = towers.Select(t => t.Core.Use).Concat(new[] { D.GpuUse }).ToArray(); bool moved = Glide(ref aim, ref shown, goal, dt, 8);
+        if (moved || dt <= 0) using (DrawingContext d = lights.RenderOpen())
             for (int g = 0; g <= Model.Clusters.Count; g++)
             {
                 bool big = g == Model.Clusters.Count; StreamGeometry s = new StreamGeometry();
@@ -78,7 +78,7 @@ class ReactorView : LiveView
     static readonly DC Hot = DC.FromArgb(255, 150, 84), White = DC.FromArgb(255, 255, 255), Plasma = DC.FromArgb(176, 128, 255);
     class Rod { public CoreInfo Core; public Rect R; public int Group; }
     Brush emberMade; Brush ember { get { return emberMade ?? (emberMade = Rounded(DC.FromArgb(255, 138, 56))); } } double[] rise; List<Rod> rods; Rect pool;
-    static Brush Rounded(DC t) { DC a = Mix(t, DC.FromArgb(255, 250, 220), 0.75), b = Mix(t, DC.FromArgb(60, 14, 6), 0.45); LinearGradientBrush f = new LinearGradientBrush(new GradientStopCollection { new GradientStop(Hue(b.R, b.G, b.B), 0), new GradientStop(Hue(a.R, a.G, a.B), 0.42), new GradientStop(Hue(t.R, t.G, t.B), 0.62), new GradientStop(Hue(b.R, b.G, b.B), 1) }, 0); f.Freeze(); return f; } DrawingVisual live; double[] shown; double time, turn; Point ring; double radius; Brush[] fills, halos;
+    static Brush Rounded(DC t) { DC a = Mix(t, DC.FromArgb(255, 250, 220), 0.75), b = Mix(t, DC.FromArgb(60, 14, 6), 0.45); LinearGradientBrush f = new LinearGradientBrush(new GradientStopCollection { new GradientStop(Hue(b.R, b.G, b.B), 0), new GradientStop(Hue(a.R, a.G, a.B), 0.42), new GradientStop(Hue(t.R, t.G, t.B), 0.62), new GradientStop(Hue(b.R, b.G, b.B), 1) }, 0); f.Freeze(); return f; } DrawingVisual live; double[] aim, shown; double time, turn; Point ring; double radius; Brush[] fills, halos;
 
     protected override void Draw(Size z)
     {
@@ -116,14 +116,14 @@ class ReactorView : LiveView
             Put(d, Gpu[0], ring.X, ring.Y + radius * 0.10, radius * 0.42, Text, true, 1); Put(d, double.IsNaN(D.GpuUse) ? "" : D.GpuUse.ToString("0") + "% busy", ring.X, ring.Y + radius * 0.30, Math.Max(11, radius * 0.11), Muted, false, 1);
             double y = ring.Y + radius + 26; string t = (double.IsNaN(D.HotT) ? "" : "Hot spot " + Deg(D.HotT) + "    ") + (double.IsNaN(D.MemT) ? "" : "Memory " + Deg(D.MemT)); Put(d, t, ring.X, y, 13.5, Text, true, 1); LiveCard p = Cards.FirstOrDefault(c => c.Title == "GPU Power"), v = Cards.FirstOrDefault(c => c.Title == "Video Memory"); Put(d, (p == null ? "" : Hub.Format(p.Type, p.Now) + "    ") + (GpuMhz.Length > 0 ? GpuMhz + "    " : "") + (v == null || !v.Now.HasValue ? "" : (v.Now.Value / 1024).ToString("0.0") + " GB VRAM"), ring.X, y + 20, 12.5, Muted, false, 1);
         }
-        if (foot > 0) Temps(new Rect(m, h + 2, z.Width - 2 * m, foot - 6), Tints[0], Plasma, Hot, Skin.Line, Muted); Paint(1);
+        if (foot > 0) Temps(new Rect(m, h + 2, z.Width - 2 * m, foot - 6), Tints[0], Plasma, Hot, Skin.Line, Muted); Paint(0);
     }
 
     static Point On(Point c, double r, double a) { return new Point(c.X + r * Math.Cos(a), c.Y + r * Math.Sin(a)); }
     protected override void Tick(double dt) { time += dt; Paint(dt); }
     void Paint(double dt)
     {
-        if (live == null || rods == null) return; Follow(ref shown, rods.Select(r => r.Core.Use).Concat(new[] { D.GpuUse }).ToArray(), dt, 5); double g = Math.Max(0, Math.Min(100, shown[rods.Count])); if (dt < 1) turn += dt * (0.25 + g / 45);
+        if (live == null || rods == null) return; Glide(ref aim, ref shown, rods.Select(r => r.Core.Use).Concat(new[] { D.GpuUse }).ToArray(), dt, 8); double g = Math.Max(0, Math.Min(100, shown[rods.Count])); if (dt < 1) turn += dt * (0.25 + g / 45);
         using (DrawingContext d = live.RenderOpen())
         {
             d.PushClip(new RectangleGeometry(pool, 8, 8)); double glow = Math.Min(1, Model.Use / 60) * (0.9 + 0.1 * Math.Sin(time * 1.7)); RadialGradientBrush blue = new RadialGradientBrush(Hue((byte)(36 + 130 * glow), 40, 170, 255), Hue(0, 10, 60, 120)); blue.Freeze(); d.DrawEllipse(blue, null, new Point(pool.X + pool.Width / 2, pool.Bottom - pool.Height * 0.3), pool.Width * 0.62, pool.Height * 0.75);
@@ -146,7 +146,7 @@ class ReactorView : LiveView
 class TerminalView : LiveView
 {
     static readonly DC Green = DC.FromArgb(118, 255, 140), Amber = DC.FromArgb(255, 200, 84), Red = DC.FromArgb(255, 112, 92), Dim = DC.FromArgb(24, 62, 32), Cyan = DC.FromArgb(120, 230, 230);
-    class Line { public CoreInfo Core; public double X, Y, W, H; } List<Line> lines; Line gpu; DrawingVisual live, beam; double[] shown; double time; Size size; const int Blocks = 24;
+    class Line { public CoreInfo Core; public double X, Y, W, H; } List<Line> lines; Line gpu; DrawingVisual live, beam; double[] aim, shown; double time; Size size; const int Blocks = 24;
 
     static void Frame2(DrawingContext d, Rect r, string title) { Pen p = Stroke(DC.FromArgb(52, 128, 66), 1.4, false); d.DrawRectangle(null, p, r); double w = Make(" " + title + " ", 13, Text, true).Width; d.DrawRectangle(Back, null, new Rect(r.X + 14, r.Y - 9, w, 18)); Put(d, " " + title + " ", r.X + 14, r.Y + 4.5, 13, Fill(Green, 255), true, 0); }
 
@@ -155,7 +155,7 @@ class TerminalView : LiveView
         Family = "Consolas"; try { Screen(z); } finally { Family = null; }
         if (Foot > 0) { Family = "Consolas"; try { Temps(new Rect(34, z.Height - Foot + 6, z.Width - 68, Foot - 24), Cyan, Green, Amber, Dim, Muted); } finally { Family = null; } }
         using (DrawingContext d = Layer()) { Pen s = Stroke(DC.FromArgb(46, 0, 0, 0), 1, false); for (double y = 1.5; y < z.Height; y += 3) d.DrawLine(s, new Point(0, y), new Point(z.Width, y)); RadialGradientBrush v = new RadialGradientBrush(Hue(0, 0, 0, 0), Hue(70, 0, 0, 0)) { RadiusX = 0.8, RadiusY = 0.8 }; v.Freeze(); d.DrawRectangle(v, null, new Rect(z)); }
-        using (DrawingContext d = Layer()) { } beam = Last; Paint(1);
+        using (DrawingContext d = Layer()) { } beam = Last; Paint(0);
     }
     double Foot { get { return size.Height > 460 ? Math.Min(156, size.Height * 0.24) : 0; } }
 
@@ -185,8 +185,8 @@ class TerminalView : LiveView
     static void Bar(DrawingContext d, Line l, double v, int blocks) { double w = l.W / blocks; double lit = v / 100 * blocks; for (int i = 0; i < blocks; i++) { DC c = i >= blocks * 0.85 ? Red : i >= blocks * 0.6 ? Amber : Green; double on = Math.Max(i == 0 ? 0.35 : 0, Math.Min(1, lit - i)); Rect r = new Rect(l.X + i * w, l.Y, w * 0.74, l.H); d.DrawRectangle(Solid(Dim.R, Dim.G, Dim.B), null, r); if (on > 0.02) d.DrawRectangle(Fill(c, (byte)(60 + 195 * on)), null, r); } }
     void Paint(double dt)
     {
-        if (live == null || beam == null || lines == null) return; bool moved = Follow(ref shown, lines.Select(l => l.Core.Use).Concat(new[] { D.GpuUse }).ToArray(), dt, 7);
-        if (moved || dt >= 1) using (DrawingContext d = live.RenderOpen()) { for (int i = 0; i < lines.Count; i++) Bar(d, lines[i], shown[i], lines[i].W > 150 ? Blocks : 12); Bar(d, gpu, shown[lines.Count], 32); }
+        if (live == null || beam == null || lines == null) return; bool moved = Glide(ref aim, ref shown, lines.Select(l => l.Core.Use).Concat(new[] { D.GpuUse }).ToArray(), dt, 9);
+        if (moved || dt <= 0) using (DrawingContext d = live.RenderOpen()) { for (int i = 0; i < lines.Count; i++) Bar(d, lines[i], shown[i], lines[i].W > 150 ? Blocks : 12); Bar(d, gpu, shown[lines.Count], 32); }
         using (DrawingContext d = beam.RenderOpen()) { double y = time * 90 % (size.Height + 160) - 80; LinearGradientBrush b = new LinearGradientBrush(new GradientStopCollection { new GradientStop(Hue(0, 120, 255, 140), 0), new GradientStop(Hue(20, 120, 255, 140), 0.8), new GradientStop(Hue(0, 120, 255, 140), 1) }, 90); b.Freeze(); d.PushClip(new RectangleGeometry(new Rect(size))); d.DrawRectangle(b, null, new Rect(0, y, size.Width, 80)); d.Pop(); }
     }
 }

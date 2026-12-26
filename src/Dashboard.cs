@@ -19,7 +19,7 @@ using System.Windows.Forms;
 using System.Windows.Forms.Integration;
 using Microsoft.Win32;
 
-[assembly: AssemblyVersion("1.16.0.0")]
+[assembly: AssemblyVersion("1.17.0.0")]
 [assembly: AssemblyTitle("RevoScope")]
 [assembly: AssemblyProduct("RevoScope")]
 
@@ -259,7 +259,7 @@ partial class Form1 : Form
         foreach (Button b in modes.Concat(new[] { reset, copyButton, saveButton })) { b.AutoSize = true; Flat(b); }
         copyButton.Visible = saveButton.Visible = false;
         string[] modeText = { "Overall", "Cores", "Threads" }; for (int i = 0; i < 3; i++) { int n = i; modes[i].Text = modeText[i]; modes[i].Click += delegate { SetMode(n); }; }
-        Drop(rateBox, "Update rate", Rates.Select(q => "Update - " + (q / 1000.0) + " s").ToArray(), Skin.S(120)); BuildShell();
+        Drop(rateBox, "Refresh rate", Rates.Select(q => "Refresh - " + (q / 1000.0) + " s").ToArray(), Skin.S(120)); BuildShell();
         Drop(spanBox, "Graph length", Spans.Select(q => "Graph - " + q + (q == 1 ? " Minute" : " Minutes")).ToArray(), Skin.S(130)); spanBox.Margin = new Padding(0, Skin.S(3), Skin.S(6), 0);
         rateBox.SelectedIndex = Math.Max(0, Array.IndexOf(Rates, Setting("Rate", 500))); spanBox.SelectedIndex = Math.Max(0, Array.IndexOf(Spans, Setting("GraphMinutes", 1)));
         rateBox.SelectedIndexChanged += delegate { SetRate(Rates[rateBox.SelectedIndex]); Remember("Rate", rate); }; spanBox.SelectedIndexChanged += delegate { SetSpan(); Remember("GraphMinutes", Spans[spanBox.SelectedIndex]); };
@@ -310,7 +310,7 @@ partial class Form1 : Form
         ContextMenuStrip menu = new ContextMenuStrip();
         menu.Items.Add("Open", null, delegate { Reveal(); });
         ToolStripMenuItem auto = new ToolStripMenuItem("Start with Windows"); auto.Click += delegate { SetAutoStart(!AutoStart()); }; menu.Opening += delegate { auto.Checked = AutoStart(); };
-        menu.Items.Add(auto); menu.Items.Add(new ToolStripSeparator()); menu.Items.Add("Exit", null, delegate { Quit(); });
+        menu.Items.Add(auto); menu.Items.Add(new ToolStripSeparator()); menu.Items.Add("Exit", null, delegate { Quit(); }); BuildUpdates(menu);
         tray.Icon = new Icon(Icon, SystemInformation.SmallIconSize); tray.Text = "RevoScope"; tray.ContextMenuStrip = menu; tray.Visible = true;
         tray.MouseClick += delegate(object o, MouseEventArgs e) { if (e.Button == MouseButtons.Left) Reveal(); };
 
@@ -346,6 +346,9 @@ partial class Form1 : Form
         Option("Start with Windows", auto, true, delegate { SetAutoStart(!auto); });
         Option("Start Hidden in Tray", Setting("StartHidden", 1) == 1, auto, delegate { Remember("StartHidden", 1 - Setting("StartHidden", 1)); SetAutoStart(true); });
         Option("Alerts (Heat, Stopped Fans, Stuck Programs)", alerts.Checked, true, delegate { alerts.Checked = !alerts.Checked; });
+        optionMenu.Items.Add(new ToolStripSeparator());
+        Option("Check for Updates Automatically", Setting("CheckUpdates", 1) == 1, true, delegate { Remember("CheckUpdates", 1 - Setting("CheckUpdates", 1)); if (Setting("CheckUpdates", 1) == 1) LookForUpdate(false); });
+        Option(newer != null ? "Update to " + newer.V : "Check for Updates Now (You Have " + Updates.Mine + ")", false, true, delegate { if (newer != null) ShowUpdate(); else LookForUpdate(true); });
         optionMenu.Items.Add(new ToolStripSeparator()); Option("Exit", false, true, delegate { Quit(); }); optionMenu.Show(options, new Point(Skin.S(12), 0), ToolStripDropDownDirection.AboveRight); return optionMenu;
     }
     void Option(string text, bool on, bool can, Action act) { ToolStripMenuItem i = new ToolStripMenuItem((on ? "\u2713  " : "      ") + text) { ForeColor = on && can ? Skin.Accent : Skin.Text, BackColor = Skin.Panel, Enabled = can, Checked = on, AccessibleName = text + (on ? ", on" : "") }; i.Click += delegate { act(); }; optionMenu.Items.Add(i); }
@@ -359,6 +362,7 @@ partial class Form1 : Form
             if (closing) return;
             try { BeginInvoke((Action)delegate { Apply(s); }); } catch { return; }
             int left = s == null || !s.Ready ? 1500 : Math.Max(30, every - (int)took.ElapsedMilliseconds);
+            if (live && s != null && s.Ready && Clock.Now - s.Updated < every * 3) left = (int)Math.Max(30, Math.Min(every, s.Updated + every + 60 - Clock.Now));   // ask just after the service has fresh readings, so the graphs never wait for one
             for (; left > 0 && !closing && (live || !showing); left -= 100) Thread.Sleep(Math.Min(100, left));   // wakes early when the window is opened
         }
     }
@@ -498,7 +502,7 @@ partial class Form1 : Form
 
     void SetRate(int ms)
     {
-        rate = ms; int cpu = Math.Max(500, ms); foreach (Graph q in graphs) q.Delay = ms + 150; gpuView.Delay = ms + 150; foreach (LiveView q in styles) q.Delay = ms + 150;   // Windows can't measure CPU usage well in under half a second
+        rate = ms; int cpu = Math.Max(500, ms); foreach (Graph q in graphs) q.Delay = ms + 300; gpuView.Delay = ms + 300; foreach (LiveView q in styles) q.Delay = ms + 300;   // Windows can't measure CPU usage well in under half a second
         if (cpuView != null && (tick.Interval != cpu || !tick.Enabled)) { cpuView.Model.Filled = 0; cpuView.Model.Seconds = cpu / 1000.0; tick.Interval = cpu; }
     }
 
@@ -517,7 +521,7 @@ partial class Form1 : Form
                 using (MemoryStream m = new MemoryStream()) { e.Save(m); using (Image i = Image.FromStream(m)) { Point p = h.PointToScreen(Point.Empty); g.DrawImage(i, p.X - Left, p.Y - Top, h.Width, h.Height); } }
             }
             b.Save(file); if (optionMenu.Visible) using (Bitmap c = new Bitmap(optionMenu.Width, optionMenu.Height)) { optionMenu.DrawToBitmap(c, new Rectangle(Point.Empty, c.Size)); c.Save(file + ".menu.png"); } if (overlay != null) using (Bitmap c = new Bitmap(overlay.Width, overlay.Height)) { overlay.DrawToBitmap(c, new Rectangle(Point.Empty, c.Size)); c.Save(file + ".overlay.png"); }
-            Plots q = view == 1 ? (Plots)cpuView : view == 3 ? (Plots)gpuView : view == 6 ? (Plots)styles[Skin.Style] : view == 7 ? (Plots)netView : view == 8 ? (Plots)healthView : view == 9 ? (Plots)scoreView : graphs[0]; File.WriteAllText(file + ".txt", (q.Frames / q.Seconds).ToString("0.0") + " fps, longest gap " + q.Worst.ToString("0") + " ms, gaps over 30 ms: " + q.Slow + " of " + q.Frames);
+            Plots q = view == 1 ? (Plots)cpuView : view == 3 ? (Plots)gpuView : view == 6 ? (Plots)styles[Skin.Style] : view == 7 ? (Plots)netView : view == 8 ? (Plots)healthView : view == 9 ? (Plots)scoreView : graphs[0]; File.WriteAllText(file + ".txt", (q.Frames / q.Seconds).ToString("0.0") + " fps, longest gap " + q.Worst.ToString("0") + " ms, gaps over 30 ms: " + q.Slow + " of " + q.Frames + ", largest core move in one frame " + LiveView.Jump.ToString("0.0") + " of 100, graph ran out in " + q.Late + " frames, by up to " + q.Missing.ToString("0") + " ms");
         }
     }
 
@@ -616,7 +620,7 @@ static class App
         {
             Form1.TestMode = args.Contains("gametest") ? 2 : 1; Form1 f = new Form1(false); System.Windows.Forms.Timer t = new System.Windows.Forms.Timer { Interval = args.Contains("gametest") ? 55000 : args.Contains("speed") ? 32000 : args.Contains("wei") ? 140000 : args.Contains("score") ? 48000 : args.Contains("capture") ? 34000 : args.Contains("soak") ? 250000 : 20000 };
             t.Tick += delegate { t.Stop(); f.Shoot(args[1]); f.Close(); };
-            if (args.Length > 2) f.Shown += delegate { if (args[2].StartsWith("live")) { f.SetView(6); f.SetLook(args[2][4] - '0', args.Length > 3 && args[3][0] == 'c' ? args[3][1] - '0' : 0); if (args.Contains("soak")) f.Soak(args[1] + ".soak.txt"); } else if (args[2] == "main") f.SetView(0); else if (args[2] == "specs") f.SetView(2); else if (args[2] == "gpu") f.SetView(3); else if (args[2] == "procs") f.SetView(4); else if (args[2] == "games") f.SetView(5); else if (args[2] == "preview") { f.SetView(5); Later(3000, f.TestPreview); } else if (args[2] == "capture") f.CaptureTest(int.Parse(args[3])); else if (args[2] == "frames") f.SelfTest(args.Length > 3 ? int.Parse(args[3]) : 0); else if (args[2] == "options") Later(18000, delegate { f.ShowOptions(); }); else if (args[2] == "net") { f.SetView(7); if (args.Contains("libre")) f.UseSite(1); if (args.Contains("speed")) Later(3000, f.RunSpeed); } else if (args[2] == "health") f.SetView(8); else if (args[2] == "score") { f.SetView(9); if (args.Contains("wei")) Later(3000, f.RunWei); else Later(3000, f.RunScore); } else { f.SetView(1); f.SetMode(int.Parse(args[2])); } };
+            if (args.Length > 2) f.Shown += delegate { if (args[2].StartsWith("live")) { f.SetView(6); f.SetLook(args[2][4] - '0', args.Length > 3 && args[3][0] == 'c' ? args[3][1] - '0' : 0); if (args.Contains("soak")) f.Soak(args[1] + ".soak.txt"); } else if (args[2] == "main") f.SetView(0); else if (args[2] == "specs") f.SetView(2); else if (args[2] == "gpu") f.SetView(3); else if (args[2] == "procs") f.SetView(4); else if (args[2] == "games") f.SetView(5); else if (args[2] == "update") { f.TestUpdate(); Later(16000, delegate { using (Form d = f.TestDialog()) using (Bitmap b = new Bitmap(d.Width, d.Height)) { d.DrawToBitmap(b, new Rectangle(Point.Empty, b.Size)); b.Save(args[1] + ".dialog.png"); } f.ShowOptions(); }); } else if (args[2] == "preview") { f.SetView(5); Later(3000, f.TestPreview); } else if (args[2] == "capture") f.CaptureTest(int.Parse(args[3])); else if (args[2] == "frames") f.SelfTest(args.Length > 3 ? int.Parse(args[3]) : 0); else if (args[2] == "options") Later(18000, delegate { f.ShowOptions(); }); else if (args[2] == "net") { f.SetView(7); if (args.Contains("libre")) f.UseSite(1); if (args.Contains("speed")) Later(3000, f.RunSpeed); } else if (args[2] == "health") f.SetView(8); else if (args[2] == "score") { f.SetView(9); if (args.Contains("wei")) Later(3000, f.RunWei); else Later(3000, f.RunScore); } else { f.SetView(1); f.SetMode(int.Parse(args[2])); } };
             t.Start(); Application.Run(f); return;
         }
         bool first;

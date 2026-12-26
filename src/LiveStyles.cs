@@ -17,7 +17,7 @@ abstract class LiveView : Plots
 {
     public LiveData D;
     protected CpuModel Model { get { return D.Model; } }
-    protected Hist Data { get { return D.Data; } }
+    protected Hist Data { get { return D.Data; } } protected override Hist Source { get { return D == null ? null : D.Data; } }
     protected List<LiveCard> Cards { get { return D.Cards; } }
     protected string Head { get { return D.Head; } }
     protected string[] Cpu { get { return D.Cpu; } }
@@ -64,6 +64,9 @@ abstract class LiveView : Plots
         using (DrawingContext d = Layer()) for (int i = 0; i < order.Length; i++) Put(d, names[order[i]] + " " + Deg(now[order[i]]), r.Right + 10, spot[i], 13, Fill(c[order[i]], 255), true, 0);
     }
 
+    // The same, but starting gently as well as stopping gently: blocks that rise and fall glide from one reading to the next.
+    protected static bool Glide(ref double[] aim, ref double[] shown, double[] goal, double dt, double speed) { double[] was = shown, copy = Form1.TestMode != 0 && shown != null ? (double[])shown.Clone() : null; bool a = Follow(ref aim, goal, dt, speed), b = Follow(ref shown, aim, dt, speed); if (copy != null && copy.Length == shown.Length) for (int i = 0; i < copy.Length; i++) Jump = Math.Max(Jump, Math.Abs(copy[i] - shown[i])); return a || b || was != shown; }
+    public static double Jump;   // read by test mode: the largest move in one frame
     protected static bool Follow(ref double[] shown, double[] goal, double dt, double speed)   // eases shown values towards the latest ones, true while something moves
     {
         if (shown == null || shown.Length != goal.Length) { shown = new double[goal.Length]; }

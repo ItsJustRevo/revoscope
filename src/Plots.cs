@@ -1,6 +1,8 @@
 // RevoScope - GPU-drawn graphs (WPF, part of Windows). Lines are built once per reading and then only slid along,
 // 60 or more times a second, so scrolling is smooth and cheap. Nothing is drawn while the window is hidden.
 using System;
+using System.Threading;
+using System.Diagnostics;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -28,6 +30,7 @@ class Hist
         if (!tracks.TryGetValue(id, out a)) { a = new float[Cap]; for (int i = 0; i < Cap; i++) a[i] = float.NaN; tracks[id] = a; }
         a[head] = (float)v;
     }
+    public double Latest { get { return Count == 0 ? double.NaN : time[At(Count - 1)]; } }
     public void End() { head = (head + 1) % Cap; if (Count < Cap) Count++; }
     int At(int i) { return (head - Count + i + Cap) % Cap; }
     public List<Point> Points(string id, double from, double bucket)   // X is the time, Y the value. Dense data keeps each bucket's low and high.
@@ -46,6 +49,56 @@ class Hist
     }
 }
 
+// The clock every animation follows. WPF's own Rendering event waits on a coarse 16 ms timer, so its frames come 5 and 27 ms apart.
+// This counts the refreshes of the screen the window is on instead, and draws on every second or third one: 60 to 100 evenly spaced frames a second.
+static class Beat
+{
+    [StructLayout(LayoutKind.Sequential)] struct Luid { public uint Low; public int High; }
+    [StructLayout(LayoutKind.Sequential)] struct OpenDc { public IntPtr Dc; public uint Adapter; public Luid Id; public uint Source; }
+    [StructLayout(LayoutKind.Sequential)] struct Blank { public uint Adapter, Device, Source; }
+    [StructLayout(LayoutKind.Sequential)] struct Shut { public uint Adapter; }
+    [DllImport("gdi32.dll")] static extern int D3DKMTOpenAdapterFromHdc(ref OpenDc o);
+    [DllImport("gdi32.dll")] static extern int D3DKMTWaitForVerticalBlankEvent(ref Blank b);
+    [DllImport("gdi32.dll")] static extern int D3DKMTCloseAdapter(ref Shut c);
+    [DllImport("gdi32.dll", CharSet = CharSet.Unicode)] static extern IntPtr CreateDC(string driver, string device, string port, IntPtr mode);
+    [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr dc);
+    [DllImport("gdi32.dll")] static extern int GetDeviceCaps(IntPtr dc, int i);
+
+    static readonly List<Plots> on = new List<Plots>(); static readonly Stopwatch clock = Stopwatch.StartNew(); static readonly AutoResetEvent wake = new AutoResetEvent(false);
+    static System.Windows.Threading.Dispatcher ui; static Thread loop; static volatile bool running; static volatile string screen = ""; static int busy; static double looked = -10;
+
+    public static void Add(Plots p)
+    {
+        on.Add(p); running = true; Look(); if (loop == null) { ui = p.Dispatcher; loop = new Thread(Loop) { IsBackground = true, Name = "Animation clock", Priority = ThreadPriority.AboveNormal }; loop.Start(); } wake.Set();
+    }
+    public static void Remove(Plots p) { on.Remove(p); running = on.Count > 0; }
+
+    static void Look()   // which screen is the window on
+    {
+        looked = clock.Elapsed.TotalSeconds; System.Windows.Forms.Form f = System.Windows.Forms.Application.OpenForms.Cast<System.Windows.Forms.Form>().FirstOrDefault(x => x is Form1); screen = (f == null ? System.Windows.Forms.Screen.PrimaryScreen : System.Windows.Forms.Screen.FromControl(f)).DeviceName;
+    }
+    static void Loop()
+    {
+        string at = null; Blank b = new Blank(); int every = 1, n = 0; double hz = 60;
+        while (true)
+        {
+            if (!running) { wake.WaitOne(); continue; }
+            if (at != screen)
+            {
+                if (b.Adapter != 0) { Shut c = new Shut { Adapter = b.Adapter }; D3DKMTCloseAdapter(ref c); b = new Blank(); } at = screen; IntPtr dc = CreateDC(null, at, null, IntPtr.Zero); hz = 60;
+                if (dc != IntPtr.Zero) { int v = GetDeviceCaps(dc, 116); if (v > 1) hz = v; OpenDc o = new OpenDc { Dc = dc }; if (D3DKMTOpenAdapterFromHdc(ref o) == 0) { b.Adapter = o.Adapter; b.Source = o.Source; } DeleteDC(dc); } every = Math.Max(1, (int)Math.Round(hz / 80 + 0.01));
+            }
+            double t0 = clock.Elapsed.TotalMilliseconds; if (b.Adapter == 0 || D3DKMTWaitForVerticalBlankEvent(ref b) != 0) Thread.Sleep(15); else if (clock.Elapsed.TotalMilliseconds - t0 > 200) { }   // no signal, for example while the screen is off
+            if (++n % every != 0 || Interlocked.CompareExchange(ref busy, 1, 0) != 0) continue;
+            try { ui.BeginInvoke(System.Windows.Threading.DispatcherPriority.Send, (Action)Run); } catch { busy = 0; }
+        }
+    }
+    static void Run()
+    {
+        try { TimeSpan t = clock.Elapsed; if (t.TotalSeconds - looked > 1) Look(); foreach (Plots p in on.ToArray()) p.Step(t); } finally { Interlocked.Exchange(ref busy, 0); }
+    }
+}
+
 abstract class Plots : FrameworkElement
 {
     readonly List<Visual> kids = new List<Visual>(); TranslateTransform shift = new TranslateTransform();
@@ -59,6 +112,7 @@ abstract class Plots : FrameworkElement
     protected static Brush Muted { get { return Fill(Skin.Muted, 255); } }
     static Pen Rule { get { return Line(Skin.Line, 1); } }
     protected DrawingVisual Last;   // the layer opened most recently
+    protected virtual Hist Source { get { return null; } } public double Missing; public int Late;   // read by test mode: how far the newest reading was from the right edge
     protected virtual void Tick(double seconds) { }   // called every frame
 
     protected virtual bool Tones { get { return false; } }   // true where the chosen color scheme recolors the drawing
@@ -77,12 +131,11 @@ abstract class Plots : FrameworkElement
     public bool Live
     {
         get { return live; }
-        set { if (live == value) return; live = value; if (value) { Update(); CompositionTarget.Rendering += Frame; } else CompositionTarget.Rendering -= Frame; }
+        set { if (live == value) return; live = value; if (value) { Update(); Beat.Add(this); } else Beat.Remove(this); }
     }
-    void Frame(object o, EventArgs e)
+    public void Step(TimeSpan t)   // one frame, called by Beat
     {
-        TimeSpan t = ((RenderingEventArgs)e).RenderingTime; if ((t - last).TotalMilliseconds < 10) return;   // 60 fps on a 60 Hz screen, about 70 to 85 on faster ones
-        double gap = (t - last).TotalMilliseconds; if (began == TimeSpan.Zero) began = t; Seconds = (t - began).TotalSeconds - 5; if (Seconds > 0) { Frames++; Worst = Math.Max(Worst, gap); if (gap > 30) Slow++; } last = t; Slide(); Skin.Toning = Tones; try { Tick(Math.Max(0.001, Math.Min(0.1, gap / 1000))); } finally { Skin.Toning = false; }
+        double gap = (t - last).TotalMilliseconds; if (began == TimeSpan.Zero) began = t; Seconds = (t - began).TotalSeconds - 5; if (Seconds > 0) { Frames++; Worst = Math.Max(Worst, gap); if (gap > 30) Slow++; } if (Form1.TestMode != 0 && Seconds > 0 && Source != null) { double off = Clock.Now - DelayMs - Source.Latest; if (off > 0) { Late++; Missing = Math.Max(Missing, off); } } last = t; Slide(); Skin.Toning = Tones; try { Tick(Math.Max(0.001, Math.Min(0.1, gap / 1000))); } finally { Skin.Toning = false; }
     }
     // shown slightly in the past, so the next reading is already known and the line glides instead of jumping
     void Slide() { shift.X = width * (1 - (Clock.Now - DelayMs - anchor) / SpanMs); }
@@ -119,7 +172,7 @@ abstract class Plots : FrameworkElement
 
     protected void Curve(Rect r, List<Point> p, double lo, double hi, DC tint, double thick, byte fill)
     {
-        width = r.Width; if (p.Count < 2) return;
+        width = r.Width; if (p.Count < 2) return; p.Add(new Point(p[p.Count - 1].X + 1500, p[p.Count - 1].Y));   // a late reading: the line goes on level for a moment instead of falling short of the edge
         Point[] q = p.Select(x => new Point(r.Left + (x.X - anchor) / SpanMs * r.Width, r.Bottom - (x.Y - lo) / (hi - lo) * r.Height)).ToArray();
         DrawingVisual v = new DrawingVisual { Transform = shift };
         using (DrawingContext d = v.RenderOpen())
@@ -142,7 +195,7 @@ abstract class Plots : FrameworkElement
 // a temperature (or any other reading) on the Sensors page
 class Graph : Plots
 {
-    public string Caption = "", Type = "", Id; public double? Now; public DC Tint = Skin.Accent; public Hist Data;
+    public string Caption = "", Type = "", Id; public double? Now; public DC Tint = Skin.Accent; public Hist Data; protected override Hist Source { get { return Data; } }
     public int Span { set { SpanMs = value; } }
     public int Delay { set { DelayMs = value; } }
 
@@ -252,7 +305,7 @@ class GpuPlot
 // the GPU page: one graph per kind of reading
 class GpuView : Plots
 {
-    public Hist Data; public string GpuName = ""; public List<GpuPlot> Items;
+    public Hist Data; public string GpuName = ""; public List<GpuPlot> Items; protected override Hist Source { get { return Data; } }
     public int Span { set { SpanMs = value; } }
     public int Delay { set { DelayMs = value; } }
     static readonly DC[] Tints = { DC.FromArgb(178, 144, 246), DC.FromArgb(246, 140, 120), DC.FromArgb(112, 200, 220) };

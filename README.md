@@ -24,6 +24,7 @@ Formerly called PC Sensor Hub. The setup file updates an older version and moves
 - **Network Speed** with live traffic and a speed test that also shows how your ping holds up under load
 - **Network Health** check of the router, internet, DNS, cable or Wi-Fi, in plain language
 - **Benchmark** for the processor, memory, drive and graphics card
+- **Updates** from GitHub with one click, checked against the published SHA-256. Nothing installs by itself
 - **System** page you can copy, without serial numbers or network addresses
 
 | Inside the Chip | Night City |
@@ -61,7 +62,7 @@ An overlay on the same screen as the game can add a few milliseconds of response
 | `RevoScope.exe` | You, no admin rights | The window, overlay, alerts and session reports |
 | `PresentMon.exe` | Started by the service during games | Frame times |
 
-The pipe refuses network connections, and sensor readings never leave your PC. The app contacts the internet in two cases only: a speed test you start yourself (through Cloudflare or a public LibreSpeed server, which sees your IP address), and small pings to 1.1.1.1 plus a DNS lookup while the Network Health page is open. Session reports stay in `Documents\RevoScope\Sessions`.
+The pipe refuses network connections, and sensor readings never leave your PC. The app contacts the internet in three cases only: a check for new versions on GitHub shortly after it starts and every 6 hours (you can turn it off under Settings), a speed test you start yourself (through Cloudflare or a public LibreSpeed server), and small pings to 1.1.1.1 plus a DNS lookup while the Network Health page is open. Each of these services sees your IP address, like any website you visit. Session reports stay in `Documents\RevoScope\Sessions`.
 
 ## Build it
 

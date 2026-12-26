@@ -1,5 +1,5 @@
 // RevoScope setup: one file that installs, upgrades and uninstalls.
-// Switches: /quiet  /nodriver  /noshortcut  /uninstall  /removedriver
+// Switches: /update (from the app: installs, keeps the driver choice and opens the app again)  /quiet  /nodriver  /noshortcut  /uninstall  /removedriver
 // Exit codes: 0 done, 3010 done but reboot needed, 1602 cancelled, 1603 failed.
 using System;
 using System.Diagnostics;
@@ -13,13 +13,13 @@ using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-[assembly: AssemblyVersion("1.16.0.0")]
+[assembly: AssemblyVersion("1.17.0.0")]
 [assembly: AssemblyTitle("RevoScope Setup")]
 [assembly: AssemblyProduct("RevoScope")]
 
 static class Core
 {
-    public const string Version = "1.16.0", Svc = "PCSensorHub", App = "RevoScope", OldApp = "PC Sensor Hub";   // the name before 1.15. The service, registry and pipe ids keep the old name so upgrades and the Claude connector go on working.
+    public const string Version = "1.17.0", Svc = "PCSensorHub", App = "RevoScope", OldApp = "PC Sensor Hub";   // the name before 1.15. The service, registry and pipe ids keep the old name so upgrades and the Claude connector go on working.
     const string Arp = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\PCSensorHub", Own = @"SOFTWARE\PCSensorHub";
     public static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "RevoScope"), OldDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "PCSensorHub");
     static readonly string SvcExe = Path.Combine(Dir, "RevoScope.Service.exe"), OldWindow = Path.Combine(OldDir, OldApp + ".exe");
@@ -214,6 +214,11 @@ static class Program
                 Core.Uninstall(drv);
                 if (!quiet) MessageBox.Show(drv ? "RevoScope was removed. Restart Windows to unload the driver." : "RevoScope was removed.", Core.App);
                 return 0;
+            }
+            if (has("update"))
+            {
+                int c; try { c = Core.Install(Core.Driver() != null, false, delegate { }); } catch (Exception e) { Core.Launch(); MessageBox.Show("The update didn't finish.\n\n" + e.Message, Core.App, MessageBoxButtons.OK, MessageBoxIcon.Error); return 1603; }   // no driver yet means it was declined, for example because of FACEIT
+                Core.Launch(); if (c == 3010) MessageBox.Show("Updated. Restart Windows to finish updating the driver.", Core.App); return c;
             }
             if (quiet) return Core.Install(!has("nodriver"), !has("noshortcut"), delegate { });
             SetupForm f = new SetupForm(); Application.Run(f); return f.Code;

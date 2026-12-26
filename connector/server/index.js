@@ -1,4 +1,4 @@
-// MCP connector for PCSensorHub. No dependencies. Read-only.
+// MCP connector for RevoScope. No dependencies. Read-only.
 'use strict';
 const net = require('net');
 const readline = require('readline');
@@ -11,21 +11,21 @@ function snapshot() {
   return new Promise((resolve, reject) => {
     const s = net.connect(PIPE); const parts = []; let done = false;
     const fail = m => { if (!done) { done = true; clearTimeout(t); s.destroy(); reject(new Error(m)); } };
-    const t = setTimeout(() => fail('PCSensorHub did not answer within 5 seconds.'), 5000);
+    const t = setTimeout(() => fail('RevoScope did not answer within 5 seconds.'), 5000);
     s.on('data', d => {
       parts.push(d);
       if (d[d.length - 1] !== 10) return;
       try { const j = JSON.parse(Buffer.concat(parts).toString('utf8')); done = true; clearTimeout(t); s.destroy(); resolve(j); }
-      catch (e) { fail('Bad data from PCSensorHub: ' + e.message); }
+      catch (e) { fail('Bad data from RevoScope: ' + e.message); }
     });
     s.on('error', e => fail(e.code === 'ENOENT'
-      ? 'PCSensorHub is not running. Start it from an elevated PowerShell: Start-Service PCSensorHub' : 'Pipe error: ' + e.message));
-    s.on('close', () => fail('PCSensorHub closed the connection early.'));
+      ? 'RevoScope is not running. Start it from an elevated PowerShell: Start-Service PCSensorHub' : 'Pipe error: ' + e.message));
+    s.on('close', () => fail('RevoScope closed the connection early.'));
   });
 }
 async function ready() {
   for (let i = 0; i < 8; i++) { const j = await snapshot(); if (j.ready) return j; await sleep(1000); }
-  throw new Error('PCSensorHub is still starting. Try again in a few seconds.');
+  throw new Error('RevoScope is still starting. Try again in a few seconds.');
 }
 const age = j => (Date.now() - j.updated_ms) / 1000;
 const has = (v, q) => !q || v.toLowerCase().includes(String(q).toLowerCase());
@@ -54,7 +54,7 @@ const filters = {
 };
 const tools = {
   sensors_status: {
-    d: 'Report whether PCSensorHub is running, how fresh its data is, the driver version, and any sensor errors.', p: {},
+    d: 'Report whether RevoScope is running, how fresh its data is, the driver version, and any sensor errors.', p: {},
     run: async () => {
       const j = await ready();
       return { running: true, age_seconds: +age(j).toFixed(1), stale: age(j) > 15, started: new Date(j.started_ms).toISOString(), polling_ms: j.polling_ms,
@@ -120,7 +120,7 @@ async function handle(m) {
   if (m.id === undefined) return;
   const ok = result => send({ id: m.id, result });
   switch (m.method) {
-    case 'initialize': return ok({ protocolVersion: (m.params && m.params.protocolVersion) || '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'pc-sensors', version: '1.0.0' } });
+    case 'initialize': return ok({ protocolVersion: (m.params && m.params.protocolVersion) || '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'pc-sensors', version: '1.0.1' } });
     case 'ping': return ok({});
     case 'tools/list': return ok({ tools: Object.entries(tools).map(([name, t]) => ({ name, description: t.d,
       inputSchema: { type: 'object', properties: t.p }, annotations: { readOnlyHint: true, openWorldHint: false } })) });

@@ -69,12 +69,20 @@ class Recording
     public static string Span(double ms) { TimeSpan t = TimeSpan.FromMilliseconds(ms); return t.TotalHours >= 1 ? (int)t.TotalHours + ":" + t.ToString("mm\\:ss") : t.Minutes + ":" + t.Seconds.ToString("00"); }
     IEnumerable<float> Column(int i) { return Samples.Select(s => i < s.V.Length ? s.V[i] : float.NaN).Where(v => !float.IsNaN(v)); }
 
+    public string Route = ""; public bool Overlay;   // how Windows put the frames on the screen, and whether the overlay was on that screen
+
+    public static string PathNote(string path, bool overlay)
+    {
+        if (path == null || !path.StartsWith("Composed")) return null;
+        return "The game was drawn through the Windows desktop (Composed), which can add response time." + (!overlay ? "" : " The overlay on the game screen can cause this. " + (System.Windows.Forms.Screen.AllScreens.Length > 1 ? "Overlay - Other Screen avoids it." : "Hiding the overlay while you play avoids it."));
+    }
+
     public string Text(string title)
     {
         StringBuilder b = new StringBuilder(); b.AppendLine(Name); b.AppendLine(title + ", " + Start.ToString("d MMM yyyy, h:mm:ss tt") + " (" + Span(Length) + ")"); b.AppendLine(); b.AppendLine("PERFORMANCE (this capture only)"); Figures f = Work(0, Length);
-        if (f == null) b.AppendLine("  No frame data."); else { string[] c = Cells(f); for (int i = 0; i < c.Length; i++) b.AppendLine(("  " + Titles[i]).PadRight(28) + c[i]); }
+        if (f == null) b.AppendLine("  No frame data."); else { string[] c = Cells(f); for (int i = 0; i < c.Length; i++) b.AppendLine(("  " + Titles[i]).PadRight(28) + c[i]); if (Route.Length > 0) b.AppendLine("  Display path".PadRight(28) + Route); }
         b.AppendLine(); b.AppendLine("HARDWARE".PadRight(28) + "Average".PadRight(16) + "Highest"); for (int i = 0; i < Sensors.Length; i++) { float[] v = Column(i).ToArray(); if (v.Length > 0) b.AppendLine(("  " + Sensors[i]).PadRight(28) + Hub.Format(Kinds[i], v.Average(x => (double)x)).PadRight(16) + Hub.Format(Kinds[i], v.Max())); }
-        if (Lost > 0) { b.AppendLine(); b.AppendLine("  " + Lost + " frames weren't recorded because the PC was too busy."); } return b.ToString();
+        if (Lost > 0) { b.AppendLine(); b.AppendLine("  " + Lost + " frames weren't recorded because the PC was too busy."); } string note = PathNote(Route, Overlay); if (note != null) { b.AppendLine(); b.AppendLine("NOTES"); b.AppendLine("  " + note); } return b.ToString();
     }
 
     public static string Compare(List<KeyValuePair<string, Recording>> all)

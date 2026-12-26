@@ -2,3 +2,5 @@ downloads/
 build/
 obj/
 dist/
+backups/
+experiments/

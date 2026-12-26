@@ -51,7 +51,7 @@ CPU temperatures and motherboard fans can't be read without a kernel driver. Set
 - The app doesn't inject into games, hook them, or open a handle to them. Frame data comes from Intel PresentMon, which reads Windows' own event tracing. The overlay is an ordinary click-through window.
 - Without the driver you still get GPU readings, CPU usage, memory, network and frame times.
 
-An overlay on the same screen as the game can add response time on some PCs. Each session report shows the display path that was used. Putting the overlay on a second screen avoids it.
+An overlay on the same screen as the game can add a few milliseconds of response time, because Windows then has to blend it with every frame. RevoScope warns you when the overlay is there, and session and capture reports show the display path that was used. Putting the overlay on a second screen avoids it, and so does hiding it with its hotkey.
 
 ## How it works
 

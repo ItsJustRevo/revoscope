@@ -74,11 +74,12 @@ partial class Form1
         DarkBars(list); DarkBars(report);
         Panel pad = new Panel { Dock = DockStyle.Fill, Padding = new Padding(Skin.S(16), Skin.S(6), 0, 0) }; pad.Controls.Add(report);
         gamesPanel.Dock = DockStyle.Fill; gamesPanel.Visible = false; gamesPanel.Padding = new Padding(Skin.S(9), Skin.S(4), 0, 0); gamesPanel.Controls.Add(pad); gamesPanel.Controls.Add(list);
+        overlayNote.Dock = DockStyle.Top; overlayNote.Height = Skin.S(26); overlayNote.TextAlign = ContentAlignment.MiddleLeft; overlayNote.AutoEllipsis = true; overlayNote.UseMnemonic = false; overlayNote.Visible = false; gamesPanel.Controls.Add(overlayNote);
         BuildCaptures(pad); list.SelectedIndexChanged += delegate { ShowReport(); };
 
         Drop(overlayBox, "In-game overlay", OverlayText, Skin.S(190)); overlayPos = Math.Max(0, Math.Min(6, Setting("Overlay", 0))); overlayBox.SelectedIndex = overlayPos; overlayAt = new Point(Setting("OverlayX", 40), Setting("OverlayY", 40));
         overlayBox.SelectedIndexChanged += delegate { overlayPos = overlayBox.SelectedIndex; overlayOff = false; Remember("Overlay", overlayPos); if (overlayPos > 0) previewUntil = DateTime.Now.AddSeconds(10); OverlayTick(); };
-        preview.Text = "Preview and Move"; preview.AutoSize = true; Flat(preview); preview.Click += delegate { previewUntil = DateTime.Now.AddSeconds(20); OverlayTick(); };
+        preview.Text = "Preview and Move"; preview.AutoSize = true; Flat(preview); preview.Click += delegate { if (overlayPos == 0) overlayBox.SelectedIndex = Screen.AllScreens.Length > 1 ? 5 : 1; previewUntil = DateTime.Now.AddSeconds(20); OverlayTick(); };
         dataButton.Text = "Choose Data  \u25BE"; dataButton.AutoSize = true; Flat(dataButton); dataButton.Click += delegate { ShowItems(); }; items = Setting("OverlayItems", ItemDefault);
         dataMenu.ShowImageMargin = false; dataMenu.Renderer = new ToolStripProfessionalRenderer(new MenuColors()); dataMenu.Closing += delegate(object o, ToolStripDropDownClosingEventArgs e) { if (e.CloseReason == ToolStripDropDownCloseReason.ItemClicked) e.Cancel = true; };   // stays open while you tick things
         folder.Text = "Open Folder"; folder.AutoSize = true; Flat(folder); folder.Click += delegate { try { Directory.CreateDirectory(Session.Folder); Process.Start(Session.Folder); } catch { } };
@@ -189,10 +190,11 @@ partial class Form1
         if (game == null && mc != null) { memClock.Enqueue(new KeyValuePair<DateTime, double>(DateTime.Now, mc.Value.Value)); while (memClock.Peek().Key < DateTime.Now.AddMinutes(-3)) memClock.Dequeue(); }
 
         FrameStats f = s.Frames != null && game != null && s.Frames.Pid == game.Pid ? s.Frames : null;
+        playMode = f == null ? "" : f.Mode;
         if (session != null)
         {
             Session q = session; if (f != null && f.SFrames > 0) q.Last = f; if (f != null) q.Rec.Take(f.RecFirst, f.Rec); q.Rec.Name = q.Game.Name;
-            q.Rec.Sense(s.Updated, V(ct), V(cp), m == null ? null : (double?)m.Use, V(gt), V(hs), V(mt), V(gp), V(gl), V(gc), V(vu), V(ml)); CaptureTick(); if (overlay != null && overlay.Visible && !Elsewhere(game)) q.Overlay = true;
+            q.Rec.Sense(s.Updated, V(ct), V(cp), m == null ? null : (double?)m.Use, V(gt), V(hs), V(mt), V(gp), V(gl), V(gc), V(vu), V(ml)); bool over = overlay != null && overlay.Visible && !Elsewhere(game); CountPath(f, over); CaptureTick(); if (over) q.Overlay = true;
             Put(q, "CPU temp", ct); Put(q, "CPU power", cp); if (m != null) { q.Add("CPU usage", "Load", m.Use); if (m.Clusters.Count > 1) foreach (Cluster k in m.Clusters) q.Add(k.Name + " usage", "Load", k.Use); }
             Put(q, "GPU temp", gt); Put(q, "GPU hot spot", hs); Put(q, "GPU memory temp", mt); Put(q, "GPU power", gp); Put(q, "GPU usage", gl); Put(q, "GPU core clock", gc); Put(q, "GPU memory clock", mc); Put(q, "VRAM used", vu); Put(q, "RAM used", ml);
         }
@@ -270,9 +272,24 @@ partial class Form1
     // test mode: treats this window as the game, so real frames are measured without one
     public void SelfTest(int pid) { game = new Game { Pid = pid > 0 ? pid : Process.GetCurrentProcess().Id, Name = "Self test", Window = Handle }; wantPid = game.Pid; overlayPos = 2; items = 0xFFFFF; SetView(6); }
 
+    // On the game screen the overlay can make Windows blend it with every frame, measured here as 6 ms more response time.
+    readonly Label overlayNote = new Label(); string noteText = "", playMode = "";
+    public void TestPreview() { preview.PerformClick(); }   // test mode
+    bool OnGameScreen()
+    {
+        if (overlayPos == 0 || overlayOff) return false; if (Screen.AllScreens.Length == 1 || overlayPos < 5) return true; if (overlayPos == 5) return false;
+        Screen g = game != null && game.Window != IntPtr.Zero ? Screen.FromHandle(game.Window) : Screen.PrimaryScreen; return g.Bounds.IntersectsWith(new Rectangle(overlayAt, overlay == null ? new Size(Skin.S(236), Skin.S(100)) : overlay.Size));
+    }
+    void ShowNote()
+    {
+        bool fine = playMode.Length > 0 && !playMode.StartsWith("Composed");   // measured right now: no blending on this PC
+        string t = !OnGameScreen() || fine ? "" : Screen.AllScreens.Length > 1 ? "The overlay is on your game screen, which can add a few milliseconds of delay. Overlay - Other Screen avoids it." : "The overlay can add a few milliseconds of delay on some PCs. " + HotKey.Name(overlayKey) + " hides it while you play.";
+        if (t == noteText) return; noteText = t; overlayNote.Text = t; overlayNote.ForeColor = Skin.ForHeat(1); overlayNote.Visible = t.Length > 0;
+    }
+
     void OverlayTick()
     {
-        if (overlay == null) return; Game g = game; bool look = overlayPos > 0 && DateTime.Now < previewUntil, on = look || overlay.Dragging;
+        ShowNote(); if (overlay == null) return; Game g = game; bool look = overlayPos > 0 && DateTime.Now < previewUntil, on = look || overlay.Dragging;
         if (!on && overlayPos > 0 && !overlayOff && g != null) { IntPtr w = GameFinder.WindowOf(g.Pid); if (w != IntPtr.Zero) g.Window = w; on = Elsewhere(g) || w != IntPtr.Zero; }
         if (on) { if (!overlay.Visible) overlay.Show(); if (!overlay.Dragging) overlay.Guide = look; overlay.Movable = look || overlay.Dragging || Elsewhere(g); overlay.Place(g == null ? IntPtr.Zero : g.Window, overlayPos, overlayAt); } else if (overlay.Visible) overlay.Hide();
     }

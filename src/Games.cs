@@ -163,7 +163,7 @@ class Session
         List<string> notes = new List<string>();
         if (MemBefore.HasValue && MemAfter.HasValue && MemAfter > MemBefore + 40 && MemAfter > 1000)
             notes.Add("GPU memory speed didn't go back down: " + MemBefore.Value.ToString("0") + " MHz before the game, " + MemAfter.Value.ToString("0") + " MHz after. A game's memory overclock may still be applied.");
-        if (Last != null && Last.SFrames > 100 && Last.SMode.StartsWith("Composed")) notes.Add("The game was drawn through the Windows desktop (Composed), which can add response time." + (Overlay ? " The overlay on the game screen can cause this. Try the Other Screen position." : ""));
+        string path = Last != null && Last.SFrames > 100 ? Recording.PathNote(Last.SMode, Overlay) : null; if (path != null) notes.Add(path);
         if (notes.Count > 0) { b.AppendLine(); b.AppendLine("NOTES"); foreach (string n in notes) b.AppendLine("  " + n); }
         return b.ToString();
     }

@@ -19,6 +19,9 @@ Formerly called PC Sensor Hub. The setup file updates an older version and moves
 - **Processes** using your CPU, GPU and memory, with End Task and New Task
 - **Tweaks**: Game Mode, power plans, GPU scheduling and Windows' other gaming settings in one place
 - **Services**, **Startup Apps** and **Installed Apps**, so you rarely need Task Manager
+- **Leftover finder** after you uninstall an app. It looks only for that app, moves folders to the Recycle Bin and saves registry keys first
+- **Crash History**: blue screens, driver resets and app crashes in plain language, next to the temperatures just before
+- **Undo Changes**: a list of everything you changed with RevoScope, and the way back
 - **Disk Cleanup** and **Repair**: SFC, DISM, Windows Update reset and network fixes
 - **Connections**: which programs are connected, and to where
 - **In-game overlay** you can move and resize, showing only what you pick: FPS, 1% low, frame time graph, response time, temperatures, power, clocks and more
@@ -69,7 +72,7 @@ An overlay on the same screen as the game can add a few milliseconds of response
 | `RevoScope.exe`, second copy | Administrator, after Windows asks you | One change you clicked, such as a repair or a service restart. It accepts only a fixed list of jobs, then closes |
 | `PresentMon.exe` | Started by the service during games | Frame times |
 
-The pipe refuses network connections, and sensor readings never leave your PC. The app contacts the internet in these cases only: a check for new versions on GitHub shortly after it starts and every 6 hours (you can turn it off under Settings), a speed test you start yourself (through Cloudflare or a public LibreSpeed server), and small pings to 1.1.1.1 plus a DNS lookup while the Network Health page is open, and DNS lookups for the names of connected addresses while the Connections page is open. Some repairs make Windows itself contact Windows Update. Each of these services sees your IP address, like any website you visit. Session reports stay in `Documents\RevoScope\Sessions`.
+The pipe refuses network connections, and sensor readings never leave your PC. The app contacts the internet in these cases only: a check for new versions on GitHub shortly after it starts and every 6 hours (you can turn it off under Settings), a speed test you start yourself (through Cloudflare or a public LibreSpeed server), and small pings to 1.1.1.1 plus a DNS lookup while the Network Health page is open, and DNS lookups for the names of connected addresses while the Connections page is open. Some repairs make Windows itself contact Windows Update. Each of these services sees your IP address, like any website you visit. Session reports stay in `Documents\RevoScope\Sessions`, and a log of temperatures, power, idle time and the game you play, used by Crash History, stays in `Documents\RevoScope\Readings` for 60 days.
 
 ## Build it
 

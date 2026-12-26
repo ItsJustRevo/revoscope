@@ -108,7 +108,7 @@ static class Boots
     {
         using (RegistryKey h = Hive(machine)) using (RegistryKey k = h.OpenSubKey(path)) if (k != null) foreach (string n in k.GetValueNames()) { string c = k.GetValue(n) as string, f, a; if (string.IsNullOrWhiteSpace(c) || n == "") continue; Tasks.Split(c, out f, out a); if (!File.Exists(f) && File.Exists(f + ".exe")) f += ".exe"; all.Add(Make(machine, list, n, c, f)); }
     }
-    static string Target(string link) { if (!link.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)) return link; try { Type t = Type.GetTypeFromProgID("WScript.Shell"); object sh = Activator.CreateInstance(t), l = t.InvokeMember("CreateShortcut", System.Reflection.BindingFlags.InvokeMethod, null, sh, new object[] { link }); string f = l.GetType().InvokeMember("TargetPath", System.Reflection.BindingFlags.GetProperty, null, l, null) as string; Marshal.ReleaseComObject(l); Marshal.ReleaseComObject(sh); return string.IsNullOrEmpty(f) ? link : f; } catch { return link; } }
+    public static string Target(string link) { if (!link.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)) return link; try { Type t = Type.GetTypeFromProgID("WScript.Shell"); object sh = Activator.CreateInstance(t), l = t.InvokeMember("CreateShortcut", System.Reflection.BindingFlags.InvokeMethod, null, sh, new object[] { link }); string f = l.GetType().InvokeMember("TargetPath", System.Reflection.BindingFlags.GetProperty, null, l, null) as string; Marshal.ReleaseComObject(l); Marshal.ReleaseComObject(sh); return string.IsNullOrEmpty(f) ? link : f; } catch { return link; } }
     static void Links(List<Boot> all, bool machine, Environment.SpecialFolder where)
     {
         string d = Environment.GetFolderPath(where); if (d == "" || !Directory.Exists(d)) return; foreach (string f in Directory.GetFiles(d)) if (!Path.GetFileName(f).Equals("desktop.ini", StringComparison.OrdinalIgnoreCase)) all.Add(Make(machine, "StartupFolder", Path.GetFileName(f), f, Target(f)));
@@ -230,15 +230,15 @@ partial class Form1
             if (stops) try { using (ServiceController k = new ServiceController(s.Name)) { string[] d = k.DependentServices.Where(x => x.Status == ServiceControllerStatus.Running).Select(x => x.DisplayName).ToArray(); if (d.Length > 0) text += (verb == "stop" ? " Also stops: " : " Also restarts: ") + string.Join(", ", d.Take(3)) + (d.Length > 3 ? " and " + (d.Length - 3) + " more." : "."); } } catch (InvalidOperationException) { }
             using (AskDialog a = new AskDialog("Services", (off ? "Disable " : verb == "stop" ? "Stop " : "Restart ") + s.Title + "?", text, off ? "Disable" : verb == "stop" ? "Stop" : "Restart")) if (a.ShowDialog(this) != DialogResult.Yes) return;
         }
-        string title = s.Title; Admin("Services", "--service " + verb + " \"" + s.Name + "\"", title + (verb == "start" ? " didn't start" : verb == "stop" ? " didn't stop" : verb == "restart" ? " didn't restart" : " wasn't changed"));
+        string title = s.Title, startup = s.Startup, old = Verb(s); Admin("Services", "--service " + verb + " \"" + s.Name + "\"", title + (verb == "start" ? " didn't start" : verb == "stop" ? " didn't stop" : verb == "restart" ? " didn't restart" : " wasn't changed"), delegate { NoteSvc(s, verb, startup, old); });
     }
-    void Admin(string title, string args, string failed)   // Windows asks for permission, the change happens off the window's thread
+    void Admin(string title, string args, string failed, Action done)   // Windows asks for permission, the change happens off the window's thread
     {
         changing = true; if (view == 11) ShowSvcs();
         new Thread(delegate()
         {
             string bad = null; try { int rc = Svcs.AsAdmin(args); if (rc != 0) bad = rc == 5 ? "Windows protects it, so it can't be changed, even with administrator rights." : rc == 1053 ? "It didn't answer within 30 seconds. It may still finish, so check its status in a moment." : new Win32Exception(rc).Message; } catch (Win32Exception e) { bad = e.NativeErrorCode == 1223 ? "Windows wasn't given permission, so nothing was changed." : e.Message; } catch (Exception e) { bad = e.Message; }
-            try { BeginInvoke((Action)delegate { changing = false; procNudge.Set(); if (view == 16) LoadTweaks(); if (view == 11) ShowSvcs(); if (bad != null) Message(title, failed, bad); }); } catch { }
+            try { BeginInvoke((Action)delegate { changing = false; procNudge.Set(); if (view == 16) LoadTweaks(); if (bad == null && done != null) done(); if (view == 18) ShowUndo(); if (view == 11) ShowSvcs(); if (bad != null) Message(title, failed, bad); }); } catch { }
         }) { IsBackground = true }.Start();
     }
 
@@ -253,8 +253,8 @@ partial class Form1
     void SwitchBoot()
     {
         if (changing) return; Boot b = boots.FirstOrDefault(x => x.Key == bootPicked); if (b == null) { Message("Startup Apps", "Pick an app first", "Click an app in the list, then Enable or Disable."); return; } if (b.Fixed) { Message("Startup Apps", b.Name + " can't be changed", "Your organization or a Windows policy controls this one."); return; }
-        if (b.Machine) { Admin("Startup Apps", "--startup " + b.List + " " + (b.On ? "off" : "on") + " \"" + b.Entry + "\"", b.Name + " wasn't changed"); return; }
-        int rc = Boots.Set(false, b.List, b.Entry, !b.On); if (rc == 0) { b.On = !b.On; ShowBoots(); procNudge.Set(); } else Message("Startup Apps", b.Name + " wasn't changed", new Win32Exception(rc).Message);
+        bool was = b.On; string id = (b.Machine ? "M|" : "U|") + b.List + "|" + b.Entry; Action note = delegate { Note("Startup App", id, b.Name, was ? "Enabled to Disabled" : "Disabled to Enabled", was ? "on" : "off"); }; if (b.Machine) { Admin("Startup Apps", "--startup " + b.List + " " + (b.On ? "off" : "on") + " \"" + b.Entry + "\"", b.Name + " wasn't changed", note); return; }
+        int rc = Boots.Set(false, b.List, b.Entry, !b.On); if (rc == 0) { note(); b.On = !b.On; ShowBoots(); procNudge.Set(); } else Message("Startup Apps", b.Name + " wasn't changed", new Win32Exception(rc).Message);
     }
     void BootFile() { Boot b = boots.FirstOrDefault(x => x.Key == bootPicked); if (b == null) return; if (b.List == "Store" && Directory.Exists(b.Folder)) { try { Process.Start("explorer.exe", "\"" + b.Folder + "\""); } catch { } } else Reveal(b.File); }
     public void TestPick() { if (view == 11) { svcPicked = "Spooler"; ShowSvcs(); } else if (boots.Count > 0) { bootPicked = boots[0].Key; ShowBoots(); } }

@@ -38,6 +38,28 @@ static class Tweaks
             new Tweak { Id = "autohdr", Name = "Auto HDR", About = "Adds HDR to older games. Only works while HDR is on for your monitor", When = "Next game", On = Read(dx, "AutoHDREnable") },
             new Tweak { Id = "mouse", Name = "Enhance Pointer Precision", About = "Mouse acceleration. Most shooter players turn it off for steadier aim", When = "Right away", On = got ? (bool?)(m[2] != 0) : null } };
     }
+    // the exact stored values, so undo can also bring back "never set"
+    static string S(int? v) { return v.HasValue ? v.Value.ToString() : "-"; }
+    static string DxKey(string id) { return id == "windowed" ? "SwapEffectUpgradeEnable" : id == "vrr" ? "VRROptimizeEnable" : "AutoHDREnable"; }
+    public static string Raw(string id)
+    {
+        RegistryKey me = Registry.CurrentUser; int[] m = new int[3];
+        switch (id) { case "gamemode": return S(Num(me, Bar, "AutoGameModeEnabled")) + "," + S(Num(me, Bar, "AllowAutoGameMode")); case "capture": return S(Num(me, Dvr, "AppCaptureEnabled")) + "," + S(Num(me, Store, "GameDVR_Enabled")); case "hags": return S(Num(Registry.LocalMachine, Gpu, "HwSchMode")); case "mouse": return SystemParametersInfoW(3, 0, m, 0) ? string.Join(",", m) : null; default: bool? v = Read(DxText(), DxKey(id)); return v == null ? "-" : v.Value ? "1" : "0"; }
+    }
+    static void Back(string path, string name, string raw) { int v; if (int.TryParse(raw, out v)) Put(path, name, v); else using (RegistryKey k = Registry.CurrentUser.OpenSubKey(path, true)) if (k != null) k.DeleteValue(name, false); }
+    public static int Restore(string id, string raw)
+    {
+        try
+        {
+            string[] p = raw.Split(','); switch (id)
+            {
+                case "gamemode": Back(Bar, "AutoGameModeEnabled", p[0]); Back(Bar, "AllowAutoGameMode", p[1]); return 0; case "capture": Back(Dvr, "AppCaptureEnabled", p[0]); Back(Store, "GameDVR_Enabled", p[1]); return 0;
+                case "hags": using (RegistryKey k = Registry.LocalMachine.OpenSubKey(Gpu, true)) { if (k == null) return 2; k.DeleteValue("HwSchMode", false); } return 0; case "mouse": return SystemParametersInfoW(4, 0, p.Select(int.Parse).ToArray(), 3) ? 0 : Marshal.GetLastWin32Error();
+                case "windowed": case "vrr": case "autohdr": using (RegistryKey k = Registry.CurrentUser.CreateSubKey(Dx)) { string t = Write(k.GetValue(DxName) as string, DxKey(id), raw == "1"); if (raw == "-") t = t.Replace(DxKey(id) + "=0;", ""); if (t == "") k.DeleteValue(DxName, false); else k.SetValue(DxName, t, RegistryValueKind.String); } return 0; default: return 87;
+            }
+        }
+        catch (UnauthorizedAccessException) { return 5; } catch (System.Security.SecurityException) { return 5; }
+    }
     public static int Set(string id, bool on)
     {
         try
@@ -101,12 +123,14 @@ partial class Form1
     void SwitchTweak()
     {
         if (changing) return; Tweak t = tweaks.FirstOrDefault(x => x.Id == tweakPicked); if (t == null) { Message("Tweaks", "Pick a setting first", "Click a setting in the list, then turn it on or off."); return; } bool on = t.On != true;
-        if (t.Admin) { Admin("Tweaks", "--tweak " + t.Id + " " + (on ? "on" : "off"), t.Name + " wasn't changed"); return; } int rc = Tweaks.Set(t.Id, on); LoadTweaks(); if (rc != 0) Message("Tweaks", t.Name + " wasn't changed", new Win32Exception(rc).Message);
+        string raw = Tweaks.Raw(t.Id); Action note = delegate { Note("Tweak", t.Id, t.Name, (t.On == null ? "Default" : t.On.Value ? "On" : "Off") + " to " + (on ? "On" : "Off"), raw); };
+        if (t.Admin) { Admin("Tweaks", "--tweak " + t.Id + " " + (on ? "on" : "off"), t.Name + " wasn't changed", note); return; } int rc = Tweaks.Set(t.Id, on); if (rc == 0) note(); LoadTweaks(); if (rc != 0) Message("Tweaks", t.Name + " wasn't changed", new Win32Exception(rc).Message);
     }
+    string PlanName(Guid g) { return plans.Where(p => p.Key == g).Select(p => p.Value).FirstOrDefault() ?? "Another plan"; }
     void PickPlan()
     {
-        if (planFill || planBox.SelectedIndex < 0) return; int i = planBox.SelectedIndex, rc; Guid g;
+        if (planFill || planBox.SelectedIndex < 0) return; int i = planBox.SelectedIndex, rc; Guid g, was = Plans.Active();
         if (i >= plans.Count) { using (AskDialog d = new AskDialog("Tweaks", "Add Ultimate Performance?", "Keeps the processor at high speed all the time, so it uses more power and runs warmer. Most PCs game just as fast on Balanced, and Ryzen X3D chips are made for it.", "Add")) if (d.ShowDialog(this) != DialogResult.Yes) { LoadTweaks(); return; } rc = Plans.AddUltimate(out g); if (rc == 0) rc = Plans.Use(g); }
-        else rc = Plans.Use(plans[i].Key); LoadTweaks(); if (rc != 0) Message("Tweaks", "The power plan wasn't changed", new Win32Exception(rc).Message);
+        else rc = Plans.Use(plans[i].Key); LoadTweaks(); if (rc == 0 && was != Guid.Empty && was != planShown) Note("Power Plan", "plan", "Power Plan", PlanName(was) + " to " + PlanName(planShown), was.ToString()); if (rc != 0) Message("Tweaks", "The power plan wasn't changed", new Win32Exception(rc).Message);
     }
 }

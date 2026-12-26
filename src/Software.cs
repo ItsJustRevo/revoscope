@@ -13,7 +13,7 @@ using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-class Soft { public string Key, Name, Maker, Version, Remove, Quiet, Folder, Code, Package; public long Size; public DateTime On; public string Kind; }
+class Soft { public string Key, Name, Maker, Version, Remove, Quiet, Folder, Code, Package; public long Size; public DateTime On; public string Kind; public Dictionary<string, string> Links; }   // Links: shortcuts that worked before it was uninstalled
 
 static class Softs
 {
@@ -34,6 +34,10 @@ static class Softs
     {
         ProcessStartInfo i = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"), "-NoProfile -NonInteractive -EncodedCommand " + Convert.ToBase64String(Encoding.Unicode.GetBytes("$ProgressPreference='SilentlyContinue'; [Console]::OutputEncoding=[Text.Encoding]::UTF8; " + script))) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, StandardOutputEncoding = Encoding.UTF8 };
         using (Process p = Process.Start(i)) { string s = p.StandardOutput.ReadToEnd(); p.WaitForExit(); code = p.ExitCode; return s; }
+    }
+    public static bool Exists(string key)
+    {
+        string[] p = key.Split(new[] { '|' }, 3); if (p[0] == "S") return false; try { using (RegistryKey h = RegistryKey.OpenBaseKey((RegistryHive)Enum.Parse(typeof(RegistryHive), p[0]), (RegistryView)Enum.Parse(typeof(RegistryView), p[1]))) using (RegistryKey k = h.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\" + p[2])) return k != null; } catch (Exception) { return true; }
     }
     public static List<Soft> Sample()
     {
@@ -120,7 +124,7 @@ partial class Form1
     {
         Sheet(softGrid, "Installed apps", new[] { "App", "Publisher", "Version", "Size", "Installed", "Kind" }, new[] { 36, 24, 16, 9, 10, 8 }, delegate(int i) { softSort = i; ShowSofts(); }, delegate(string k) { softPicked = k; ShowSofts(); }, softMenu);
         Sheet(cleanGrid, "Disk cleanup", new[] { "Clean Up", "What It Is", "Size" }, new[] { 26, 62, 12 }, delegate(int i) { }, delegate(string k) { cleanPicked = k; ShowSpots(); }, cleanMenu); cleanGrid.CellMouseClick += delegate(object o, DataGridViewCellMouseEventArgs e) { if (e.RowIndex >= 0 && e.Button == MouseButtons.Left) Tick(cleanGrid.Rows[e.RowIndex].Tag as string); }; cleanGrid.KeyDown += delegate(object o, KeyEventArgs e) { if (e.KeyCode == Keys.Space) { Tick(cleanPicked); e.Handled = true; } };
-        cleanGrid.RowPostPaint += delegate(object o, DataGridViewRowPostPaintEventArgs e) { Spot s = e.RowIndex < spots.Length ? spots[e.RowIndex] : null; if (s == null) return; int z = Skin.S(13), x = e.RowBounds.Left + Skin.S(11), y = e.RowBounds.Top + (e.RowBounds.Height - z) / 2; e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias; using (Pen p = new Pen(s.On ? Skin.Accent : Skin.Muted, Skin.S(1))) e.Graphics.DrawRectangle(p, x, y, z, z); if (s.On) using (Pen p = new Pen(Skin.Accent, Skin.S(2))) e.Graphics.DrawLines(p, new[] { new Point(x + z / 4, y + z / 2), new Point(x + z * 9 / 20, y + z * 7 / 10), new Point(x + z * 4 / 5, y + z * 3 / 10) }); };
+        cleanGrid.RowPostPaint += delegate(object o, DataGridViewRowPostPaintEventArgs e) { Spot s = e.RowIndex < spots.Length ? spots[e.RowIndex] : null; if (s == null) return; PaintTick(e, s.On); };
         softRemove.Text = "Uninstall"; softFolder.Text = "Open Folder"; cleanRun.Text = "Clean Selected"; cleanScan.Text = "Scan Again"; cleanMore.Text = "Windows Storage"; foreach (Button b in new[] { softRemove, softFolder, cleanRun, cleanScan, cleanMore }) { b.AutoSize = true; Flat(b); b.Visible = false; }
         Drop(softBox, "Which apps to show", new[] { "Show - Everything", "Show - Desktop Apps", "Show - Store Apps" }, Skin.S(180)); softBox.Visible = false; softBox.SelectedIndex = 0; softBox.SelectedIndexChanged += delegate { ShowSofts(); }; foreach (Label l in new[] { softNote, cleanNote }) { l.AutoSize = true; l.Visible = false; l.Margin = new Padding(Skin.S(10), Skin.S(10), 0, 0); }
         softRemove.Click += delegate { RemoveSoft(); }; softFolder.Click += delegate { SoftFolder(); }; cleanRun.Click += delegate { CleanNow(); }; cleanScan.Click += delegate { cleanText = null; ScanSpots(); }; cleanMore.Click += delegate { try { Process.Start("ms-settings:storagesense"); } catch (Exception) { } };
@@ -148,12 +152,12 @@ partial class Form1
     void RemoveSoft()
     {
         Soft s = PickedSoft(); if (removing) return; if (s == null) { Message("Installed Apps", "Pick an app first", "Click an app in the list, then Uninstall."); return; }
-        using (AskDialog d = new AskDialog("Installed Apps", "Uninstall " + s.Name + "?", s.Package != null ? "The app and its saved data are removed from your account right away." : "This opens the app's own uninstaller, which may ask you more questions.", "Uninstall")) if (d.ShowDialog(this) != DialogResult.Yes) return;
+        using (AskDialog d = new AskDialog("Installed Apps", "Uninstall " + s.Name + "?", s.Package != null ? "The app and its saved data are removed from your account right away." : "This opens the app's own uninstaller, which may ask you more questions. Afterwards RevoScope looks for what it left behind.", "Uninstall")) if (d.ShowDialog(this) != DialogResult.Yes) return;
         removing = true; ShowSofts();
         new Thread(delegate()
         {
-            string bad = null; try { if (s.Package != null) bad = Softs.RemoveStore(s.Package); else { string f, a; Tasks.Split(s.Remove, out f, out a); using (Process p = Process.Start(new ProcessStartInfo(f, a) { UseShellExecute = true })) if (p != null) p.WaitForExit(); Thread.Sleep(1500); } } catch (Win32Exception e) { if (e.NativeErrorCode != 1223) bad = e.NativeErrorCode == 2 ? "Its uninstaller is missing. Reinstalling the app usually brings it back." : e.Message; } catch (Exception e) { bad = e.Message; }
-            try { BeginInvoke((Action)delegate { removing = false; softBusy = false; LoadSofts(); if (view == 13) ShowSofts(); if (bad != null) Message("Installed Apps", s.Name + " wasn't removed", bad); }); } catch { }
+            string bad = null; bool ran = false; try { if (s.Package != null) bad = Softs.RemoveStore(s.Package); else { s.Links = Leftovers.Working(); string f, a; Tasks.Split(s.Remove, out f, out a); using (Process p = Process.Start(new ProcessStartInfo(f, a) { UseShellExecute = true })) { ran = true; if (p != null) p.WaitForExit(); } Thread.Sleep(1500); } } catch (Win32Exception e) { if (e.NativeErrorCode != 1223) bad = e.NativeErrorCode == 2 ? "Its uninstaller is missing. Reinstalling the app usually brings it back." : e.Message; } catch (Exception e) { bad = e.Message; }
+            try { BeginInvoke((Action)delegate { removing = false; softBusy = false; LoadSofts(); if (view == 13) ShowSofts(); if (bad == null && s.Package != null) Note("Uninstall", s.Key, s.Name, "Uninstalled", null); else if (bad == null && ran) WatchGone(s); if (bad != null) Message("Installed Apps", s.Name + " wasn't removed", bad); }); } catch { }
         }) { IsBackground = true }.Start();
     }
 
@@ -180,7 +184,7 @@ partial class Form1
             long sum = 0; int left = 0; string note = ""; StringBuilder rest = new StringBuilder(); Action<string> say = delegate(string l) { string[] f = l.Trim().Split('\t'); long n; int k; if (f.Length == 3 && long.TryParse(f[1], out n) && int.TryParse(f[2], out k)) { sum += n; left += k; } };
             try { if (mine.Length > 0) Cleaner.Clean(mine, false, say); if (theirs.Length > 0) { NamedPipeServerStreamHolder h = new NamedPipeServerStreamHolder(); int rc = Toolbox.Start("clean:" + string.Join(",", theirs), delegate(string s) { rest.Append(s); }, ref h.Pipe, true); foreach (string l in rest.ToString().Split('\n')) say(l); if (rc != 0) note = ", but part of it didn't finish"; } }
             catch (Win32Exception e) { note = e.NativeErrorCode == 1223 ? ". Windows' own files were skipped without permission" : ". " + e.Message; } catch (Exception e) { note = ". " + e.Message; }
-            try { BeginInvoke((Action)delegate { cleaning = false; cleanText = "Freed " + Cleaner.Big(sum) + (left > 0 ? ", " + left + " files in use were skipped" : "") + note; ScanSpots(); }); } catch { }
+            try { BeginInvoke((Action)delegate { cleaning = false; if (sum > 0) Note("Cleanup", "clean", "Disk Cleanup", "Freed " + Cleaner.Big(sum), null); cleanText = "Freed " + Cleaner.Big(sum) + (left > 0 ? ", " + left + " files in use were skipped" : "") + note; ScanSpots(); }); } catch { }
         }) { IsBackground = true }.Start();
     }
     class NamedPipeServerStreamHolder { public System.IO.Pipes.NamedPipeServerStream Pipe; }

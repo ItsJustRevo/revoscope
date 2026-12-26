@@ -6,7 +6,7 @@ A free hardware monitor for Windows: temperatures, fans, power, clocks, per-core
 
 Formerly called PC Sensor Hub. The setup file updates an older version and moves your settings and saved sessions over.
 
-**Beta.** Tested so far on one PC (Ryzen 9 9950X3D, Radeon RX 7900 XTX, ASUS ROG Strix X870E-E). Intel CPUs and NVIDIA cards should work but haven't been tried. Reports are welcome in Issues.
+**Beta.** Tested so far on a Ryzen 9 9950X3D with a Radeon RX 7900 XTX, a Ryzen 7 9800X3D with a Radeon RX 9070 XT, and a Core i7-14700K with a GeForce RTX 4070 Ti. Intel graphics cards haven't been tried. Reports are welcome in Issues.
 
 ![Dashboard, Event Horizon style](docs/live-event-horizon.png)
 

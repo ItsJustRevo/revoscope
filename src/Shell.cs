@@ -1,0 +1,99 @@
+// PC Sensor Hub - the frame around every page: the sidebar, the page title and moving between pages.
+// The sidebar and the title stay exactly where they are on every page. Only the content changes.
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
+
+class NavButton : Button
+{
+    public string Glyph = ""; public bool On, Off; bool over;   // Off: this PC can't show the page
+    static readonly Font Icons = new Font("Segoe MDL2 Assets", 11f), Normal = new Font("Segoe UI", 10f), Bold = new Font("Segoe UI Semibold", 10f);
+    public NavButton() { SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer, true); FlatStyle = FlatStyle.Flat; FlatAppearance.BorderSize = 0; Cursor = Cursors.Hand; }
+    protected override void OnMouseEnter(EventArgs e) { over = true; base.OnMouseEnter(e); Invalidate(); }
+    protected override void OnMouseLeave(EventArgs e) { over = false; base.OnMouseLeave(e); Invalidate(); }
+    static Color Mix(Color a, Color b, double t) { return Color.FromArgb((int)(a.R + (b.R - a.R) * t), (int)(a.G + (b.G - a.G) * t), (int)(a.B + (b.B - a.B) * t)); }
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        Graphics g = e.Graphics; g.Clear(On ? Skin.Pick : over ? Mix(Skin.Panel, Skin.Pick, 0.5) : Skin.Panel); TextFormatFlags f = TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis;
+        TextRenderer.DrawText(g, Glyph, Icons, new Rectangle(Skin.S(18), Skin.S(1), Skin.S(24), Height), On ? Skin.Accent : Skin.Muted, f); TextRenderer.DrawText(g, Text, On ? Bold : Normal, new Rectangle(Skin.S(48), 0, Width - Skin.S(52), Height), Skin.Text, f);
+        if (Focused && ShowFocusCues) using (Pen p = new Pen(Skin.Accent) { DashStyle = System.Drawing.Drawing2D.DashStyle.Dot }) g.DrawRectangle(p, 2, 2, Width - 5, Height - 5);
+    }
+}
+
+// one reading at the bottom of the sidebar
+class Tile : Control
+{
+    public string Caption = "", Value = "-"; public int Heat; static readonly Font Small = new Font("Segoe UI", 9f), Strong = new Font("Segoe UI Semibold", 10f);
+    public Tile() { DoubleBuffered = true; Cursor = Cursors.Hand; }
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        e.Graphics.Clear(Skin.Panel); TextFormatFlags f = TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding; TextRenderer.DrawText(e.Graphics, Caption, Small, new Rectangle(Skin.S(18), 0, Width / 2 + Skin.S(8), Height), Skin.Muted, f); TextRenderer.DrawText(e.Graphics, Value, Strong, new Rectangle(Width / 2, 0, Width / 2 - Skin.S(16), Height), Skin.ForHeat(Heat), f | TextFormatFlags.Right);
+    }
+}
+
+partial class Form1
+{
+    class Place { public string Name, About, Icon, Group; public int View; }
+    static readonly Place[] Places = {
+        new Place { View = 6, Name = "Dashboard", About = "Your PC at a glance", Icon = "\uE80F" },
+        new Place { View = 0, Name = "All Sensors", About = "Every reading from your hardware. Click one to graph it", Icon = "\uE9D9", Group = "HARDWARE" },
+        new Place { View = 1, Name = "CPU", About = "How busy each core and thread is", Icon = "\uE950" },
+        new Place { View = 3, Name = "GPU", About = "Usage, temperatures, clocks and memory", Icon = "\uE7F4" },
+        new Place { View = 2, Name = "System", About = "What's inside this PC", Icon = "\uE946" },
+        new Place { View = 5, Name = "Game Sessions", About = "Overlay, captures and reports", Icon = "\uE7FC", Group = "PERFORMANCE" },
+        new Place { View = 9, Name = "Benchmark", About = "How fast this PC is", Icon = "\uEC4A" },
+        new Place { View = 4, Name = "Processes", About = "What's using your PC right now", Icon = "\uE9F5" },
+        new Place { View = 7, Name = "Network Speed", About = "Live traffic and speed test", Icon = "\uE968", Group = "NETWORK" },
+        new Place { View = 8, Name = "Network Health", About = "Router, internet, DNS and cable or Wi-Fi", Icon = "\uE95E" } };
+    readonly NavButton[] nav = Enumerable.Range(0, 10).Select(i => new NavButton()).ToArray(); readonly NavButton options = new NavButton { Glyph = "\uE713", Text = "Settings" };
+    readonly Panel side = new Panel(), slider = new Panel(), rule = new Panel(), header = new Panel(); readonly Label pageName = new Label(), pageAbout = new Label(); readonly Dictionary<string, Label> groups = new Dictionary<string, Label>();
+    readonly System.Windows.Forms.Timer glide = new System.Windows.Forms.Timer { Interval = 15 }; double slideAt = -1; int slideTo;
+    static readonly int[] TileOpens = { 1, 1, 3, 3, 3, 4 };   // the page behind each reading
+
+    void BuildShell()
+    {
+        side.Dock = DockStyle.Left; side.Width = Skin.S(200); side.BackColor = Skin.Panel; side.AccessibleName = "Pages";
+        foreach (Place p in Places)
+        {
+            int v = p.View; nav[v].Text = p.Name; nav[v].Glyph = p.Icon; nav[v].AccessibleDescription = p.About; nav[v].Click += delegate { SetView(v); };
+            if (p.Group != null) { Label l = new Label { Text = p.Group, ForeColor = Skin.Muted, BackColor = Skin.Panel, Font = new Font("Segoe UI Semibold", 8f), AutoSize = false, TextAlign = ContentAlignment.BottomLeft, Padding = new Padding(Skin.S(16), 0, 0, Skin.S(3)) }; groups[p.Group] = l; side.Controls.Add(l); } side.Controls.Add(nav[v]);
+        }
+        string[] cap = { "CPU Temp", "CPU Power", "GPU Temp", "GPU Hot Spot", "GPU Power", "Memory Used" }; for (int i = 0; i < 6; i++) { int n = i; tiles[i] = new Tile { Caption = cap[i] }; tiles[i].Click += delegate { SetView(TileOpens[n]); }; side.Controls.Add(tiles[i]); }
+        options.Click += delegate { ShowOptions(); }; side.Controls.Add(options); rule.BackColor = Skin.Line; slider.BackColor = Skin.Accent; side.Controls.Add(rule); side.Controls.Add(slider); slider.BringToFront(); side.Resize += delegate { LayoutSide(); };
+
+        header.Dock = DockStyle.Top; header.Height = Skin.S(50); header.BackColor = Skin.Back; pageName.AutoSize = pageAbout.AutoSize = true; pageName.Font = new Font("Segoe UI Semibold", 16f); pageName.ForeColor = Skin.Text; pageAbout.ForeColor = Skin.Muted; pageName.Location = new Point(Skin.S(7), Skin.S(11)); header.Controls.Add(pageName); header.Controls.Add(pageAbout); header.Controls.Add(rateBox);
+        header.Layout += delegate { pageAbout.Location = new Point(pageName.Right + Skin.S(8), Skin.S(20)); rateBox.Location = new Point(header.Width - rateBox.Width - Skin.S(12), Skin.S(12)); };
+        glide.Tick += delegate { double d = slideTo - slideAt; if (Math.Abs(d) < 0.6) { slideAt = slideTo; glide.Stop(); } else slideAt += d * 0.3; slider.Top = (int)Math.Round(slideAt); };
+    }
+
+    static void Inset(DataGridView g) { if (g.Columns.Count == 0) return; Padding p = new Padding(Skin.S(8), 0, 0, 0); g.Columns[0].DefaultCellStyle.Padding = p; g.Columns[0].HeaderCell.Style.Padding = p; }   // tables start where the page title starts
+
+    void LayoutSide()
+    {
+        int w = side.Width, y = Skin.S(10), h = Skin.S(33), low = side.Height - Skin.S(8) - h; if (low < 100) return; side.SuspendLayout();
+        foreach (Place p in Places) { if (p.Group != null) { groups[p.Group].SetBounds(0, y, w, Skin.S(29)); y += Skin.S(29); } nav[p.View].Visible = !nav[p.View].Off; if (nav[p.View].Off) continue; nav[p.View].SetBounds(0, y, w, h); y += h; }
+        options.SetBounds(0, low, w, h); int t = Skin.S(23), top = low - Skin.S(8) - 6 * t; rule.SetBounds(Skin.S(16), top - Skin.S(8), w - Skin.S(32), 1); for (int i = 0; i < 6; i++) tiles[i].SetBounds(0, top + i * t, w, t); side.ResumeLayout(); Slide(false);
+    }
+    void Slide(bool smooth)   // the marker glides to the page you picked
+    {
+        slider.SetBounds(0, slider.Top, Skin.S(3), nav[view].Height); slideTo = nav[view].Top; if (smooth && slideAt >= 0 && Visible) glide.Start(); else { glide.Stop(); slideAt = slideTo; slider.Top = slideTo; }
+    }
+    void ShowPlace(int v) { Place p = Places.First(x => x.View == v); foreach (Place q in Places) { NavButton b = nav[q.View]; bool on = q.View == v; if (b.On != on) { b.On = on; b.Invalidate(); } b.AccessibleName = q.Name + (on ? ", current page" : ""); } pageName.Text = p.Name; pageAbout.Text = p.About; header.PerformLayout(); Slide(true); }
+
+    [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h, int m, IntPtr w, IntPtr l);
+    public void SetView(int v)   // the whole change is prepared first and then shown at once
+    {
+        if (nav[v].Off) return; bool freeze = Visible && IsHandleCreated && WindowState != FormWindowState.Minimized; if (freeze) SendMessage(Handle, 0x0B, IntPtr.Zero, IntPtr.Zero); SuspendLayout();
+        try { if (v != view && find.TextLength > 0) find.Text = ""; ChangeView(v); ShowPlace(v); } finally { ResumeLayout(true); if (freeze) { SendMessage(Handle, 0x0B, (IntPtr)1, IntPtr.Zero); Invalidate(true); Update(); } }
+    }
+
+    protected override bool ProcessCmdKey(ref Message m, Keys k)   // Ctrl+Tab and Ctrl+Shift+Tab step through the pages, Ctrl+1 to Ctrl+0 jump to one
+    {
+        Place[] open = Places.Where(p => !nav[p.View].Off).ToArray(); int at = Array.FindIndex(open, p => p.View == view);
+        if (k == (Keys.Control | Keys.Tab)) { SetView(open[(at + 1) % open.Length].View); return true; } if (k == (Keys.Control | Keys.Shift | Keys.Tab)) { SetView(open[(at + open.Length - 1) % open.Length].View); return true; }
+        Keys c = k & Keys.KeyCode; if ((k & Keys.Modifiers) == Keys.Control && c >= Keys.D0 && c <= Keys.D9) { int n = c == Keys.D0 ? 9 : c - Keys.D1; if (n < Places.Length) SetView(Places[n].View); return true; } return base.ProcessCmdKey(ref m, k);
+    }
+}

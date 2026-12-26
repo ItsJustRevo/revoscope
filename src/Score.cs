@@ -42,11 +42,11 @@ class Bench
     public void Start(Action<ScoreResult> done)
     {
         if (Running) return; stop = false; Error = ""; now = new ScoreResult { When = DateTime.Now }; Running = true;
-        now.Parts = new List<ScorePart> { new ScorePart { Name = "Processor, one thread", About = "Matters most for games and everyday snappiness" }, new ScorePart { Name = "Processor, all threads", About = "Rendering, video, compiling" }, new ScorePart { Name = "Memory", About = "How fast RAM feeds the processor" }, new ScorePart { Name = "Drive", About = "The drive Windows is on: loading and copying" }, new ScorePart { Name = "Graphics", About = "Raw compute and video memory speed" } };
+        now.Parts = new List<ScorePart> { new ScorePart { Name = "Processor, One Thread", About = "Matters most for games and everyday snappiness" }, new ScorePart { Name = "Processor, All Threads", About = "Rendering, video, compiling" }, new ScorePart { Name = "Memory", About = "How fast RAM feeds the processor" }, new ScorePart { Name = "Drive", About = "The drive Windows is on: loading and copying" }, new ScorePart { Name = "Graphics", About = "Raw compute and video memory speed" } };
         new Thread(delegate()
         {
-            Step("Processor, one thread", 0, p => { double s = Cpu(1, 3); p.Raw = s.ToString("0") + " work units a second"; return s / One; });
-            Step("Processor, all threads", 1, p => { double s = Cpu(Environment.ProcessorCount, 4); p.Raw = s.ToString("#,0") + " work units a second on " + Environment.ProcessorCount + " threads"; return s / All; });
+            Step("Processor, One Thread", 0, p => { double s = Cpu(1, 3); p.Raw = s.ToString("0") + " work units a second"; return s / One; });
+            Step("Processor, All Threads", 1, p => { double s = Cpu(Environment.ProcessorCount, 4); p.Raw = s.ToString("#,0") + " work units a second on " + Environment.ProcessorCount + " threads"; return s / All; });
             Step("Memory", 2, p => { double g = Copy(), n = Latency(); p.Raw = g.ToString("0") + " GB/s, " + n.ToString("0") + " ns delay"; return Math.Pow(g / MemGB, 0.6) * Math.Pow(MemNs / n, 0.4); });
             Step("Drive", 3, p => { double r, w, i; Drive.Run(out r, out w, out i); p.Raw = "Reads " + r.ToString("#,0") + " MB/s, writes " + w.ToString("#,0") + " MB/s, " + i.ToString("#,0") + " small reads a second"; return Math.Pow(r / ReadMB, 0.35) * Math.Pow(w / WriteMB, 0.2) * Math.Pow(i / SmallIO, 0.45); });
             Step("Graphics", 4, p => { double f, v; string n; Gpu.Run(out f, out v, out n); p.Raw = f.ToString("0.0") + " trillion operations a second, video memory " + v.ToString("#,0") + " GB/s"; return Math.Pow(f / Flops, 0.7) * Math.Pow(v / VramGB, 0.3); });
@@ -238,8 +238,8 @@ class ScoreView : Plots
     void Index(DrawingContext d, Rect r)
     {
         double low = Win == null ? double.NaN : Win.Lowest; double t = Write(d, "Windows Experience Index", r.X, r.Y, 200, 13.5, Text, true); if (!double.IsNaN(low)) t += Write(d, low.ToString("0.0"), r.X + t + 12, r.Y - 2, 60, 16, Fill(Skin.Accent, 255), true) + 12;
-        Write(d, WeiNote.Length > 0 ? WeiNote : Win == null ? "Windows' own score, 1.0 to 9.9. Press Run Windows' test above." : "the lowest part counts. Tested " + Win.When.ToString("d MMM, h:mm tt"), r.X + t + 14, r.Y + 2, r.Width - t - 14, 12, WeiNote.Length > 0 ? Fill(Skin.Warm, 255) : Muted);
-        string[] n = { "Processor", "Memory", "Graphics", "Gaming graphics", "Primary hard disk" }; double w = (r.Width - 32) / 5; double[] v = Win == null ? Enumerable.Repeat(double.NaN, 5).ToArray() : Win.All;
+        Write(d, WeiNote.Length > 0 ? WeiNote : Win == null ? "Windows' own score, 1.0 to 9.9. Press Run Windows Test above." : "the lowest part counts. Tested " + Win.When.ToString("d MMM, h:mm tt"), r.X + t + 14, r.Y + 2, r.Width - t - 14, 12, WeiNote.Length > 0 ? Fill(Skin.Warm, 255) : Muted);
+        string[] n = { "Processor", "Memory", "Graphics", "Gaming Graphics", "Primary Hard Disk" }; double w = (r.Width - 32) / 5; double[] v = Win == null ? Enumerable.Repeat(double.NaN, 5).ToArray() : Win.All;
         for (int i = 0; i < 5; i++)
         {
             Rect b = new Rect(r.X + i * (w + 8), r.Y + 26, w, 66); d.DrawRoundedRectangle(Panel, null, b, 6, 6); bool on = !double.IsNaN(v[i]), fake = i == 3 && on && Win.Fixed; Write(d, n[i], b.X + 12, b.Y + 7, w - 20, 12, Muted); Write(d, on ? v[i].ToString("0.0") : "-", b.X + 12, b.Y + 22, 60, 19, fake || !on ? Muted : Text, true);
@@ -253,10 +253,10 @@ class ScoreView : Plots
         using (DrawingContext d = Layer())
         {
             d.DrawRectangle(Back, null, new Rect(s)); double total = r == null || run ? double.NaN : r.Total;
-            Write(d, double.IsNaN(total) ? run ? "..." : "-" : total.ToString("#,0"), m, 2, 170, 40, Fill(Skin.Accent, 255), true); Write(d, "Performance score", m + 180, 8, w - 180, 16, Text, true);
-            string say = run ? B.Phase + "..." : Note.Length > 0 ? Note : B.Error.Length > 0 ? B.Error : r == null ? "Press Run the test above. It takes about 30 seconds and the fans will speed up." : "Tested " + r.When.ToString("d MMM, h:mm tt") + ".  " + Pc;
+            Write(d, double.IsNaN(total) ? run ? "..." : "-" : total.ToString("#,0"), m, 2, 170, 40, Fill(Skin.Accent, 255), true); Write(d, "Performance Score", m + 180, 8, w - 180, 16, Text, true);
+            string say = run ? B.Phase + "..." : Note.Length > 0 ? Note : B.Error.Length > 0 ? B.Error : r == null ? "Press Run Test above. It takes about 30 seconds and the fans will speed up." : "Tested " + r.When.ToString("d MMM, h:mm tt") + ".  " + Pc;
             Write(d, say, m + 180, 32, w - 180, 12.5, run ? Fill(Skin.Accent, 255) : Note.Length > 0 || B.Error.Length > 0 ? Fill(Skin.Warm, 255) : Muted);
-            double y = 68, foot = 24 + 106 + (Past.Count > 0 && s.Height > 560 ? 84 : 0), h = Math.Floor(Math.Min(78, (s.Height - y - foot - 8) / 5)); if (h < 34) return; double most = Math.Max(2000, r == null ? 0 : r.Parts.Select(p => double.IsNaN(p.Points) ? 0 : p.Points).Max()); string[] names = { "Processor, one thread", "Processor, all threads", "Memory", "Drive", "Graphics" };
+            double y = 68, foot = 24 + 106 + (Past.Count > 0 && s.Height > 560 ? 84 : 0), h = Math.Floor(Math.Min(78, (s.Height - y - foot - 8) / 5)); if (h < 34) return; double most = Math.Max(2000, r == null ? 0 : r.Parts.Select(p => double.IsNaN(p.Points) ? 0 : p.Points).Max()); string[] names = { "Processor, One Thread", "Processor, All Threads", "Memory", "Drive", "Graphics" };
             for (int i = 0; i < 5; i++, y += h)   // our own five parts
             {
                 ScorePart p = r == null ? null : r.Parts[i]; Rect b = new Rect(m, y, w, h - 7); d.DrawRoundedRectangle(Panel, null, b, 6, 6); double bx = m + 200, bw = w - 200 - 110, mid = y + (h - 7) / 2; Write(d, names[i], m + 16, mid - 10, 180, 13.5, Text, true);
@@ -265,7 +265,7 @@ class ScoreView : Plots
                 Write(d, on ? p.Points.ToString("#,0") : "-", m + w - 106, mid - 14, 90, 20, on ? Text : Muted, true, true);
             }
             Write(d, "The white line marks 1,000, this app's own fixed yardstick. Twice as fast scores 2,000. Compare only with other PCs running this app.", m, y + 1, w, 11.5, Muted); y += 26; Index(d, new Rect(m, y, w, 96)); y += 106; if (Past.Count == 0 || s.Height - y < 40) return;
-            Write(d, "Earlier results", m, y, 200, 12, Muted); y += 20; int n = Math.Min(Past.Count, (int)((s.Height - y - 4) / 20));
+            Write(d, "Earlier Results", m, y, 200, 12, Muted); y += 20; int n = Math.Min(Past.Count, (int)((s.Height - y - 4) / 20));
             for (int i = 0; i < n; i++, y += 20) { KeyValuePair<DateTime, double[]> q = Past[Past.Count - 1 - i]; Write(d, q.Key.ToString("d MMM yyyy, h:mm tt"), m, y, 160, 12.5, Muted); Write(d, q.Value[0].ToString("#,0"), m + 170, y, 60, 12.5, Text, true); Write(d, "one thread " + q.Value[1].ToString("#,0") + "    all threads " + q.Value[2].ToString("#,0") + "    memory " + q.Value[3].ToString("#,0") + "    drive " + q.Value[4].ToString("#,0") + "    graphics " + q.Value[5].ToString("#,0"), m + 236, y, w - 236, 12.5, Muted); }
         }
     }

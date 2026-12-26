@@ -21,14 +21,14 @@ partial class Form1
     readonly Grid procGrid = new Grid(); readonly GpuView gpuView = new GpuView(); ElementHost gpuHost; readonly Panel gamesPanel = new Panel(); readonly ListBox list = new ListBox(); readonly TextBox report = new TextBox();
     readonly Pick overlayBox = new Pick(); readonly CheckBox alerts = new CheckBox(); readonly Button preview = new Button(), folder = new Button();
     Control[] barOrder; readonly Button dataButton = new Button(); readonly ContextMenuStrip dataMenu = new ContextMenuStrip(); volatile int items;
-    static readonly string[] ItemText = { "FPS", "1% low", "Frame time", "Response time", "Limited by", "Frame time graph", "CPU temperature", "CPU power", "CPU use", "CPU use per CCD or core type", "GPU temperature", "GPU power", "GPU use", "GPU hot spot", "GPU memory temperature", "GPU clock", "Video memory used", "RAM used", "Pump or fan speed", "Time of day" };
+    static readonly string[] ItemText = { "FPS", "1% Low", "Frame Time", "Response Time", "Limited By", "Frame Time Graph", "CPU Temperature", "CPU Power", "CPU Use", "CPU Use per CCD or Core Type", "GPU Temperature", "GPU Power", "GPU Use", "GPU Hot Spot", "GPU Memory Temperature", "GPU Clock", "Video Memory Used", "RAM Used", "Pump or Fan Speed", "Time of Day" };
     const int ItemDefault = 0x13FFF;   // the first 14 and video memory
     bool Shows(int i) { return (items >> i & 1) == 1; }
     Overlay overlay; int overlayPos; Point overlayAt; bool overlayOff; DateTime previewUntil = DateTime.MinValue;
     volatile Game game; volatile int wantPid; Session session, finished; int sortBy = 1; List<Proc> procs = new List<Proc>(); Dictionary<int, double> gpuUse = new Dictionary<int, double>();
     readonly Queue<KeyValuePair<DateTime, double>> memClock = new Queue<KeyValuePair<DateTime, double>>();
     readonly Dictionary<string, DateTime> since = new Dictionary<string, DateTime>(), told = new Dictionary<string, DateTime>(); readonly HashSet<string> spun = new HashSet<string>();
-    static readonly string[] OverlayText = { "Overlay off", "Overlay top left", "Overlay top right", "Overlay bottom left", "Overlay bottom right", "Overlay on other screen", "Overlay where I put it" };
+    static readonly string[] OverlayText = { "Overlay - Off", "Overlay - Top Left", "Overlay - Top Right", "Overlay - Bottom Left", "Overlay - Bottom Right", "Overlay - Other Screen", "Overlay - Where I Put It" };
 
     readonly LiveData live = new LiveData(); readonly LiveView[] styles = Enumerable.Range(0, 6).Select(NewStyle).ToArray(); readonly Pick colorBox = new Pick(); ElementHost liveHost; readonly Pick styleBox = new Pick();
 
@@ -58,10 +58,10 @@ partial class Form1
     void BuildPages()
     {
         live.Data = hist; foreach (LiveView v in styles) v.D = live; liveHost = new ElementHost { Dock = DockStyle.Fill, Visible = false, BackColor = Skin.Back, AccessibleName = "Live overview", Child = styles[Skin.Style] };
-        Drop(styleBox, "Live page style", new[] { "Style: Inside the chip", "Style: Instrument cluster", "Style: Event horizon", "Style: Night city", "Style: Reactor", "Style: Retro terminal" }, Skin.S(210)); styleBox.SelectedIndex = Skin.Style; styleBox.SelectedIndexChanged += delegate { if (styleBox.SelectedIndex != Skin.Style) SetStyle(styleBox.SelectedIndex); if (TestMode == 0) Remember("Style", Skin.Style); };
-        Drop(colorBox, "Colors of this style", Skin.Schemes.Select(s => "Colors: " + s).ToArray(), Skin.S(230)); colorBox.SelectedIndex = Skin.Scheme; colorBox.SelectedIndexChanged += delegate { if (colorBox.SelectedIndex == Skin.Scheme) return; if (TestMode == 0) Remember("Colors" + Skin.Style, colorBox.SelectedIndex); SetLook(Skin.Style, colorBox.SelectedIndex); };
+        Drop(styleBox, "Dashboard style", new[] { "Style - Inside the Chip", "Style - Instrument Cluster", "Style - Event Horizon", "Style - Night City", "Style - Reactor", "Style - Retro Terminal" }, Skin.S(210)); styleBox.SelectedIndex = Skin.Style; styleBox.SelectedIndexChanged += delegate { if (styleBox.SelectedIndex != Skin.Style) SetStyle(styleBox.SelectedIndex); if (TestMode == 0) Remember("Style", Skin.Style); };
+        Drop(colorBox, "Colors of this style", Skin.Schemes.Select(s => "Colors - " + s).ToArray(), Skin.S(230)); colorBox.SelectedIndex = Skin.Scheme; colorBox.SelectedIndexChanged += delegate { if (colorBox.SelectedIndex == Skin.Scheme) return; if (TestMode == 0) Remember("Colors" + Skin.Style, colorBox.SelectedIndex); SetLook(Skin.Style, colorBox.SelectedIndex); };
         gpuView.Data = hist; gpuHost = new ElementHost { Dock = DockStyle.Fill, Visible = false, BackColor = Skin.Back, AccessibleName = "GPU graphs", Child = gpuView };
-        Table(procGrid, "Running programs"); string[] cols = { "Program", "CPU", "Threads busy", "GPU", "Memory" };
+        Table(procGrid, "Running programs"); string[] cols = { "Program", "CPU", "Threads Busy", "GPU", "Memory" };
         for (int i = 0; i < 5; i++)
         {
             DataGridViewTextBoxColumn c = new DataGridViewTextBoxColumn { HeaderText = cols[i], SortMode = DataGridViewColumnSortMode.Programmatic, AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill, FillWeight = i == 0 ? 40 : 15 };
@@ -78,10 +78,10 @@ partial class Form1
 
         Drop(overlayBox, "In-game overlay", OverlayText, Skin.S(190)); overlayPos = Math.Max(0, Math.Min(6, Setting("Overlay", 0))); overlayBox.SelectedIndex = overlayPos; overlayAt = new Point(Setting("OverlayX", 40), Setting("OverlayY", 40));
         overlayBox.SelectedIndexChanged += delegate { overlayPos = overlayBox.SelectedIndex; overlayOff = false; Remember("Overlay", overlayPos); if (overlayPos > 0) previewUntil = DateTime.Now.AddSeconds(10); OverlayTick(); };
-        preview.Text = "Preview and move"; preview.AutoSize = true; Flat(preview); preview.Click += delegate { previewUntil = DateTime.Now.AddSeconds(20); OverlayTick(); };
-        dataButton.Text = "Choose data  \u25BE"; dataButton.AutoSize = true; Flat(dataButton); dataButton.Click += delegate { ShowItems(); }; items = Setting("OverlayItems", ItemDefault);
+        preview.Text = "Preview and Move"; preview.AutoSize = true; Flat(preview); preview.Click += delegate { previewUntil = DateTime.Now.AddSeconds(20); OverlayTick(); };
+        dataButton.Text = "Choose Data  \u25BE"; dataButton.AutoSize = true; Flat(dataButton); dataButton.Click += delegate { ShowItems(); }; items = Setting("OverlayItems", ItemDefault);
         dataMenu.ShowImageMargin = false; dataMenu.Renderer = new ToolStripProfessionalRenderer(new MenuColors()); dataMenu.Closing += delegate(object o, ToolStripDropDownClosingEventArgs e) { if (e.CloseReason == ToolStripDropDownCloseReason.ItemClicked) e.Cancel = true; };   // stays open while you tick things
-        folder.Text = "Open folder"; folder.AutoSize = true; Flat(folder); folder.Click += delegate { try { Directory.CreateDirectory(Session.Folder); Process.Start(Session.Folder); } catch { } };
+        folder.Text = "Open Folder"; folder.AutoSize = true; Flat(folder); folder.Click += delegate { try { Directory.CreateDirectory(Session.Folder); Process.Start(Session.Folder); } catch { } };
         alerts.Text = "Alerts"; alerts.AutoSize = true; alerts.Checked = Setting("Alerts", 1) == 1; alerts.Margin = new Padding(Skin.S(8), Skin.S(6), 0, 0); alerts.CheckedChanged += delegate { Remember("Alerts", alerts.Checked ? 1 : 0); };
     }
 
@@ -99,8 +99,8 @@ partial class Form1
 
     void PagesView(int v)
     {
-        head.Visible = v != 6; liveHost.Visible = v == 6 && snap != null; styleBox.Visible = colorBox.Visible = v == 6; gpuHost.Visible = v == 3; procGrid.Visible = v == 4; gamesPanel.Visible = v == 5; spanBox.Visible = v == 0 || v == 3 || v == 6;
-        captureButton.Visible = keysButton.Visible = overlayBox.Visible = preview.Visible = dataButton.Visible = alerts.Visible = folder.Visible = v == 5; bar.Visible = v != 4; NetView2(v); for (int i = 0; i < barOrder.Length; i++) bar.Controls.SetChildIndex(barOrder[i], i);   // Windows reorders buttons when they are first shown
+        liveHost.Visible = v == 6 && snap != null; styleBox.Visible = colorBox.Visible = v == 6; gpuHost.Visible = v == 3; procGrid.Visible = v == 4; gamesPanel.Visible = v == 5; spanBox.Visible = v == 0 || v == 3 || v == 6;
+        captureButton.Visible = keysButton.Visible = overlayBox.Visible = preview.Visible = dataButton.Visible = folder.Visible = v == 5; bar.Visible = v != 8; NetView2(v); for (int i = 0; i < barOrder.Length; i++) bar.Controls.SetChildIndex(barOrder[i], i);   // Windows reorders buttons when they are first shown
         if (v == 4) ShowProcs(); if (v == 5) ShowSessions(null);
     }
 
@@ -109,6 +109,7 @@ partial class Form1
     {
         int threads = Environment.ProcessorCount;
         var all = procs.GroupBy(p => p.Name).Select(g => new { Name = g.Key.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? g.Key.Substring(0, g.Key.Length - 4) : g.Key, N = g.Count(), Cpu = g.Sum(p => p.Cpu), Gpu = g.Sum(p => gpuUse.ContainsKey(p.Pid) ? gpuUse[p.Pid] : 0), Mem = g.Sum(p => p.Mem) });
+        string want = view == 4 ? find.Text.Trim() : ""; if (want.Length > 0) all = all.Where(p => p.Name.IndexOf(want, StringComparison.OrdinalIgnoreCase) >= 0);
         var top = (sortBy == 0 ? all.OrderBy(p => p.Name) : sortBy == 3 ? all.OrderByDescending(p => p.Gpu).ThenByDescending(p => p.Cpu) : sortBy == 4 ? all.OrderByDescending(p => p.Mem) : all.OrderByDescending(p => p.Cpu).ThenByDescending(p => p.Mem)).Take(80).ToList();
         if (procGrid.RowCount != top.Count) procGrid.RowCount = top.Count;
         for (int i = 0; i < top.Count; i++)
@@ -171,7 +172,7 @@ partial class Form1
     {
         string[] f = Directory.Exists(Session.Folder) ? Directory.GetFiles(Session.Folder, "*.txt").Select(Path.GetFileNameWithoutExtension).OrderByDescending(x => Root(x)).ThenBy(x => Nth(x)).ToArray() : new string[0];
         string keep = pick ?? list.SelectedItem as string; filling = true; list.BeginUpdate(); list.Items.Clear(); list.Items.AddRange(f); list.EndUpdate(); filling = false;
-        if (f.Length == 0) { cutView.Show(null); CutButtons(); report.Text = "No sessions yet.\r\n\r\nPlay a game for at least 2 minutes with this app open or in the tray.\r\nA report appears here about 25 seconds after you quit.\r\n\r\nTo measure only a match, press " + HotKey.Name(captureKey) + " when it starts and again when it ends.\r\nEach capture gets its own report. You can also cut one out of the graph afterwards.\r\n\r\nTurn the in-game overlay on with the menu above.\r\n" + HotKey.Name(overlayKey) + " hides or shows it while you play.\r\nTo move it, click Preview and move, then drag it anywhere."; return; }
+        if (f.Length == 0) { cutView.Show(null); CutButtons(); report.Text = "No sessions yet.\r\n\r\nPlay a game for at least 2 minutes with this app open or in the tray.\r\nA report appears here about 25 seconds after you quit.\r\n\r\nTo measure only a match, press " + HotKey.Name(captureKey) + " when it starts and again when it ends.\r\nEach capture gets its own report. You can also cut one out of the graph afterwards.\r\n\r\nTurn the in-game overlay on with the menu above.\r\n" + HotKey.Name(overlayKey) + " hides or shows it while you play.\r\nTo move it, click Preview and Move, then drag it anywhere. Pull an edge or corner to resize it, double-click for the normal size."; return; }
         list.SelectedItem = keep != null && f.Contains(keep) ? keep : f[0];
     }
 
@@ -182,7 +183,7 @@ partial class Form1
         Reading ct = Pick(cpu, "Temperature", "Tctl", "Package", "Core Max", "Core"), cp = Pick(cpu, "Power", "Package"), gt = Pick(gpu, "Temperature", "GPU Core", "GPU"), hs = Pick(gpu, "Temperature", "Hot Spot"), mt = Pick(gpu, "Temperature", "GPU Memory"),
             gp = Pick(gpu, "Power", "Package", "Board", "GPU"), gl = Pick(gpu, "Load", "GPU Core", "D3D 3D"), gc = Pick(gpu, "Clock", "GPU Core"), mc = Pick(gpu, "Clock", "GPU Memory"), vu = Pick(gpu, "SmallData", "GPU Memory Used", "Dedicated Memory Used"), ml = Pick(mem, "Load", "Memory"), gf = Pick(gpu, "Fan", "Fan");
         CpuModel m = cpuView == null ? null : cpuView.Model;
-        if (gpuView.Items == null && gpu != null) { gpuView.GpuName = gpu.Name; gpuView.Items = new List<GpuPlot>(); Plot("Usage", gl); Plot("Power", gp); Plot("Temperature", gt, hs, mt); Plot("Fan", gf); Plot("Core clock", gc); Plot("Memory clock", mc); Plot("VRAM used", vu); Plot("Voltage", Pick(gpu, "Voltage", "GPU Core", "GPU")); }
+        if (gpuView.Items == null && gpu != null) { gpuView.GpuName = gpu.Name; gpuView.Items = new List<GpuPlot>(); Plot("Usage", gl); Plot("Power", gp); Plot("Temperature", gt, hs, mt); Plot("Fan", gf); Plot("Core Clock", gc); Plot("Memory Clock", mc); Plot("VRAM Used", vu); Plot("Voltage", Pick(gpu, "Voltage", "GPU Core", "GPU")); }
         if (gpuView.Items != null) foreach (GpuPlot p in gpuView.Items) p.Refresh(gpu);
         if (gpuView.Live) gpuView.Update();
         if (game == null && mc != null) { memClock.Enqueue(new KeyValuePair<DateTime, double>(DateTime.Now, mc.Value.Value)); while (memClock.Peek().Key < DateTime.Now.AddMinutes(-3)) memClock.Dequeue(); }
@@ -196,7 +197,7 @@ partial class Form1
             Put(q, "GPU temp", gt); Put(q, "GPU hot spot", hs); Put(q, "GPU memory temp", mt); Put(q, "GPU power", gp); Put(q, "GPU usage", gl); Put(q, "GPU core clock", gc); Put(q, "GPU memory clock", mc); Put(q, "VRAM used", vu); Put(q, "RAM used", ml);
         }
 
-        LiveCard[] want = { Card("GPU power", gp, 0), Card("Core clock", gc, 1), Card("Video memory", vu, 2), Card("Pump and fans", BoardFan(s), 3) }; live.Cards.Clear(); live.Cards.AddRange(want.Where(c => c != null));
+        LiveCard[] want = { Card("GPU Power", gp, 0), Card("Core Clock", gc, 1), Card("Video Memory", vu, 2), Card("Pump and Fans", BoardFan(s), 3) }; live.Cards.Clear(); live.Cards.AddRange(want.Where(c => c != null));
         double use = m == null ? 0 : m.Use; live.Head = game == null ? "" : game.Name; live.CpuT = T(ct); live.GpuT = T(gt); live.HotT = T(hs); live.MemT = T(mt); live.GpuUse = T(gl); live.GpuClock = T(gc); live.CpuId = Id(ct); live.GpuId = Id(gt); live.HotId = Id(hs);
         live.Cpu = new[] { ct == null ? "-" : ct.Value.Value.ToString("0") + "°", cpu == null ? "" : Short(cpu.Name), (cp == null ? "" : cp.Value.Value.ToString("0") + " W, ") + use.ToString("0") + "% busy" };
         live.Gpu = new[] { gt == null ? "-" : gt.Value.Value.ToString("0") + "°", gpu == null ? "" : Short(gpu.Name), (gp == null ? "" : gp.Value.Value.ToString("0") + " W") + (gl == null ? "" : ", " + gl.Value.Value.ToString("0") + "% busy") + (hs == null ? "" : ", hot spot " + hs.Value.Value.ToString("0") + "°") };
@@ -222,7 +223,7 @@ partial class Form1
             if (l.Count == 0 && !Shows(5)) l.Add(Say("Nothing chosen", ""));
             if (overlay == null)
             {
-                overlay = new Overlay();
+                overlay = new Overlay { Zoom = Setting("OverlayZoom", 100) }; overlay.Resized += delegate { Remember("OverlayZoom", overlay.Zoom); if (overlayPos == 6) { overlayAt = overlay.Location; Remember("OverlayX", overlayAt.X); Remember("OverlayY", overlayAt.Y); } if (DateTime.Now.AddSeconds(-5) < previewUntil) previewUntil = DateTime.Now.AddSeconds(20); };
                 overlay.Dropped += delegate(Point p) { overlayAt = p; Remember("OverlayX", p.X); Remember("OverlayY", p.Y); overlayBox.SelectedIndex = 6; };
             }
             overlay.Set(l, !Shows(5) ? null : f == null ? new double[0] : f.Graph);
@@ -235,7 +236,7 @@ partial class Form1
     static string Id(Reading r) { return r == null ? null : r.Id; }
     static string Short(string n) { foreach (string x in new[] { "AMD ", "NVIDIA ", "Intel ", "GeForce ", "Radeon ", "(R)", "(TM)", "Core " }) n = n.Replace(x, ""); return n.Trim(); }
     static readonly Color[] CardTints = { Color.FromArgb(255, 180, 92), Color.FromArgb(255, 217, 160), Color.FromArgb(181, 139, 255), Color.FromArgb(143, 208, 255) };
-    static LiveCard Card(string title, Reading r, int tint) { return r == null ? null : new LiveCard { Title = title == "Pump and fans" ? r.Label : title, Id = r.Id, Type = r.Type, Now = r.Value, Tint = CardTints[tint], Note = r.Max.HasValue ? "Highest " + Hub.Format(r.Type, r.Max) : "" }; }
+    static LiveCard Card(string title, Reading r, int tint) { return r == null ? null : new LiveCard { Title = title == "Pump and Fans" ? r.Label : title, Id = r.Id, Type = r.Type, Now = r.Value, Tint = CardTints[tint], Note = r.Max.HasValue ? "Highest " + Hub.Format(r.Type, r.Max) : "" }; }
     static Reading BoardFan(Snap s)
     {
         List<Reading> f = s.Hardware.Where(h => h.Type == "SuperIO" || h.Type == "EmbeddedController").SelectMany(h => h.Readings).Where(r => r.Type == "Fan" && r.Value > 0).ToList(); if (f.Count == 0) f = s.Hardware.Where(h => h.Type.StartsWith("Gpu")).SelectMany(h => h.Readings).Where(r => r.Type == "Fan" && r.Value.HasValue).ToList();
@@ -260,7 +261,7 @@ partial class Form1
             int n = i; if (i == 6 || i == 10 || i == 17) dataMenu.Items.Add(new ToolStripSeparator()); ToolStripMenuItem m = new ToolStripMenuItem { BackColor = Skin.Panel, Tag = n };
             m.Click += delegate { SetItems(items ^ 1 << n); }; dataMenu.Items.Add(m);
         }
-        dataMenu.Items.Add(new ToolStripSeparator()); ToolStripMenuItem back = new ToolStripMenuItem("      Back to the standard set") { BackColor = Skin.Panel, ForeColor = Skin.Text }; back.Click += delegate { SetItems(ItemDefault); }; dataMenu.Items.Add(back);
+        dataMenu.Items.Add(new ToolStripSeparator()); ToolStripMenuItem back = new ToolStripMenuItem("      Back to the Standard Set") { BackColor = Skin.Panel, ForeColor = Skin.Text }; back.Click += delegate { SetItems(ItemDefault); }; dataMenu.Items.Add(back);
         Ticks(); dataMenu.Show(dataButton, 0, dataButton.Height); return dataMenu;
     }
     void Ticks() { foreach (ToolStripMenuItem m in dataMenu.Items.OfType<ToolStripMenuItem>()) if (m.Tag != null) { int n = (int)m.Tag; bool on = Shows(n); m.Text = (on ? "\u2713  " : "      ") + ItemText[n]; m.ForeColor = on ? Skin.Accent : Skin.Text; m.AccessibleName = ItemText[n] + (on ? ", shown" : ", hidden"); } }
@@ -273,7 +274,7 @@ partial class Form1
     {
         if (overlay == null) return; Game g = game; bool look = overlayPos > 0 && DateTime.Now < previewUntil, on = look || overlay.Dragging;
         if (!on && overlayPos > 0 && !overlayOff && g != null) { IntPtr w = GameFinder.WindowOf(g.Pid); if (w != IntPtr.Zero) g.Window = w; on = Elsewhere(g) || w != IntPtr.Zero; }
-        if (on) { if (!overlay.Visible) overlay.Show(); overlay.Movable = look || overlay.Dragging || Elsewhere(g); overlay.Place(g == null ? IntPtr.Zero : g.Window, overlayPos, overlayAt); } else if (overlay.Visible) overlay.Hide();
+        if (on) { if (!overlay.Visible) overlay.Show(); if (!overlay.Dragging) overlay.Guide = look; overlay.Movable = look || overlay.Dragging || Elsewhere(g); overlay.Place(g == null ? IntPtr.Zero : g.Window, overlayPos, overlayAt); } else if (overlay.Visible) overlay.Hide();
     }
 
     protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); SetKeys(); }

@@ -19,7 +19,7 @@ using System.Windows.Forms;
 using System.Windows.Forms.Integration;
 using Microsoft.Win32;
 
-[assembly: AssemblyVersion("1.12.0.0")]
+[assembly: AssemblyVersion("1.14.0.0")]
 [assembly: AssemblyTitle("PC Sensor Hub")]
 [assembly: AssemblyProduct("PC Sensor Hub")]
 
@@ -131,7 +131,7 @@ static class Skin
     static Skin() { Use(2, 0); }
 
     // color schemes: background, main color, second color, third color, panels, text, quiet text
-    public static readonly string[] Schemes = { "Original", "Amber CRT", "Cyber cyan and magenta", "Nord frost", "Submarine sonar", "Blood moon" };
+    public static readonly string[] Schemes = { "Original", "Amber CRT", "Cyber Cyan and Magenta", "Nord Frost", "Submarine Sonar", "Blood Moon" };
     static readonly Color[][] Sets = { null,
         new[] { C(13, 10, 6), C(255, 176, 0), C(255, 77, 0), C(255, 224, 160), C(46, 32, 11), C(255, 230, 186), C(199, 154, 78) },
         new[] { C(8, 12, 20), C(0, 240, 255), C(255, 42, 133), C(157, 123, 255), C(22, 36, 54), C(230, 247, 255), C(143, 169, 196) },
@@ -171,25 +171,6 @@ static class Skin
     public static float Scale = 1;
     public static int S(double v) { return (int)Math.Round(v * Scale); }
     public static Color ForHeat(int h) { return h == 2 ? Hot : h == 1 ? Warm : Text; }
-}
-
-class Tile : Control
-{
-    public string Caption = "", Value = "-"; public int Heat;
-    public Tile() { DoubleBuffered = true; Dock = DockStyle.Fill; }
-    protected override void OnPaint(PaintEventArgs e)
-    {
-        e.Graphics.Clear(Skin.Back); int lip = Skin.S(3); Color edge = ControlPaint.Light(Skin.Panel, 0.35f);   // a raised slab: lit on top, dark lip below
-        using (SolidBrush b = new SolidBrush(ControlPaint.Dark(Skin.Panel, 0.25f))) e.Graphics.FillRectangle(b, 0, lip, Width, Height - lip);
-        using (SolidBrush b = new SolidBrush(Skin.Panel)) e.Graphics.FillRectangle(b, 0, 0, Width, Height - lip); using (Pen l = new Pen(edge)) e.Graphics.DrawLine(l, 0, 0, Width, 0);
-        using (Font big = new Font("Segoe UI Semibold", 16f)) using (Font small = new Font("Segoe UI", 9f))
-        {
-            TextFormatFlags f = TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding;
-            int x = Skin.S(12);
-            TextRenderer.DrawText(e.Graphics, Caption, small, new Rectangle(x, Skin.S(9), Width - 2 * x, Skin.S(20)), Skin.Muted, f);
-            TextRenderer.DrawText(e.Graphics, Value, big, new Rectangle(x, Skin.S(28), Width - 2 * x, Skin.S(36)), Skin.ForHeat(Heat), f);
-        }
-    }
 }
 
 class MenuColors : ProfessionalColorTable
@@ -237,14 +218,14 @@ partial class Form1 : Form
     readonly TableLayoutPanel graphPanel = new TableLayoutPanel(); readonly Pick rateBox = new Pick(), spanBox = new Pick(); readonly Hist hist = new Hist();
     readonly System.Windows.Forms.Timer tick = new System.Windows.Forms.Timer(), anim = new System.Windows.Forms.Timer(); volatile int rate = 500; volatile bool showing;
     readonly TextBox find = new TextBox();
-    readonly CheckBox hide = new CheckBox(); readonly Button options = new Button(); readonly ContextMenuStrip optionMenu = new ContextMenuStrip(); bool quit;
+    readonly CheckBox hide = new CheckBox(); readonly ContextMenuStrip optionMenu = new ContextMenuStrip(); bool quit;
     readonly Label status = new Label(), message = new Label();
     readonly Button startSvc = new Button();
     readonly Panel offline = new Panel();
     readonly Grid specGrid = new Grid();
-    readonly Button[] nav = { new Button(), new Button(), new Button(), new Button(), new Button(), new Button(), new Button(), new Button(), new Button(), new Button() }, modes = { new Button(), new Button(), new Button() };
+    readonly Button[] modes = { new Button(), new Button(), new Button() };
     CpuView cpuView; ElementHost cpuHost; int view;   // view: 0 sensors, 1 CPU, 2 specs, 3 GPU, 4 processes, 5 games, 6 live, 7 network, 8 home network, 9 score
-    TableLayoutPanel head;
+
     FlowLayoutPanel bar;
     readonly Button copyButton = new Button(), saveButton = new Button(), reset = new Button();
     List<SpecSection> specs; int beat;
@@ -266,36 +247,25 @@ partial class Form1 : Form
         int look = Math.Max(0, Math.Min(5, Setting("Style", 2))); Skin.Use(look, Setting("Colors" + look, 0)); graphs[0].Tint = Skin.Accent;
         Text = "PC Sensor Hub"; BackColor = Skin.Back; ForeColor = Skin.Text; Font = new Font("Segoe UI", 9.5f);
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
-        ClientSize = new Size(Skin.S(1160), Skin.S(840)); MinimumSize = new Size(Skin.S(1120), Skin.S(640)); StartPosition = FormStartPosition.CenterScreen;
-
-        head = new TableLayoutPanel { Dock = DockStyle.Top, Height = Skin.S(84), ColumnCount = 6, RowCount = 1, Padding = new Padding(Skin.S(6), Skin.S(6), Skin.S(6), 0) };
-        string[] cap = { "CPU temp", "CPU power", "GPU temp", "GPU hot spot", "GPU power", "Memory used" };
-        for (int i = 0; i < 6; i++)
-        {
-            head.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / 6));
-            tiles[i] = new Tile { Caption = cap[i], Margin = new Padding(Skin.S(3)) }; head.Controls.Add(tiles[i], i, 0);
-        }
+        Rectangle desk = Screen.PrimaryScreen.WorkingArea; ClientSize = new Size(Math.Min(Skin.S(1330), desk.Width - Skin.S(40)), Math.Min(Skin.S(850), desk.Height - Skin.S(60))); MinimumSize = new Size(Skin.S(1090), Skin.S(690)); StartPosition = FormStartPosition.CenterScreen;
 
         bar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = Skin.S(44), Padding = new Padding(Skin.S(6), Skin.S(6), 0, 0), WrapContents = false };
         find.Width = Skin.S(220); find.BackColor = Skin.Panel; find.ForeColor = Skin.Text; find.BorderStyle = BorderStyle.FixedSingle; find.Margin = new Padding(Skin.S(3), Skin.S(4), Skin.S(12), 0);
-        find.AccessibleName = "Search sensors"; find.HandleCreated += delegate { SendMessage(find.Handle, 0x1501, (IntPtr)1, "Search sensors"); };
-        find.TextChanged += delegate { Rebuild(true); };
-        hide.Text = "Hide unused"; hide.Checked = true; hide.AutoSize = true; hide.Margin = new Padding(0, Skin.S(6), Skin.S(12), 0); hide.CheckedChanged += delegate { Rebuild(true); };
-        options.Text = "Options  \u25BE"; options.AutoSize = true; Flat(options); options.Click += delegate { ShowOptions(); }; optionMenu.ShowImageMargin = false; optionMenu.Renderer = new ToolStripProfessionalRenderer(new MenuColors());
-        reset.Text = "Reset min/max"; copyButton.Text = "Copy specs"; saveButton.Text = "Save as text";
-        foreach (Button b in nav.Concat(modes).Concat(new[] { reset, copyButton, saveButton })) { b.AutoSize = true; Flat(b); }
+        find.AccessibleName = "Search sensors"; find.HandleCreated += delegate { SendMessage(find.Handle, 0x1501, (IntPtr)1, "Search"); };
+        find.TextChanged += delegate { if (view == 4) ShowProcs(); else Rebuild(true); };
+        hide.Text = "Hide Unused"; hide.Checked = true; hide.AutoSize = true; hide.Margin = new Padding(0, Skin.S(6), Skin.S(12), 0); hide.CheckedChanged += delegate { Rebuild(true); };
+        optionMenu.ShowImageMargin = false; optionMenu.Renderer = new ToolStripProfessionalRenderer(new MenuColors());
+        reset.Text = "Reset Min/Max"; copyButton.Text = "Copy"; saveButton.Text = "Save as Text";
+        foreach (Button b in modes.Concat(new[] { reset, copyButton, saveButton })) { b.AutoSize = true; Flat(b); }
         copyButton.Visible = saveButton.Visible = false;
-        string[] navText = { "Sensors", "CPU", "Specs", "GPU", "Processes", "Games", "Live", "Network", "Home network", "Score" }, modeText = { "Overall", "Cores", "Threads" };
-        for (int i = 0; i < nav.Length; i++) { int n = i; nav[i].Text = navText[i]; nav[i].Click += delegate { SetView(n); }; if (i < 3) { modes[i].Text = modeText[i]; modes[i].Click += delegate { SetMode(n); }; } }
-        FlowLayoutPanel tabs = new FlowLayoutPanel { Dock = DockStyle.Top, Height = Skin.S(42), Padding = new Padding(Skin.S(6), Skin.S(6), 0, 0), WrapContents = false };
-        tabs.Controls.AddRange(new[] { nav[6], nav[0], nav[1], nav[3], nav[4], nav[5], nav[7], nav[8], nav[9], nav[2] }); options.Margin = new Padding(Skin.S(16), Skin.S(3), 0, 0); tabs.Controls.Add(options);
-        Drop(rateBox, "Update rate", Rates.Select(q => "Update " + (q / 1000.0) + " s").ToArray(), Skin.S(110)); rateBox.Margin = new Padding(Skin.S(6), Skin.S(3), 0, 0); tabs.Controls.Add(rateBox);
-        Drop(spanBox, "Graph length", Spans.Select(q => "Graph " + q + (q == 1 ? " minute" : " minutes")).ToArray(), Skin.S(130)); spanBox.Margin = new Padding(0, Skin.S(3), Skin.S(6), 0);
+        string[] modeText = { "Overall", "Cores", "Threads" }; for (int i = 0; i < 3; i++) { int n = i; modes[i].Text = modeText[i]; modes[i].Click += delegate { SetMode(n); }; }
+        Drop(rateBox, "Update rate", Rates.Select(q => "Update - " + (q / 1000.0) + " s").ToArray(), Skin.S(120)); BuildShell();
+        Drop(spanBox, "Graph length", Spans.Select(q => "Graph - " + q + (q == 1 ? " Minute" : " Minutes")).ToArray(), Skin.S(130)); spanBox.Margin = new Padding(0, Skin.S(3), Skin.S(6), 0);
         rateBox.SelectedIndex = Math.Max(0, Array.IndexOf(Rates, Setting("Rate", 500))); spanBox.SelectedIndex = Math.Max(0, Array.IndexOf(Spans, Setting("GraphMinutes", 1)));
         rateBox.SelectedIndexChanged += delegate { SetRate(Rates[rateBox.SelectedIndex]); Remember("Rate", rate); }; spanBox.SelectedIndexChanged += delegate { SetSpan(); Remember("GraphMinutes", Spans[spanBox.SelectedIndex]); };
         copyButton.Click += delegate { CopySpecs(); }; saveButton.Click += delegate { SaveSpecs(); };
         reset.Click += delegate { local.Clear(); useLocal = true; if (snap != null) Accumulate(snap); grid.Invalidate(); };
-        bar.Controls.AddRange(barOrder = new Control[] { find, hide, spanBox, reset, modes[0], modes[1], modes[2], copyButton, saveButton, captureButton, keysButton, overlayBox, dataButton, preview, alerts, folder, styleBox, colorBox, siteBox, runSpeed, toSpeed, runScore, copyScore, runWei });
+        bar.Controls.AddRange(barOrder = new Control[] { find, hide, spanBox, reset, modes[0], modes[1], modes[2], copyButton, saveButton, captureButton, keysButton, overlayBox, dataButton, preview, folder, styleBox, colorBox, siteBox, runSpeed, runScore, copyScore, runWei }); foreach (Button b in barOrder.OfType<Button>()) b.Margin = new Padding(Skin.S(3), Skin.S(3), Skin.S(3), 0);
 
         grid.Dock = DockStyle.Fill; grid.VirtualMode = true; grid.ReadOnly = true; grid.AllowUserToAddRows = false; grid.AllowUserToDeleteRows = false; grid.AllowUserToResizeRows = false;
         grid.RowHeadersVisible = false; grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect; grid.MultiSelect = false; grid.BorderStyle = BorderStyle.None;
@@ -324,15 +294,15 @@ partial class Form1 : Form
 
         offline.Dock = DockStyle.Fill; offline.BackColor = Skin.Back;
         message.Dock = DockStyle.Top; message.Height = Skin.S(120); message.TextAlign = ContentAlignment.BottomCenter; message.Text = "Connecting to the sensor service...";
-        startSvc.Text = "Start the service"; startSvc.AutoSize = true; Flat(startSvc); startSvc.Visible = false; startSvc.Click += delegate { StartService(); };
+        startSvc.Text = "Start the Service"; startSvc.AutoSize = true; Flat(startSvc); startSvc.Visible = false; startSvc.Click += delegate { StartService(); };
         offline.Controls.Add(startSvc); offline.Controls.Add(message);
         offline.Resize += delegate { startSvc.Location = new Point((offline.Width - startSvc.Width) / 2, message.Height + Skin.S(14)); };
 
-        try { cpuView = new CpuView(new CpuModel()); live.Model = cpuView.Model; cpuHost = new ElementHost { Dock = DockStyle.Fill, Visible = false, BackColor = Skin.Back, AccessibleName = "CPU usage graphs", Child = cpuView }; Controls.Add(cpuHost); } catch { nav[1].Visible = false; }
-        Controls.Add(liveHost); Controls.Add(gpuHost); Controls.Add(netHost); Controls.Add(healthHost); Controls.Add(scoreHost); Controls.Add(procGrid); Controls.Add(gamesPanel); Controls.Add(specGrid); Controls.Add(grid); Controls.Add(offline); Controls.Add(graphPanel); Controls.Add(status); Controls.Add(bar); Controls.Add(tabs); Controls.Add(head);
+        try { cpuView = new CpuView(new CpuModel()); live.Model = cpuView.Model; cpuHost = new ElementHost { Dock = DockStyle.Fill, Visible = false, BackColor = Skin.Back, AccessibleName = "CPU usage graphs", Child = cpuView }; Controls.Add(cpuHost); } catch { nav[1].Off = true; }
+        Controls.Add(liveHost); Controls.Add(gpuHost); Controls.Add(netHost); Controls.Add(healthHost); Controls.Add(scoreHost); Controls.Add(procGrid); Controls.Add(gamesPanel); Controls.Add(specGrid); Controls.Add(grid); Controls.Add(offline); Controls.Add(graphPanel); Controls.Add(status); Controls.Add(bar); Controls.Add(header); Controls.Add(side);
         offline.BringToFront(); grid.Visible = false;
 
-        SetRate(Rates[rateBox.SelectedIndex]); SetSpan(); SetMode(0); SetView(live.Model == null ? 0 : 6); nav[6].Visible = live.Model != null;
+        SetRate(Rates[rateBox.SelectedIndex]); SetSpan(); SetMode(0); nav[6].Off = live.Model == null; LayoutSide(); Inset(grid); Inset(procGrid); Inset(specGrid); SetView(live.Model == null ? 0 : 6);
         if (cpuView != null)
         {
             tick.Tick += delegate { cpuView.Model.Sample(); if (cpuView.Live) cpuView.Update(); }; tick.Start();
@@ -350,7 +320,7 @@ partial class Form1 : Form
         {
             if (e.CloseReason == CloseReason.UserClosing && !quit && TestMode == 0 && Setting("CloseToTray", 1) == 1)
             {
-                e.Cancel = true; Hide(); if (Setting("TrayTold", 0) == 0) { Remember("TrayTold", 1); tray.ShowBalloonTip(8000, "Still running", "PC Sensor Hub is in the tray. Right-click its icon to exit, or change this under Options.", ToolTipIcon.Info); }
+                e.Cancel = true; Hide(); if (Setting("TrayTold", 0) == 0) { Remember("TrayTold", 1); tray.ShowBalloonTip(8000, "Still running", "PC Sensor Hub is in the tray. Right-click its icon to exit, or change this under Settings.", ToolTipIcon.Info); }
                 return;
             }
             closing = true; speed.Stop(); bench.Stop(); if (game != null) EndGame(); SaveSession(); tray.Visible = false; };
@@ -371,11 +341,12 @@ partial class Form1 : Form
     public ContextMenuStrip ShowOptions()
     {
         optionMenu.Items.Clear(); optionMenu.BackColor = Skin.Panel; bool auto = AutoStart();
-        Option("Always on top", TopMost, true, delegate { TopMost = !TopMost; });
-        Option("Close button hides to the tray", Setting("CloseToTray", 1) == 1, true, delegate { Remember("CloseToTray", 1 - Setting("CloseToTray", 1)); });
+        Option("Always on Top", TopMost, true, delegate { TopMost = !TopMost; });
+        Option("Close Button Hides to Tray", Setting("CloseToTray", 1) == 1, true, delegate { Remember("CloseToTray", 1 - Setting("CloseToTray", 1)); });
         Option("Start with Windows", auto, true, delegate { SetAutoStart(!auto); });
-        Option("Start hidden in the tray", Setting("StartHidden", 1) == 1, auto, delegate { Remember("StartHidden", 1 - Setting("StartHidden", 1)); SetAutoStart(true); });
-        optionMenu.Items.Add(new ToolStripSeparator()); Option("Exit", false, true, delegate { Quit(); }); optionMenu.Show(options, 0, options.Height); return optionMenu;
+        Option("Start Hidden in Tray", Setting("StartHidden", 1) == 1, auto, delegate { Remember("StartHidden", 1 - Setting("StartHidden", 1)); SetAutoStart(true); });
+        Option("Alerts (Heat, Stopped Fans, Stuck Programs)", alerts.Checked, true, delegate { alerts.Checked = !alerts.Checked; });
+        optionMenu.Items.Add(new ToolStripSeparator()); Option("Exit", false, true, delegate { Quit(); }); optionMenu.Show(options, new Point(Skin.S(12), 0), ToolStripDropDownDirection.AboveRight); return optionMenu;
     }
     void Option(string text, bool on, bool can, Action act) { ToolStripMenuItem i = new ToolStripMenuItem((on ? "\u2713  " : "      ") + text) { ForeColor = on && can ? Skin.Accent : Skin.Text, BackColor = Skin.Panel, Enabled = can, Checked = on, AccessibleName = text + (on ? ", on" : "") }; i.Click += delegate { act(); }; optionMenu.Items.Add(i); }
 
@@ -587,12 +558,12 @@ partial class Form1 : Form
 
     public void SetMode(int m) { Mark(modes, m); if (cpuView != null) { cpuView.Mode = m; cpuView.Update(); } }
 
-    public void SetView(int v)
+    void ChangeView(int v)
     {
-        view = v; Mark(nav, v);
-        find.Visible = hide.Visible = reset.Visible = spanBox.Visible = graphPanel.Visible = v == 0;
+        view = v;
+        find.Visible = v == 0 || v == 4; hide.Visible = reset.Visible = spanBox.Visible = graphPanel.Visible = v == 0;
         foreach (Button b in modes) b.Visible = v == 1;
-        copyButton.Visible = saveButton.Visible = v == 2; copyButton.Enabled = saveButton.Enabled = specs != null; copyButton.Text = "Copy specs";
+        copyButton.Visible = saveButton.Visible = v == 2; copyButton.Enabled = saveButton.Enabled = specs != null; copyButton.Text = "Copy";
         offline.Visible = (v == 0 || v == 6) && snap == null; grid.Visible = v == 0 && snap != null; specGrid.Visible = v == 2;
         if (cpuHost != null) cpuHost.Visible = v == 1; PagesView(v);
         if (v == 2 && specGrid.Rows.Count == 0)
@@ -614,7 +585,7 @@ partial class Form1 : Form
         specGrid.ClearSelection(); copyButton.Enabled = saveButton.Enabled = true;
     }
 
-    void CopySpecs() { try { Clipboard.SetText(Specs.ToText(specs)); copyButton.Text = "Copied"; } catch (ExternalException) { copyButton.Text = "Try again"; } }
+    void CopySpecs() { try { Clipboard.SetText(Specs.ToText(specs)); copyButton.Text = "Copied"; } catch (ExternalException) { copyButton.Text = "Try Again"; } }
 
     void SaveSpecs()
     {

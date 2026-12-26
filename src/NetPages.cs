@@ -21,21 +21,21 @@ partial class Form1
         netView = new NetView { M = net, Test = speed }; healthView = new HealthView { D = health }; scoreView = new ScoreView { B = bench };
         if (TestMode == 0) { netView.Past = SpeedResult.Load(); scoreView.Past = ScoreResult.Load(); }
         netHost = Page("Network traffic and speed test", netView); healthHost = Page("Home network health", healthView); scoreHost = Page("Performance score", scoreView);
-        runSpeed.Text = "Run speed test"; runScore.Text = "Run the test"; copyScore.Text = "Copy result"; toSpeed.Text = "Go to speed test"; foreach (Button b in new[] { runSpeed, runScore, copyScore, toSpeed }) { b.AutoSize = true; b.Visible = false; Flat(b); }
-        Drop(siteBox, "Speed test site", new[] { "Test with Cloudflare", "Test with LibreSpeed", "speedtest.net (browser)", "fast.com (browser)" }, Skin.S(190)); siteBox.Visible = false; siteBox.SelectedIndex = Math.Max(0, Math.Min(3, Setting("SpeedSite", 0))); netView.Site = siteBox.SelectedIndex; SiteText();
+        runSpeed.Text = "Run Speed Test"; runScore.Text = "Run Test"; copyScore.Text = "Copy Result"; toSpeed.Text = "Go to speed test"; foreach (Button b in new[] { runSpeed, runScore, copyScore, toSpeed }) { b.AutoSize = true; b.Visible = false; Flat(b); }
+        Drop(siteBox, "Speed test site", new[] { "Site - Cloudflare", "Site - LibreSpeed", "Site - speedtest.net (Browser)", "Site - fast.com (Browser)" }, Skin.S(190)); siteBox.Visible = false; siteBox.SelectedIndex = Math.Max(0, Math.Min(3, Setting("SpeedSite", 0))); netView.Site = siteBox.SelectedIndex; SiteText();
         siteBox.SelectedIndexChanged += delegate { netView.Site = siteBox.SelectedIndex; if (TestMode == 0) Remember("SpeedSite", netView.Site); if (!speed.Running) { netView.Note = ""; speed.Error = ""; } SiteText(); netView.Update(); };
         runSpeed.Click += delegate { RunSpeed(); }; runScore.Click += delegate { RunScore(); }; toSpeed.Click += delegate { SetView(7); };
-        runWei.Text = "Run Windows' test"; runWei.AutoSize = true; runWei.Visible = false; Flat(runWei); runWei.Click += delegate { RunWei(); }; scoreView.Win = Wei.Load();
-        copyScore.Click += delegate { if (bench.Result != null) try { Clipboard.SetText(bench.Result.Text(scoreView.Pc)); copyScore.Text = "Copied"; } catch (ExternalException) { copyScore.Text = "Try again"; } };
+        runWei.Text = "Run Windows Test"; runWei.AutoSize = true; runWei.Visible = false; Flat(runWei); runWei.Click += delegate { RunWei(); }; scoreView.Win = Wei.Load();
+        copyScore.Click += delegate { if (bench.Result != null) try { Clipboard.SetText(bench.Result.Text(scoreView.Pc)); copyScore.Text = "Copied"; } catch (ExternalException) { copyScore.Text = "Try Again"; } };
         new Thread(NetLoop) { IsBackground = true }.Start(); new Thread(HealthLoop) { IsBackground = true }.Start();
         System.Windows.Forms.Timer t = new System.Windows.Forms.Timer { Interval = 150 }; t.Tick += delegate { if (speed.Running && netView.Live) netView.Update(); if (bench.Running && scoreView.Live) scoreView.Update(); }; t.Start();
     }
 
-    void SiteText() { runSpeed.Text = speed.Running ? "Stop" : netView.Site == 2 ? "Open speedtest.net" : netView.Site == 3 ? "Open fast.com" : "Run speed test"; }
+    void SiteText() { runSpeed.Text = speed.Running ? "Stop" : netView.Site == 2 ? "Open speedtest.net" : netView.Site == 3 ? "Open fast.com" : "Run Speed Test"; }
     public void UseSite(int n) { siteBox.SelectedIndex = n; }
     void NetView2(int v)
     {
-        netHost.Visible = v == 7; healthHost.Visible = v == 8; scoreHost.Visible = v == 9; runSpeed.Visible = siteBox.Visible = v == 7; toSpeed.Visible = v == 8; runScore.Visible = copyScore.Visible = runWei.Visible = v == 9; copyScore.Enabled = bench.Result != null; if (v == 7) spanBox.Visible = true;
+        netHost.Visible = v == 7; healthHost.Visible = v == 8; scoreHost.Visible = v == 9; runSpeed.Visible = siteBox.Visible = v == 7; runScore.Visible = copyScore.Visible = runWei.Visible = v == 9; copyScore.ForeColor = bench.Result != null ? Skin.Text : Skin.Muted; if (v == 7) spanBox.Visible = true;
         if (!speed.Running) netView.Note = ""; if (!bench.Running) scoreView.Note = "";
     }
     void NetLive() { netView.Live = showing && view == 7; healthView.Live = showing && view == 8; scoreView.Live = showing && view == 9; }
@@ -58,7 +58,7 @@ partial class Form1
         try { p = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/c \"" + w + "cpuformal & " + w + "dwmformal & " + w + "diskformal & " + w + "mem\"") { Verb = "runas", UseShellExecute = true, WindowStyle = ProcessWindowStyle.Hidden }); }
         catch (System.ComponentModel.Win32Exception) { scoreView.WeiNote = "Windows' test wasn't started."; scoreView.Update(); return; }
         weiBusy = true; runWei.Text = "Testing..."; scoreView.WeiNote = "Windows is testing your PC. This takes about 90 seconds."; scoreView.Update();
-        ThreadPool.QueueUserWorkItem(delegate { bool done = p.WaitForExit(300000); try { BeginInvoke((Action)delegate { weiBusy = false; runWei.Text = "Run Windows' test"; scoreView.Win = Wei.Load(); scoreView.WeiNote = done ? scoreView.Win == null ? "Windows' test didn't give any scores on this PC." : "" : "Windows' test is taking too long. Try again after a restart."; scoreView.Update(); }); } catch { } });
+        ThreadPool.QueueUserWorkItem(delegate { bool done = p.WaitForExit(300000); try { BeginInvoke((Action)delegate { weiBusy = false; runWei.Text = "Run Windows Test"; scoreView.Win = Wei.Load(); scoreView.WeiNote = done ? scoreView.Win == null ? "Windows' test didn't give any scores on this PC." : "" : "Windows' test is taking too long. Try again after a restart."; scoreView.Update(); }); } catch { } });
     }
 
     // test mode: notes frame rate and memory every 30 seconds, to catch anything that slows down over time
@@ -73,11 +73,11 @@ partial class Form1
         if (bench.Running) { bench.Stop(); return; } if (weiBusy) { scoreView.Note = "Wait until Windows' test is done."; scoreView.Update(); return; }
         string no = game != null ? "Close " + game.Name + " first, because it would slow the test down." : speed.Running ? "Wait until the speed test is done." : ""; scoreView.Note = no; if (no.Length > 0) { scoreView.Update(); return; }
         if (snap != null) scoreView.Pc = string.Join(", ", snap.Hardware.Where(h => h.Type == "Cpu" || h.Type.StartsWith("Gpu")).Take(2).Select(h => Short(h.Name)));
-        runScore.Text = "Stop after this step"; copyScore.Enabled = false; copyScore.Text = "Copy result"; bench.Start(r => { try { BeginInvoke((Action)delegate { ScoreDone(r); }); } catch { } }); scoreView.Update();
+        runScore.Text = "Stop After This Step"; copyScore.ForeColor = Skin.Muted; copyScore.Text = "Copy Result"; bench.Start(r => { try { BeginInvoke((Action)delegate { ScoreDone(r); }); } catch { } }); scoreView.Update();
     }
     void ScoreDone(ScoreResult r)
     {
-        runScore.Text = "Run the test"; copyScore.Enabled = bench.Result != null;
+        runScore.Text = "Run Test"; copyScore.ForeColor = bench.Result != null ? Skin.Text : Skin.Muted;
         if (r != null) { if (TestMode != 0) File.WriteAllText(Path.Combine(Path.GetTempPath(), "pcsh-score.txt"), r.Text(scoreView.Pc)); else if (!double.IsNaN(r.Total)) try { r.Save(); scoreView.Past = ScoreResult.Load(); } catch (Exception e) { scoreView.Note = "The result couldn't be saved: " + e.Message; } } scoreView.Update();
     }
 

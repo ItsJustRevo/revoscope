@@ -244,7 +244,7 @@ class NetView : Plots
         using (DrawingContext d = Layer())
         {
             d.DrawRoundedRectangle(Panel, null, r, 6, 6);
-            Write(d, "Speed test", x, r.Y + 12, 120, 14, Text, true); string sub = run ? Test.Phase + "..." : Note.Length > 0 ? Note : Test.Error.Length > 0 ? Test.Error : q == null ? "Not run yet" : q.When.ToString("d MMM, h:mm tt") + ", " + q.Server + ", used " + Net.Bytes(q.MB * 1e6);
+            Write(d, "Speed Test", x, r.Y + 12, 120, 14, Text, true); string sub = run ? Test.Phase + "..." : Note.Length > 0 ? Note : Test.Error.Length > 0 ? Test.Error : q == null ? "Not run yet" : q.When.ToString("d MMM, h:mm tt") + ", " + q.Server + ", used " + Net.Bytes(q.MB * 1e6);
             Write(d, sub, x + 90, r.Y + 14, r.Width - 120, 12, run ? Fill(Skin.Accent, 255) : Test.Error.Length > 0 || Note.Length > 0 ? Fill(Skin.Warm, 255) : Muted);
             if (run)
             {
@@ -254,11 +254,11 @@ class NetView : Plots
             else if (q != null && Test.Error.Length == 0)
             {
                 Big(d, "Download", Net.Bits(q.Down), x, r.Y + 44, 180, Fill(DownTint, 255)); Big(d, "Upload", Net.Bits(q.Up), x + 190, r.Y + 44, 180, Fill(UpTint, 255));
-                double y = r.Y + 100, c = 125; Small(d, "Ping", Net.Ms(q.Ping), x, y); Small(d, "Jitter", Net.Ms(q.Jitter), x + c * 0.75, y); Small(d, "Ping, downloading", Net.Ms(q.DownPing), x + c * 1.5, y); Small(d, "Ping, uploading", Net.Ms(q.UpPing), x + c * 2.6, y);
+                double y = r.Y + 100, c = 125; Small(d, "Ping", Net.Ms(q.Ping), x, y); Small(d, "Jitter", Net.Ms(q.Jitter), x + c * 0.75, y); Small(d, "Ping, Downloading", Net.Ms(q.DownPing), x + c * 1.5, y); Small(d, "Ping, Uploading", Net.Ms(q.UpPing), x + c * 2.6, y);
                 string g = q.Grade; Write(d, "Under load: " + g, x, y + 46, 130, 13, g[0] == 'A' ? Fill(HealthView.Good, 255) : g == "B" ? Text : Fill(g == "C" ? Skin.Warm : Skin.Hot, 255), true);
                 Write(d, g[0] == 'A' ? "Games stay smooth while someone downloads." : g == "B" ? "Ping rises a little while the line is busy." : g == "-" ? "Not enough pings came back to tell." : "Ping rises " + q.Added.ToString("0") + " ms while the line is busy. Look for SQM in the router.", x + 120, y + 47, col - 140, 12, Muted);
             }
-            else if (Test.Error.Length == 0) { Write(d, Site > 1 ? "This one opens in your browser. Its results aren't saved here." : "Press Run speed test above. It takes about 20 seconds.", x, r.Y + 46, col, 13, Text); }
+            else if (Test.Error.Length == 0) { Write(d, Site > 1 ? "This one opens in your browser. Its results aren't saved here." : "Press Run Speed Test above. It takes about 20 seconds.", x, r.Y + 46, col, 13, Text); }
             Write(d, (Site == 0 ? "Runs through Cloudflare, which sees your IP address." : Site == 1 ? "Runs on the nearest public LibreSpeed server. Whoever hosts it sees your IP address." : "Opens the website in your browser.") + (Site == 0 ? " Uses up to about 2 GB of data." : Site == 1 ? " Uses about 2 GB of data per 1 Gbps of speed." : ""), x, r.Bottom - 26, r.Width - 32, 11.5, Muted);
         }
         Rect g2 = new Rect(r.X + col + 10, r.Y + 44, r.Width - col - 26, r.Height - 84); if (g2.Width < 160 || g2.Height < 50) return;
@@ -285,7 +285,7 @@ class NetView : Plots
     {
         using (DrawingContext d = Layer())
         {
-            Write(d, "Earlier tests", r.X, r.Y - 4, 200, 12, Muted); int n = (int)((r.Height - 16) / 22);
+            Write(d, "Earlier Tests", r.X, r.Y - 4, 200, 12, Muted); int n = (int)((r.Height - 16) / 22);
             foreach (var p in Past.AsEnumerable().Reverse().Take(n).Select((q, i) => new { q, y = r.Y + 16 + i * 22 }))
             { Write(d, p.q.When.ToString("d MMM, h:mm tt"), r.X, p.y, 130, 12.5, Muted); Write(d, Net.Bits(p.q.Down) + " down", r.X + 135, p.y, 125, 12.5, Text); Write(d, Net.Bits(p.q.Up) + " up", r.X + 262, p.y, 115, 12.5, Text); Write(d, Net.Ms(p.q.Ping), r.X + 380, p.y, r.Width - 380, 12.5, Text); }
         }
@@ -337,14 +337,14 @@ class Health
         if (nic == null) { Title = "Not connected"; Sub = "Plug in a cable or join a Wi-Fi network."; Level = 2; Checks = new List<Check>(); return; }
         H.Begin((long)at); if (!double.IsNaN(nowNear)) H.Set("near", nowNear); if (!double.IsNaN(nowFar)) H.Set("far", nowFar); H.End();
         List<double> a, b; lock (near) { a = near.ToList(); b = far.ToList(); } List<Check> l = new List<Check>(); bool wifi = Net.Wireless(nic);
-        Check r = Ping("Your router", a, 5, 25, "Quick and steady.", wifi ? "Slow for a home router. Try moving closer or using 5 GHz." : "Slow for a cabled router. It may be busy.", "The router isn't answering.");
+        Check r = Ping("Your Router", a, 5, 25, "Quick and steady.", wifi ? "Slow for a home router. Try moving closer or using 5 GHz." : "Slow for a cabled router. It may be busy.", "The router isn't answering.");
         if (r.Level == 2 && r.Value == "No answer" && b.Any(x => !double.IsNaN(x))) { r.Level = 3; r.Say = "This router ignores pings. That's fine, because the internet still works."; } l.Add(r);
         l.Add(Ping("Internet", b, 40, 100, "Quick and steady. Good for games and calls.", "Usable, but fast games may feel it.", "No answer from the internet. Restart the modem first, then the router."));
         List<double> dn = dns.ToList(), dg = dn.Where(x => !double.IsNaN(x)).ToList(); double dm = Net.Middle(dg);
-        l.Add(new Check { Name = "Website lookups (DNS)", Value = dg.Count == 0 ? "" : Net.Ms(dm), Level = resolver == null ? 3 : dn.Count == 0 ? 4 : dg.Count == 0 ? 2 : dm > 150 || dg.Count < dn.Count - 1 ? 2 : dm > 60 ? 1 : 0, Say = resolver == null ? "Couldn't be measured on this connection." : dn.Count == 0 ? "Checking..." : dg.Count == 0 ? "The DNS server isn't answering, so websites may not open." : dm > 60 ? "Slow lookups make pages start slowly. Another DNS server may help." : "Pages can start loading right away." });
-        double link = nic.Speed; l.Add(new Check { Name = wifi ? "Wi-Fi speed" : "Cable link", Value = Net.Link(link) + (wifi && !double.IsNaN(signal) ? ", signal " + signal.ToString("0") + "%" : ""), Level = wifi ? (double.IsNaN(signal) ? link < 100e6 ? 1 : 0 : signal < 40 ? 2 : signal < 65 ? 1 : 0) : link < 100e6 ? 2 : link < 1e9 ? 1 : 0, Say = wifi ? !double.IsNaN(signal) && signal < 65 ? "Weak signal. Move closer or use a cable." : "Good connection to the router." : link < 1e9 ? "Below 1 Gbps. Often a damaged cable or an old port." : "A healthy speed for a home cable and port." });
-        long fresh = bad - badBefore; l.Add(new Check { Name = "Damaged packets", Value = bad.ToString("#,0") + (dropped > 0 ? ", " + dropped.ToString("#,0") + " dropped" : ""), Level = fresh > 0 ? 2 : bad > 0 ? 1 : 0, Say = fresh > 0 ? "New errors right now. Suspect the cable, port or network driver." : bad > 0 ? "Some since Windows started, but none right now." : "None since Windows started." });
-        l.Add(new Check { Name = "Under load", Value = last == null ? "Not tested" : last.Grade + ", adds " + Net.Ms(last.Added), Level = last == null || double.IsNaN(last.Added) ? 3 : last.Added < 30 ? 0 : last.Added < 60 ? 1 : 2, Say = last == null ? "Run a speed test on the Network page to check this." : last.Added < 30 ? "Your ping holds up while the line is busy." : "Your ping rises while the line is busy. Look for SQM in the router." });
+        l.Add(new Check { Name = "Website Lookups (DNS)", Value = dg.Count == 0 ? "" : Net.Ms(dm), Level = resolver == null ? 3 : dn.Count == 0 ? 4 : dg.Count == 0 ? 2 : dm > 150 || dg.Count < dn.Count - 1 ? 2 : dm > 60 ? 1 : 0, Say = resolver == null ? "Couldn't be measured on this connection." : dn.Count == 0 ? "Checking..." : dg.Count == 0 ? "The DNS server isn't answering, so websites may not open." : dm > 60 ? "Slow lookups make pages start slowly. Another DNS server may help." : "Pages can start loading right away." });
+        double link = nic.Speed; l.Add(new Check { Name = wifi ? "Wi-Fi Speed" : "Cable Link", Value = Net.Link(link) + (wifi && !double.IsNaN(signal) ? ", signal " + signal.ToString("0") + "%" : ""), Level = wifi ? (double.IsNaN(signal) ? link < 100e6 ? 1 : 0 : signal < 40 ? 2 : signal < 65 ? 1 : 0) : link < 100e6 ? 2 : link < 1e9 ? 1 : 0, Say = wifi ? !double.IsNaN(signal) && signal < 65 ? "Weak signal. Move closer or use a cable." : "Good connection to the router." : link < 1e9 ? "Below 1 Gbps. Often a damaged cable or an old port." : "A healthy speed for a home cable and port." });
+        long fresh = bad - badBefore; l.Add(new Check { Name = "Damaged Packets", Value = bad.ToString("#,0") + (dropped > 0 ? ", " + dropped.ToString("#,0") + " dropped" : ""), Level = fresh > 0 ? 2 : bad > 0 ? 1 : 0, Say = fresh > 0 ? "New errors right now. Suspect the cable, port or network driver." : bad > 0 ? "Some since Windows started, but none right now." : "None since Windows started." });
+        l.Add(new Check { Name = "Under Load", Value = last == null ? "Not tested" : last.Grade + ", adds " + Net.Ms(last.Added), Level = last == null || double.IsNaN(last.Added) ? 3 : last.Added < 30 ? 0 : last.Added < 60 ? 1 : 2, Say = last == null ? "Run a speed test on the Network Speed page to check this." : last.Added < 30 ? "Your ping holds up while the line is busy." : "Your ping rises while the line is busy. Look for SQM in the router." });
         l.Add(new Check { Name = "IPv6", Value = v6 ? "On" : "Off", Level = 3, Say = v6 ? "Your provider gives you IPv6 addresses." : "Not a problem. Everything still works over IPv4." }); Checks = l;
         int worst = l.Where(c => c.Level < 3).Select(c => c.Level).DefaultIfEmpty(0).Max(); bool wait = l.Any(c => c.Level == 4); Level = wait ? 4 : worst; string[] names = l.Where(c => c.Level == 1 || c.Level == 2).Select(c => c.Name).ToArray();
         Title = wait ? "Checking your network..." : worst == 0 ? "Your network looks healthy" : worst == 1 ? "Mostly fine, with something to look at" : "Your network has a problem"; Sub = names.Length == 0 ? "Checked " + Math.Min(count, 120) + " times. Keep this page open while you play or call to catch short dropouts." : "Look at: " + string.Join(", ", names);
@@ -379,7 +379,7 @@ class HealthView : Plots
             d.DrawRectangle(Back, null, new Rect(s)); d.DrawEllipse(Fill(Tint(D.Level), 255), null, new Point(m + 10, 21), 8, 8); d.DrawEllipse(null, new Pen(Fill(Tint(D.Level), 90), 3), new Point(m + 10, 21), 12, 12);
             Write(d, D.Title, m + 32, 6, w - 32, 20, Text, true); Write(d, D.Sub, m + 32, 33, w - 32, 12.5, Muted);
         }
-        Pings("Ping to your router", "near", NetView.DownTint, new Rect(m, 84, half, gh)); Pings("Ping to the internet", "far", NetView.UpTint, new Rect(m + half + gap, 84, half, gh)); if (D.Checks.Count == 0) return;
+        Pings("Ping to Your Router", "near", NetView.DownTint, new Rect(m, 84, half, gh)); Pings("Ping to the Internet", "far", NetView.UpTint, new Rect(m + half + gap, 84, half, gh)); if (D.Checks.Count == 0) return;
         double y = 84 + gh + 14, h = Math.Floor(Math.Min(52, (s.Height - y - 8) / D.Checks.Count)); if (h < 20) return;
         using (DrawingContext d = Layer()) foreach (Check c in D.Checks)
         {

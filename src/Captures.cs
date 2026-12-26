@@ -30,16 +30,16 @@ static class HotKey   // stored as modifiers << 16 | key. Modifiers: 1 Alt, 2 Ct
 class KeysDialog : Form
 {
     readonly Button[] keys = { new Button(), new Button() }; readonly Label note = new Label(); readonly int[] now; int waiting = -1; public Action<int, int> Changed;
-    static readonly string[] What = { "Start or stop a capture", "Hide or show the overlay" };
+    static readonly string[] What = { "Start or Stop a Capture", "Hide or Show the Overlay" };
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int a, ref int v, int n);
     public KeysDialog(int capture, int overlay, Pick limit, CheckBox sound)
     {
-        now = new[] { capture, overlay }; Text = "Hotkeys and captures"; FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = MinimizeBox = ShowInTaskbar = false; StartPosition = FormStartPosition.CenterParent; BackColor = Skin.Back; ForeColor = Skin.Text; Font = new Font("Segoe UI", 9.5f); ClientSize = new Size(Skin.S(470), Skin.S(262)); KeyPreview = true;
+        now = new[] { capture, overlay }; Text = "Hotkeys and Captures"; FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = MinimizeBox = ShowInTaskbar = false; StartPosition = FormStartPosition.CenterParent; BackColor = Skin.Back; ForeColor = Skin.Text; Font = new Font("Segoe UI", 9.5f); ClientSize = new Size(Skin.S(470), Skin.S(262)); KeyPreview = true;
         for (int i = 0; i < 2; i++)
         {
             int n = i; Controls.Add(new Label { Text = What[i], Location = new Point(Skin.S(18), Skin.S(24 + i * 42)), AutoSize = true }); Button b = keys[i]; b.Location = new Point(Skin.S(230), Skin.S(17 + i * 42)); b.Size = new Size(Skin.S(220), Skin.S(32)); b.FlatStyle = FlatStyle.Flat; b.FlatAppearance.BorderColor = Skin.Line; b.BackColor = Skin.Panel; b.AccessibleName = What[i]; b.Text = HotKey.Name(now[i]); b.Click += delegate { Wait(n); }; Controls.Add(b);
         }
-        Controls.Add(new Label { Text = "Stop a capture by itself after", Location = new Point(Skin.S(18), Skin.S(112)), AutoSize = true }); limit.Location = new Point(Skin.S(230), Skin.S(104)); Controls.Add(limit); sound.Location = new Point(Skin.S(20), Skin.S(148)); Controls.Add(sound);
+        Controls.Add(new Label { Text = "Stop a Capture Automatically After", Location = new Point(Skin.S(18), Skin.S(112)), AutoSize = true }); limit.Location = new Point(Skin.S(230), Skin.S(104)); Controls.Add(limit); sound.Location = new Point(Skin.S(20), Skin.S(148)); Controls.Add(sound);
         note.Location = new Point(Skin.S(18), Skin.S(178)); note.Size = new Size(Skin.S(434), Skin.S(40)); note.ForeColor = Skin.Muted; note.Text = "Click a key to change it. The key you pick won't reach your games."; Controls.Add(note);
         Button done = new Button { Text = "Done", Location = new Point(Skin.S(360), Skin.S(220)), Size = new Size(Skin.S(90), Skin.S(30)), FlatStyle = FlatStyle.Flat, BackColor = Skin.Panel }; done.FlatAppearance.BorderColor = Skin.Accent; done.Click += delegate { Close(); }; Controls.Add(done);
         FormClosing += delegate { Controls.Remove(limit); Controls.Remove(sound); };   // reused the next time
@@ -72,10 +72,10 @@ partial class Form1
     void BuildCaptures(Panel pad)
     {
         captureKey = Setting("KeyCapture", HotKey.Capture); overlayKey = Setting("KeyOverlay", HotKey.Overlay);
-        captureButton.Text = "Start capture"; keysButton.Text = "Hotkeys..."; saveCut.Text = "Save selection as a capture"; zoomCut.Text = "Zoom to selection"; openCsv.Text = "Open in Excel"; delReport.Text = "Delete"; foreach (Button b in new[] { captureButton, keysButton, saveCut, zoomCut, openCsv, delReport }) { b.AutoSize = true; Flat(b); }
+        captureButton.Text = "Start Capture"; keysButton.Text = "Hotkeys"; saveCut.Text = "Save Selection as Capture"; zoomCut.Text = "Zoom to Selection"; openCsv.Text = "Open in Excel"; delReport.Text = "Delete"; foreach (Button b in new[] { captureButton, keysButton, saveCut, zoomCut, openCsv, delReport }) { b.AutoSize = true; Flat(b); }
         captureButton.Click += delegate { ToggleCapture(); }; keysButton.Click += delegate { EditKeys(); };
-        Drop(limitBox, "Stop a capture by itself after", new[] { "Never", "30 seconds", "1 minute", "2 minutes", "5 minutes", "10 minutes" }, Skin.S(220)); limitBox.SelectedIndex = Math.Max(0, Array.IndexOf(Limits, Setting("CaptureLimit", 0))); limitBox.SelectedIndexChanged += delegate { if (TestMode == 0) Remember("CaptureLimit", Limits[limitBox.SelectedIndex]); };
-        soundBox.Text = "Play a short sound when a capture starts and stops"; soundBox.AutoSize = true; soundBox.Checked = Setting("CaptureSound", 1) == 1; soundBox.CheckedChanged += delegate { if (TestMode == 0) Remember("CaptureSound", soundBox.Checked ? 1 : 0); };
+        Drop(limitBox, "Stop a capture by itself after", new[] { "Never", "30 Seconds", "1 Minute", "2 Minutes", "5 Minutes", "10 Minutes" }, Skin.S(220)); limitBox.SelectedIndex = Math.Max(0, Array.IndexOf(Limits, Setting("CaptureLimit", 0))); limitBox.SelectedIndexChanged += delegate { if (TestMode == 0) Remember("CaptureLimit", Limits[limitBox.SelectedIndex]); };
+        soundBox.Text = "Play a Sound When a Capture Starts and Stops"; soundBox.AutoSize = true; soundBox.Checked = Setting("CaptureSound", 1) == 1; soundBox.CheckedChanged += delegate { if (TestMode == 0) Remember("CaptureSound", soundBox.Checked ? 1 : 0); };
         FlowLayoutPanel row = new FlowLayoutPanel { Dock = DockStyle.Top, Height = Skin.S(40), WrapContents = false }; row.Controls.AddRange(new Control[] { saveCut, zoomCut, delReport, openCsv }); ElementHost host = new ElementHost { Dock = DockStyle.Top, Height = Skin.S(280), BackColor = Skin.Back, AccessibleName = "Frame rate and frame times of the selected report", Child = cutView }; cutHost = host;
         pad.Controls.Add(host); pad.Controls.Add(row); cutView.Picked += delegate { CutButtons(); }; saveCut.Click += delegate { string s = list.SelectedItem as string; if (cutView.Has && s != null) Write(new Cut { From = cutView.R, A = cutView.A, B = cutView.B, Base = Root(s) }, true); };
         zoomCut.Click += delegate { cutView.Zoom(); CutButtons(); }; delReport.Click += delegate { DeleteReports(); }; list.KeyDown += delegate(object o, KeyEventArgs e) { if (e.KeyCode == Keys.Delete) DeleteReports(); };
@@ -91,7 +91,7 @@ partial class Form1
     static string When(string s) { DateTime t; return s.Length > 15 && DateTime.TryParseExact(s.Substring(0, 15), "yyyy-MM-dd HHmm", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out t) ? t.ToString("MMM d, h:mm tt") : s; }
     static string Root(string s) { int i = s.IndexOf(Tail); return i > 0 ? s.Substring(0, i) : s; }
     static int Nth(string s) { int i = s.IndexOf(Tail), n; return i > 0 && int.TryParse(s.Substring(i + Tail.Length), out n) ? n : 0; }
-    void CutButtons() { string s = list.SelectedItem as string; int n = list.SelectedItems.Count; saveCut.ForeColor = n == 1 && cutView.Has ? Skin.Text : Skin.Muted; zoomCut.ForeColor = cutView.Zoomed || cutView.Has ? Skin.Text : Skin.Muted; zoomCut.Text = cutView.Zoomed ? "Show all" : "Zoom to selection"; openCsv.Visible = n == 1 && File.Exists(Path.Combine(Session.Folder, s + ".csv")); delReport.ForeColor = n > 0 ? Skin.Text : Skin.Muted; delReport.Text = n > 1 ? "Delete " + n : "Delete"; }
+    void CutButtons() { string s = list.SelectedItem as string; int n = list.SelectedItems.Count; saveCut.ForeColor = n == 1 && cutView.Has ? Skin.Text : Skin.Muted; zoomCut.ForeColor = cutView.Zoomed || cutView.Has ? Skin.Text : Skin.Muted; zoomCut.Text = cutView.Zoomed ? "Show All" : "Zoom to Selection"; openCsv.Visible = n == 1 && File.Exists(Path.Combine(Session.Folder, s + ".csv")); delReport.ForeColor = n > 0 ? Skin.Text : Skin.Muted; delReport.Text = n > 1 ? "Delete " + n : "Delete"; }
 
     void ShowReport()
     {
@@ -115,7 +115,7 @@ partial class Form1
     }
 
     // ---- hotkeys
-    void SetKeys() { if (TestMode != 0) return; HotKey.Set(Handle, 1, overlayKey); if (!HotKey.Set(Handle, 2, captureKey) && !keyTold) { keyTold = true; tray.ShowBalloonTip(8000, "Capture hotkey not available", HotKey.Name(captureKey) + " is used by another program. Pick a different one under Games, Hotkeys.", ToolTipIcon.Warning); } }
+    void SetKeys() { if (TestMode != 0) return; HotKey.Set(Handle, 1, overlayKey); if (!HotKey.Set(Handle, 2, captureKey) && !keyTold) { keyTold = true; tray.ShowBalloonTip(8000, "Capture hotkey not available", HotKey.Name(captureKey) + " is used by another program. Pick a different one under Game Sessions, Hotkeys.", ToolTipIcon.Warning); } }
     bool keyTold;
     void EditKeys()
     {
@@ -134,11 +134,11 @@ partial class Form1
     {
         if (Capturing) { StopCapture(); return; }
         if (session == null || session.Rec.Count == 0) { tray.ShowBalloonTip(5000, "Nothing to capture", session == null ? "Start a game first. PC Sensor Hub hasn't found one yet." : "The game's frames aren't being measured yet. Try again in a few seconds.", ToolTipIcon.Info); return; }
-        captureFrom = session.Rec.Now; captureButton.Text = "Stop capture"; captureButton.FlatAppearance.BorderColor = Skin.Hot; if (soundBox.Checked && TestMode == 0) Tone(true);
+        captureFrom = session.Rec.Now; captureButton.Text = "Stop Capture"; captureButton.FlatAppearance.BorderColor = Skin.Hot; if (soundBox.Checked && TestMode == 0) Tone(true);
     }
     void StopCapture()
     {
-        if (!Capturing) return; if (session != null) cuts.Add(new Cut { From = session.Rec, A = captureFrom, B = session.Rec.Now, Base = session.FileName }); captureFrom = double.NaN; captureButton.Text = "Start capture"; captureButton.FlatAppearance.BorderColor = Skin.Line; if (soundBox.Checked && TestMode == 0) Tone(false);
+        if (!Capturing) return; if (session != null) cuts.Add(new Cut { From = session.Rec, A = captureFrom, B = session.Rec.Now, Base = session.FileName }); captureFrom = double.NaN; captureButton.Text = "Start Capture"; captureButton.FlatAppearance.BorderColor = Skin.Line; if (soundBox.Checked && TestMode == 0) Tone(false);
     }
     void CaptureTick()   // with every new set of readings
     {

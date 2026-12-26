@@ -155,7 +155,7 @@ class Session
         List<string> notes = new List<string>();
         if (MemBefore.HasValue && MemAfter.HasValue && MemAfter > MemBefore + 40 && MemAfter > 1000)
             notes.Add("GPU memory speed didn't go back down: " + MemBefore.Value.ToString("0") + " MHz before the game, " + MemAfter.Value.ToString("0") + " MHz after. A game's memory overclock may still be applied.");
-        if (Last != null && Last.SFrames > 100 && Last.SMode.StartsWith("Composed")) notes.Add("The game was drawn through the Windows desktop (Composed), which can add response time." + (Overlay ? " The overlay on the game screen can cause this. Try the Other screen position." : ""));
+        if (Last != null && Last.SFrames > 100 && Last.SMode.StartsWith("Composed")) notes.Add("The game was drawn through the Windows desktop (Composed), which can add response time." + (Overlay ? " The overlay on the game screen can cause this. Try the Other Screen position." : ""));
         if (notes.Count > 0) { b.AppendLine(); b.AppendLine("NOTES"); foreach (string n in notes) b.AppendLine("  " + n); }
         return b.ToString();
     }
@@ -172,14 +172,28 @@ class Session
 class Overlay : Form
 {
     public class Line { public string Name, Value; public int Heat; }
-    List<Line> lines = new List<Line>(); double[] graph; int Extra { get { return graph == null ? 0 : Skin.S(66); } } readonly Font name = new Font("Segoe UI", 9f), value = new Font("Segoe UI Semibold", 11f);
-    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int t, uint f);
+    List<Line> lines = new List<Line>(); double[] graph; double zoom = 1; bool guide; Font name = new Font("Segoe UI", 9f), value = new Font("Segoe UI Semibold", 11f);
+    int P(int n) { return (int)Math.Round(Skin.S(n) * zoom); }
+    Size Want() { return new Size(P(236), P(12) + lines.Count * P(22) + (graph == null ? 0 : P(66)) + (guide ? P(20) : 0)); }
+
+    // The whole overlay scales together: text, spacing and graph.
+    public int Zoom
+    {
+        get { return (int)Math.Round(zoom * 100); }
+        set { double z = Math.Max(60, Math.Min(300, value)) / 100.0; if (z == zoom) return; zoom = z; name.Dispose(); NewFonts(); Size = Want(); Invalidate(); }
+    }
+    void NewFonts() { value.Dispose(); name = new Font("Segoe UI", (float)(9 * zoom)); value = new Font("Segoe UI Semibold", (float)(11 * zoom)); }
+    public bool Guide { set { if (guide == value) return; guide = value; Size = Want(); Invalidate(); } }   // outline and hint while it is being set up
+[DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int t, uint f);
     public Overlay() { FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual; BackColor = Color.FromArgb(12, 14, 18); Opacity = 0.82; DoubleBuffered = true; Text = "PC Sensor Hub overlay"; }
     [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
     [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr h, int i, int v);
-    bool movable; Point grab; public bool Dragging; public event Action<Point> Dropped;
+    bool movable, moved; Point grab; Rectangle was; int wasZoom, side; public bool Dragging; public event Action<Point> Dropped; public event Action Resized;
 
-    // Over a game the overlay ignores the mouse. On another screen, or during a preview, it can be dragged. It never takes focus.
+    // which edges the mouse is on: 1 left, 2 right, 4 top, 8 bottom
+    int Side(Point p) { int m = Skin.S(9); return (p.X < m ? 1 : p.X >= Width - m ? 2 : 0) | (p.Y < m ? 4 : p.Y >= Height - m ? 8 : 0); }
+    static Cursor CursorFor(int s) { return s == 0 ? Cursors.SizeAll : s < 4 ? Cursors.SizeWE : s == 4 || s == 8 ? Cursors.SizeNS : s == 5 || s == 10 ? Cursors.SizeNWSE : Cursors.SizeNESW; }
+// Over a game the overlay ignores the mouse. On another screen, or during a preview, it can be dragged. It never takes focus.
     public bool Movable
     {
         set
@@ -188,16 +202,32 @@ class Overlay : Form
             int s = GetWindowLong(Handle, -20); SetWindowLong(Handle, -20, value ? s & ~0x20 : s | 0x20);
         }
     }
-    protected override void OnMouseDown(MouseEventArgs e) { if (movable && e.Button == MouseButtons.Left) { Dragging = true; grab = e.Location; Capture = true; } }
-    protected override void OnMouseMove(MouseEventArgs e) { if (Dragging) { Point c = Cursor.Position; Location = new Point(c.X - grab.X, c.Y - grab.Y); } }
-    protected override void OnMouseUp(MouseEventArgs e) { if (Dragging) { Dragging = false; if (Dropped != null) Dropped(Location); } }
-    protected override void WndProc(ref Message m) { if (m.Msg == 0x21) { m.Result = (IntPtr)3; return; } base.WndProc(ref m); }   // clicking it doesn't switch away from the game
+    protected override void OnMouseDown(MouseEventArgs e)
+    {
+        if (!movable || e.Button != MouseButtons.Left) return;
+        if (e.Clicks == 2) { Dragging = false; Zoom = 100; if (Resized != null) Resized(); return; }
+        Dragging = true; moved = false; grab = PointToScreen(e.Location); was = Bounds; wasZoom = Zoom; side = Side(e.Location); Capture = true;
+    }
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        if (!movable) return; if (!Dragging) { Cursor = CursorFor(Side(e.Location)); return; }
+        Point c = PointToScreen(e.Location); int dx = c.X - grab.X, dy = c.Y - grab.Y; if (!moved && Math.Abs(dx) + Math.Abs(dy) < 3) return; moved = true;
+        if (side == 0) { Location = new Point(was.X + dx, was.Y + dy); return; }
+        int h = side & 3, v = side & 12; double grow = (h == 1 ? -dx : h == 2 ? dx : 0) + (v == 4 ? -dy : v == 8 ? dy : 0), full = (h != 0 ? was.Width : 0) + (v != 0 ? was.Height : 0);
+        Zoom = (int)Math.Round(wasZoom * (1 + grow / full)); Location = new Point(h == 1 ? was.Right - Width : was.X, v == 4 ? was.Bottom - Height : was.Y);   // the opposite edge stays put
+    }
+    protected override void OnMouseUp(MouseEventArgs e)
+    {
+        if (!Dragging) return; Dragging = false; if (!moved) return;
+        if (side == 0) { if (Dropped != null) Dropped(Location); } else if (Resized != null) Resized();
+    }
+protected override void WndProc(ref Message m) { if (m.Msg == 0x21) { m.Result = (IntPtr)3; return; } base.WndProc(ref m); }   // clicking it doesn't switch away from the game
 
     protected override bool ShowWithoutActivation { get { return true; } }
     protected override CreateParams CreateParams { get { CreateParams c = base.CreateParams; c.ExStyle |= 0x80000 | 0x20 | 0x80 | 0x08000000 | 8; return c; } }   // layered, click-through, tool window, never takes focus, on top
 
-    public void Set(List<Line> l, double[] g) { lines = l; graph = g; Size s = new Size(Skin.S(236), Skin.S(12) + l.Count * Skin.S(22) + Extra); if (Size != s) Size = s; Invalidate(); }
-    public void Place(IntPtr game, int where, Point custom)   // 1 top left, 2 top right, 3 bottom left, 4 bottom right, 5 other screen, 6 custom
+    public void Set(List<Line> l, double[] g) { lines = l; graph = g; Size s = Want(); if (Size != s) Size = s; Invalidate(); }
+public void Place(IntPtr game, int where, Point custom)   // 1 top left, 2 top right, 3 bottom left, 4 bottom right, 5 other screen, 6 custom
     {
         if (Dragging) return;
         if (where == 6)
@@ -212,20 +242,24 @@ class Overlay : Form
     }
     protected override void OnPaint(PaintEventArgs e)
     {
-        int y = Skin.S(6), h = Skin.S(22); TextFormatFlags f = TextFormatFlags.NoPadding | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix;
+        int y = P(6), h = P(22); TextFormatFlags f = TextFormatFlags.NoPadding | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix;
         foreach (Line l in lines)
         {
-            TextRenderer.DrawText(e.Graphics, l.Name, name, new Rectangle(Skin.S(10), y, Width / 2, h), Color.FromArgb(178, 186, 200), f);
-            TextRenderer.DrawText(e.Graphics, l.Value, value, new Rectangle(Skin.S(80), y, Width - Skin.S(90), h), Skin.ForHeat(l.Heat), f | TextFormatFlags.Right); y += h;
+            TextRenderer.DrawText(e.Graphics, l.Name, name, new Rectangle(P(10), y, Width / 2, h), Color.FromArgb(178, 186, 200), f);
+            TextRenderer.DrawText(e.Graphics, l.Value, value, new Rectangle(P(80), y, Width - P(90), h), Skin.ForHeat(l.Heat), f | TextFormatFlags.Right); y += h;
         }
-        if (graph != null) Frames(e.Graphics, new Rectangle(Skin.S(10), y + Skin.S(4), Width - Skin.S(20), Skin.S(56)));
+        if (graph != null) { Frames(e.Graphics, new Rectangle(P(10), y + P(4), Width - P(20), P(56))); y += P(66); }
+        if (!guide) return;
+        using (Font small = new Font("Segoe UI", (float)(7.5 * zoom))) TextRenderer.DrawText(e.Graphics, Dragging && side != 0 ? "Size " + Zoom + "%" : "Drag to move, pull an edge to resize", small, new Rectangle(0, y, Width, P(20)), Skin.Accent, f | TextFormatFlags.HorizontalCenter);
+        int c = Skin.S(7); using (Pen p = new Pen(Skin.Accent)) e.Graphics.DrawRectangle(p, 0, 0, Width - 1, Height - 1);
+        using (SolidBrush b = new SolidBrush(Skin.Accent)) foreach (Point q in new[] { new Point(0, 0), new Point(Width - c, 0), new Point(0, Height - c), new Point(Width - c, Height - c) }) e.Graphics.FillRectangle(b, q.X, q.Y, c, c);
     }
     void Frames(Graphics g, Rectangle r)
     {
         TextFormatFlags f = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix; Color dim = Color.FromArgb(178, 186, 200); int n = graph.Length / 2;
         using (Pen p = new Pen(Color.FromArgb(58, 64, 76))) { g.DrawLine(p, r.Left, r.Top, r.Right, r.Top); g.DrawLine(p, r.Left, r.Bottom, r.Right, r.Bottom); }
         double[] tops = Enumerable.Range(0, n).Select(i => graph[i * 2 + 1]).Where(v => v > 0).OrderBy(v => v).ToArray();
-        using (Font small = new Font("Segoe UI", 7.5f))
+        using (Font small = new Font("Segoe UI", (float)(7.5 * zoom)))
         {
             if (tops.Length < 2) { TextRenderer.DrawText(g, "Frame times show here in a game", small, new Rectangle(r.X, r.Y, r.Width, r.Height), dim, f | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter); return; }
             float pa = 0, pb = 0; bool seen = false; double mid = tops[tops.Length / 2], hi = Math.Max(mid * 2, Math.Min(tops[tops.Length - 1] * 1.1, mid * 5)); hi = hi <= 10 ? 10 : hi <= 20 ? 20 : hi <= 34 ? 34 : hi <= 50 ? 50 : hi <= 100 ? 100 : Math.Ceiling(hi / 100) * 100;
@@ -236,7 +270,7 @@ class Overlay : Form
                     float a0 = a, b0 = b; if (seen) { if (b < pa) b = pa; if (a > pb) a = pb; } pa = a0; pb = b0; seen = true;   // reach the previous step, so it reads as one line
                     g.DrawLine(top > 20 && top > mid * 2.2 ? bad : ok, x, a, x, Math.Max(b, a + 1.5f));
                 }
-            TextRenderer.DrawText(g, hi.ToString("0") + " ms", small, new Point(r.Left, r.Top + 1), dim, f); TextRenderer.DrawText(g, "last 10 s", small, new Rectangle(r.X, r.Top + 1, r.Width, Skin.S(14)), dim, f | TextFormatFlags.Right);
+            TextRenderer.DrawText(g, hi.ToString("0") + " ms", small, new Point(r.Left, r.Top + 1), dim, f); TextRenderer.DrawText(g, "last 10 s", small, new Rectangle(r.X, r.Top + 1, r.Width, P(14)), dim, f | TextFormatFlags.Right);
         }
     }
 }

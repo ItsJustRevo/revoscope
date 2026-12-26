@@ -13,9 +13,9 @@ class TestRun { public string File { get; set; } public string Game { get; set; 
 class Trial
 {
     public string Name { get; set; } public string Made { get; set; } public List<TestRun> Runs { get; set; } public Trial() { Runs = new List<TestRun>(); }
-    public static readonly string[] What = { "Average FPS", "1% low FPS", "Input to screen", "GPU power", "GPU hot spot", "CPU power", "CPU temp" }, Unit = { " FPS", " FPS", " ms", " W", "\u00B0", " W", "\u00B0" }; static readonly int[] Sensor = { -1, -1, -1, 6, 4, 1, 0 };
+    public static readonly string[] What = { "Average FPS", "1% low FPS", "Input to screen", "GPU power", "GPU hot spot", "CPU power", "CPU temp", "On fast cores" }, Unit = { " FPS", " FPS", " ms", " W", "\u00B0", " W", "\u00B0", "%" }; static readonly int[] Sensor = { -1, -1, -1, 6, 4, 1, 0 };
     static double Keep(double v) { return double.IsNaN(v) || double.IsInfinity(v) ? -1 : Math.Round(v, 3); }
-    public static TestRun From(string file, Recording r, bool after) { Recording.Figures f = r.Work(0, r.Length); if (f == null) return null; string g = r.Name; int cut = g.IndexOf(" - capture "); if (cut > 0) g = g.Substring(0, cut); if (g.Length > 16 && g.StartsWith("20")) g = g.Substring(16); return new TestRun { File = file, Game = g, After = after, Seconds = Math.Round(r.Length / 1000), V = new[] { Keep(f.Fps), Keep(f.Low1), Keep(f.Input) }.Concat(Sensor.Skip(3).Select(s => Keep(r.Mean(s)))).ToArray() }; }
+    public static TestRun From(string file, Recording r, bool after) { Recording.Figures f = r.Work(0, r.Length); if (f == null) return null; string g = r.Name; int cut = g.IndexOf(" - capture "); if (cut > 0) g = g.Substring(0, cut); if (g.Length > 16 && g.StartsWith("20")) g = g.Substring(16); return new TestRun { File = file, Game = g, After = after, Seconds = Math.Round(r.Length / 1000), V = new[] { Keep(f.Fps), Keep(f.Low1), Keep(f.Input) }.Concat(Sensor.Skip(3).Select(s => Keep(r.Mean(s)))).Concat(new[] { Keep(r.Share) }).ToArray() }; }
 
     static readonly double[] T95 = { 12.71, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228 };
     static double Crit(double df) { int i = (int)Math.Floor(df) - 1; return i < 0 ? T95[0] : i < T95.Length ? T95[i] : df < 20 ? 2.18 : df < 40 ? 2.07 : 1.99; }
@@ -68,7 +68,7 @@ partial class Form1
     }
     void AddPicked(bool after)
     {
-        LoadTrials(); if (Now == null && !NewTrial(this)) return; int n = 0; foreach (string s in list.SelectedItems.Cast<string>().ToArray()) { if (Nth(s) == 0) continue; Recording r = Recording.Load(Path.Combine(Session.Folder, s)); if (r == null) continue; if (AddRun(s, r, after)) n++; }
+        LoadTrials(); if (Now == null && !NewTrial(this)) return; int n = 0; foreach (string s in list.SelectedItems.Cast<string>().ToArray()) { if (Nth(s) == 0) continue; Recording r = Recording.Load(Path.Combine(Session.Folder, s)); if (r == null) continue; r.Share = ShareIn(Path.Combine(Session.Folder, s + ".txt")); if (AddRun(s, r, after)) n++; }
         if (n == 0) { Message("Test a Change", "Nothing added", "Pick captures, not full sessions. Captures that are already in the test aren't added twice."); return; } using (Form d = TrialDialog()) d.ShowDialog(this);
     }
     bool AddRun(string file, Recording r, bool after) { if (Now == null || Now.Runs.Any(x => x.File == file)) return false; TestRun t = Trial.From(file, r, after); if (t == null) return false; Now.Runs.Add(t); SaveTrials(); if (trialShow != null) trialShow(); return true; }

@@ -1,0 +1,106 @@
+// RevoScope service - which program runs on which processor thread. Windows' own event tracing looks at every processor about
+// 1000 times a second and notes the thread running there. No program is opened, paused or changed, and it runs only while the app asks.
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+
+class CoreWatch
+{
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode)] static extern uint StartTraceW(out ulong h, string name, IntPtr props);
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode)] static extern uint ControlTraceW(ulong h, string name, IntPtr props, uint code);
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern ulong OpenTraceW(IntPtr file);
+    [DllImport("advapi32.dll")] static extern uint ProcessTrace(ulong[] h, uint n, IntPtr from, IntPtr to);
+    [DllImport("advapi32.dll")] static extern uint CloseTrace(ulong h);
+    [DllImport("advapi32.dll")] static extern uint TraceQueryInformation(ulong h, int cls, IntPtr buf, int len, out int ret);
+    [DllImport("advapi32.dll", SetLastError = true)] static extern bool OpenProcessToken(IntPtr p, int access, out IntPtr t);
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool LookupPrivilegeValueW(string pc, string name, out long id);
+    [DllImport("advapi32.dll", SetLastError = true)] static extern bool AdjustTokenPrivileges(IntPtr t, bool off, IntPtr now, int len, IntPtr old, IntPtr ret);
+    [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
+    [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+    [DllImport("ntdll.dll")] static extern int NtQuerySystemInformation(int cls, IntPtr buf, int len, out int ret);
+    delegate void OnEvent(IntPtr record);
+
+    const string Name = "RevoScope Cores"; const int Window = 5; static readonly byte[] Perf = new Guid("ce1dbfb4-137e-4da6-87b0-3f59aa102cbc").ToByteArray(); static readonly long PerfA = BitConverter.ToInt64(Perf, 0), PerfB = BitConverter.ToInt64(Perf, 8);
+    class Second { public double Ms; public Dictionary<long, int> C = new Dictionary<long, int>(); }   // key: processor << 32 | process
+    readonly object gate = new object(); Dictionary<long, int> now = new Dictionary<long, int>(); readonly Queue<Second> past = new Queue<Second>(); readonly Dictionary<int, int> owner = new Dictionary<int, int>();   // owner: thread to process
+    readonly int cpus = Environment.ProcessorCount; long[] gameCounts; int gamePid; long wantedAt; volatile bool running, ending; volatile string json = "null"; ulong session, reader = ulong.MaxValue; OnEvent hook; Thread boss; double rate = 1000; long seq; string error; DateTime failed = DateTime.MinValue; long stamp; static int size = 1 << 20;
+
+    public string Json() { return running || error != null ? json : "null"; }
+    public void Want(int game)
+    {
+        Interlocked.Exchange(ref wantedAt, Environment.TickCount); lock (gate) { if (game != gamePid) { gamePid = game; gameCounts = new long[Math.Max(64, cpus)]; } }
+        if (!running && !ending && (DateTime.UtcNow - failed).TotalSeconds > 60) lock (this) { if (!running) { running = true; boss = new Thread(Run) { IsBackground = true, Name = "cores" }; boss.Start(); } }
+    }
+    public void Stop() { ending = true; Thread b = boss; if (b != null) b.Join(4000); }
+
+    static void Allow() { IntPtr t; if (!OpenProcessToken(GetCurrentProcess(), 0x28, out t)) return; try { long id; if (!LookupPrivilegeValueW(null, "SeSystemProfilePrivilege", out id)) return; IntPtr b = Marshal.AllocHGlobal(16); try { Marshal.WriteInt32(b, 1); Marshal.WriteInt64(b, 4, id); Marshal.WriteInt32(b, 12, 2); AdjustTokenPrivileges(t, false, b, 0, IntPtr.Zero, IntPtr.Zero); } finally { Marshal.FreeHGlobal(b); } } finally { CloseHandle(t); } }
+    static IntPtr Props() { const int all = 120 + 128; IntPtr p = Marshal.AllocHGlobal(all); for (int i = 0; i < all; i += 8) Marshal.WriteInt64(p, i, 0); Marshal.WriteInt32(p, 0, all); Marshal.WriteInt32(p, 40, 1); Marshal.WriteInt32(p, 44, 0x20000); Marshal.WriteInt32(p, 48, 64); Marshal.WriteInt32(p, 52, 64); Marshal.WriteInt32(p, 56, 128); Marshal.WriteInt32(p, 64, 0x100 | 0x02000000); Marshal.WriteInt32(p, 68, 1); Marshal.WriteInt32(p, 72, 0x01000000); Marshal.WriteInt32(p, 116, 120); return p; }   // real time, system logger, sampled profile only
+    static void Kill() { IntPtr p = Props(); try { ControlTraceW(0, Name, p, 1); } finally { Marshal.FreeHGlobal(p); } }
+
+    void Run()
+    {
+        IntPtr file = IntPtr.Zero, name = IntPtr.Zero; Thread pump = null;
+        try
+        {
+            error = null; Allow(); Kill(); IntPtr p = Props(); uint rc; try { rc = StartTraceW(out session, Name, p); } finally { Marshal.FreeHGlobal(p); } if (rc != 0) { Fail("Windows didn't start the trace (" + rc + ")"); return; }
+            IntPtr q = Marshal.AllocHGlobal(8); try { Marshal.WriteInt64(q, 0); int got; if (TraceQueryInformation(0, 5, q, 8, out got) == 0 && Marshal.ReadInt32(q, 4) > 0) rate = 1e7 / Marshal.ReadInt32(q, 4); } finally { Marshal.FreeHGlobal(q); }
+            hook = Take; file = Marshal.AllocHGlobal(448); for (int i = 0; i < 448; i += 8) Marshal.WriteInt64(file, i, 0); name = Marshal.StringToHGlobalUni(Name); Marshal.WriteIntPtr(file, 8, name); Marshal.WriteInt32(file, 28, 0x100 | 0x10000000); Marshal.WriteIntPtr(file, 424, Marshal.GetFunctionPointerForDelegate(hook));
+            reader = OpenTraceW(file); if (reader == ulong.MaxValue) { Fail("Windows didn't open the trace (" + Marshal.GetLastWin32Error() + ")"); return; } Owners(); stamp = System.Diagnostics.Stopwatch.GetTimestamp(); lock (gate) { now = new Dictionary<long, int>(); past.Clear(); }
+            pump = new Thread(delegate() { try { ProcessTrace(new[] { reader }, 1, IntPtr.Zero, IntPtr.Zero); } catch (Exception) { } }) { IsBackground = true, Name = "core samples", Priority = ThreadPriority.BelowNormal }; pump.Start();
+            while (!ending && unchecked(Environment.TickCount - (int)Interlocked.Read(ref wantedAt)) < 12000) { Thread.Sleep(1000); Owners(); Turn(); if (!pump.IsAlive) { Fail("The trace ended early"); break; } }
+        }
+        catch (Exception e) { Fail(e.GetType().Name + ": " + e.Message); }
+        finally { Kill(); if (reader != ulong.MaxValue) CloseTrace(reader); if (pump != null) pump.Join(3000); reader = ulong.MaxValue; if (pump == null || !pump.IsAlive) { Marshal.FreeHGlobal(file); Marshal.FreeHGlobal(name); } running = false; }
+    }
+    void Fail(string s) { error = s; failed = DateTime.UtcNow; json = "{\"error\":\"" + s.Replace('"', '\'').Replace('\\', '/') + "\"}"; }
+
+    void Take(IntPtr r)   // one sample: the thread that was running on a processor
+    {
+        if (Marshal.ReadByte(r, 45) != 46 || Marshal.ReadInt64(r, 24) != PerfA || Marshal.ReadInt64(r, 32) != PerfB || (ushort)Marshal.ReadInt16(r, 86) < 14) return; int tid = Marshal.ReadInt32(Marshal.ReadIntPtr(r, 96), 8); if (tid == 0) return;   // 0 is the idle thread
+        long key = (long)(ushort)Marshal.ReadInt16(r, 80) << 32 | (uint)tid; lock (gate) { int n; now.TryGetValue(key, out n); now[key] = n + 1; }
+    }
+
+    void Owners()   // which process every thread belongs to, from Windows' process list
+    {
+        IntPtr b = Marshal.AllocHGlobal(size); try
+        {
+            int need, rc; while ((rc = NtQuerySystemInformation(5, b, size, out need)) == unchecked((int)0xC0000004)) { Marshal.FreeHGlobal(b); size = need + 262144; b = Marshal.AllocHGlobal(size); } if (rc != 0) return; Dictionary<int, int> d = new Dictionary<int, int>();
+            for (IntPtr p = b; ; ) { int n = Marshal.ReadInt32(p, 4), pid = (int)Marshal.ReadInt64(p, 80); for (int i = 0; i < n; i++) d[(int)Marshal.ReadInt64(p, 256 + i * 80 + 48)] = pid; int step = Marshal.ReadInt32(p); if (step == 0) break; p += step; }
+            lock (gate) { if (owner.Count > 60000) owner.Clear(); foreach (KeyValuePair<int, int> k in d) owner[k.Key] = k.Value; }   // threads that ended a moment ago stay known
+        }
+        finally { Marshal.FreeHGlobal(b); }
+    }
+
+    void Turn()
+    {
+        long t = System.Diagnostics.Stopwatch.GetTimestamp(); Second s = new Second { Ms = (t - stamp) * 1000.0 / System.Diagnostics.Stopwatch.Frequency }; stamp = t; Dictionary<long, int> raw; lock (gate) { raw = now; now = new Dictionary<long, int>(raw.Count + 64); }
+        lock (gate) foreach (KeyValuePair<long, int> k in raw) { int pid; if (!owner.TryGetValue((int)(uint)k.Key, out pid)) pid = -1; int cpu = (int)(k.Key >> 32); long key = (long)cpu << 32 | (uint)pid; int n; s.C.TryGetValue(key, out n); s.C[key] = n + k.Value; if (pid == gamePid && pid != 0 && cpu < gameCounts.Length) gameCounts[cpu] += k.Value; }
+        past.Enqueue(s); while (past.Count > Window) past.Dequeue(); Dictionary<long, int> sum = new Dictionary<long, int>(); foreach (Second x in past) foreach (KeyValuePair<long, int> k in x.C) { int n; sum.TryGetValue(k.Key, out n); sum[k.Key] = n + k.Value; }
+        double full = past.Sum(x => x.Ms) / 1000 * rate; seq++; StringBuilder b = new StringBuilder("{\"seq\":").Append(seq).Append(",\"seconds\":").Append((past.Sum(x => x.Ms) / 1000).ToString("0.##", CultureInfo.InvariantCulture)).Append(",\"use\":["); bool first = true;
+        foreach (KeyValuePair<long, int> k in sum.OrderBy(x => x.Key >> 32).ThenByDescending(x => x.Value)) { double use = Math.Min(100, 100 * k.Value / full); if (use < 0.15) continue; if (!first) b.Append(','); first = false; b.Append(k.Key >> 32).Append(',').Append((int)(uint)k.Key).Append(',').Append(use.ToString("0.#", CultureInfo.InvariantCulture)); }   // processor, process, percent of that processor
+        b.Append("],\"game\":"); lock (gate) { if (gamePid <= 0) b.Append("null"); else b.Append("{\"pid\":").Append(gamePid).Append(",\"counts\":[").Append(string.Join(",", gameCounts.Take(cpus))).Append("]}"); } json = b.Append('}').ToString();
+    }
+}
+
+#if TRY
+static class Try
+{
+    [DllImport("kernel32.dll")] static extern IntPtr GetCurrentThread(); [DllImport("kernel32.dll")] static extern UIntPtr SetThreadAffinityMask(IntPtr t, UIntPtr m); [DllImport("kernel32.dll")] static extern int GetCurrentThreadId(); [DllImport("kernel32.dll")] static extern bool GetSystemTimes(out long i, out long k, out long u); static volatile bool stop;
+    static void Load(int cpu, double part) { new Thread(delegate() { SetThreadAffinityMask(GetCurrentThread(), (UIntPtr)(1UL << cpu)); System.Diagnostics.Stopwatch w = System.Diagnostics.Stopwatch.StartNew(); while (!stop) { double at = w.Elapsed.TotalMilliseconds % 50; if (at >= 50 * part) Thread.Sleep(1); } }) { IsBackground = true, Priority = ThreadPriority.AboveNormal }.Start(); }
+    static double Busy(int ms) { long i, k, u, i2, k2, u2; GetSystemTimes(out i, out k, out u); Thread.Sleep(ms); GetSystemTimes(out i2, out k2, out u2); return 100.0 * (1 - (double)(i2 - i) / (k2 - k + u2 - u)); }
+    static void Main(string[] a)
+    {
+        StringBuilder o = new StringBuilder(); try
+        {
+            System.Diagnostics.Process me = System.Diagnostics.Process.GetCurrentProcess(); double off = (Busy(4000) + Busy(4000)) / 2; CoreWatch c = new CoreWatch(); c.Want(me.Id); Thread.Sleep(3000); TimeSpan t0 = me.TotalProcessorTime; c.Want(me.Id); double on = Busy(4000); c.Want(me.Id); on = (on + Busy(4000)) / 2; me.Refresh(); double own = (me.TotalProcessorTime - t0).TotalMilliseconds / 8000 * 100;
+            o.AppendLine("whole PC busy: without " + off.ToString("0.00") + " %, with " + on.ToString("0.00") + " %. The watcher itself: " + own.ToString("0.0") + " % of one thread");
+            Load(5, 1); Load(20, 0.5); Load(30, 0.2); for (int i = 0; i < 4; i++) { c.Want(me.Id); Thread.Sleep(2500); } o.AppendLine("expected from me (" + me.Id + "): thread 5 near 100, thread 20 near 50, thread 30 near 20"); o.AppendLine(c.Json()); stop = true; c.Stop(); o.AppendLine("after stop: " + c.Json());
+        }
+        catch (Exception e) { o.AppendLine(e.ToString()); } System.IO.File.WriteAllText(a[0], o.ToString());
+    }
+}
+#endif

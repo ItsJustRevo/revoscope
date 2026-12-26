@@ -101,8 +101,8 @@ static class Beat
 
 abstract class Plots : FrameworkElement
 {
-    readonly List<Visual> kids = new List<Visual>(); TranslateTransform shift = new TranslateTransform();
-    double anchor, width = 1; TimeSpan last; bool live;
+    readonly List<Visual> kids = new List<Visual>(); readonly Dictionary<double, TranslateTransform> shifts = new Dictionary<double, TranslateTransform>();   // one per graph width, because a wide graph scrolls faster
+    double anchor; TimeSpan last; bool live;
     public int Frames, Slow; public double Worst, Seconds; TimeSpan began;   // read by test mode, skips the first 5 seconds
     protected double SpanMs = 60000, DelayMs = 700;
     static readonly Typeface Regular = new Typeface("Segoe UI"), Semi = new Typeface("Segoe UI Semibold");
@@ -138,13 +138,13 @@ abstract class Plots : FrameworkElement
         double gap = (t - last).TotalMilliseconds; if (began == TimeSpan.Zero) began = t; Seconds = (t - began).TotalSeconds - 5; if (Seconds > 0) { Frames++; Worst = Math.Max(Worst, gap); if (gap > 30) Slow++; } if (Form1.TestMode != 0 && Seconds > 0 && Source != null) { double off = Clock.Now - DelayMs - Source.Latest; if (off > 0) { Late++; Missing = Math.Max(Missing, off); } } last = t; Slide(); Skin.Toning = Tones; try { Tick(Math.Max(0.001, Math.Min(0.1, gap / 1000))); } finally { Skin.Toning = false; }
     }
     // shown slightly in the past, so the next reading is already known and the line glides instead of jumping
-    void Slide() { shift.X = width * (1 - (Clock.Now - DelayMs - anchor) / SpanMs); }
+    void Slide() { double part = 1 - (Clock.Now - DelayMs - anchor) / SpanMs; foreach (KeyValuePair<double, TranslateTransform> s in shifts) s.Value.X = s.Key * part; }
 
     public void Update()
     {
         foreach (Visual v in kids)   // let go of the scrolling too, or every old line keeps being moved for as long as the app runs
         { RemoveVisualChild(v); ContainerVisual box = v as ContainerVisual; if (box != null && !(v is DrawingVisual)) { foreach (Visual k in box.Children) { DrawingVisual line = k as DrawingVisual; if (line != null) line.Transform = null; } box.Children.Clear(); } }
-        kids.Clear(); shift = new TranslateTransform();
+        kids.Clear(); shifts.Clear();
         if (ActualWidth < 40 || ActualHeight < 40) return;
         anchor = Clock.Now; Skin.Toning = Tones; try { Draw(new Size(ActualWidth, ActualHeight)); } finally { Skin.Toning = false; } Slide();
     }
@@ -172,7 +172,7 @@ abstract class Plots : FrameworkElement
 
     protected void Curve(Rect r, List<Point> p, double lo, double hi, DC tint, double thick, byte fill)
     {
-        width = r.Width; if (p.Count < 2) return; p.Add(new Point(p[p.Count - 1].X + 1500, p[p.Count - 1].Y));   // a late reading: the line goes on level for a moment instead of falling short of the edge
+        if (p.Count < 2) return; TranslateTransform shift; if (!shifts.TryGetValue(r.Width, out shift)) shifts[r.Width] = shift = new TranslateTransform(); p.Add(new Point(p[p.Count - 1].X + 1500, p[p.Count - 1].Y));   // a late reading: the line goes on level for a moment instead of falling short of the edge
         Point[] q = p.Select(x => new Point(r.Left + (x.X - anchor) / SpanMs * r.Width, r.Bottom - (x.Y - lo) / (hi - lo) * r.Height)).ToArray();
         DrawingVisual v = new DrawingVisual { Transform = shift };
         using (DrawingContext d = v.RenderOpen())
@@ -217,28 +217,33 @@ class Graph : Plots
     }
 }
 
-// CPU usage: overall, per core or per thread
+// CPU usage: everything at once, per core or per thread
 class CpuView : Plots
 {
-    public readonly CpuModel Model; public int Mode; public string CpuName = "";   // 0 overall, 1 cores, 2 threads
+    public readonly CpuModel Model; public int Mode; public string CpuName = "";   // 0 all, 1 cores, 2 threads
     static readonly DC[] Tints = { DC.FromArgb(86, 196, 200), DC.FromArgb(178, 144, 246), DC.FromArgb(112, 164, 255), DC.FromArgb(240, 140, 190), DC.FromArgb(150, 210, 120), DC.FromArgb(240, 180, 120), DC.FromArgb(130, 200, 240), DC.FromArgb(210, 200, 120) };
     public CpuView(CpuModel m) { Model = m; }
+    readonly List<KeyValuePair<Rect, CoreInfo>> cards = new List<KeyValuePair<Rect, CoreInfo>>(); public event Action<CoreInfo> Clicked;   // a card opens the list of what runs on that core
+    CoreInfo At(Point p) { foreach (KeyValuePair<Rect, CoreInfo> c in cards) if (c.Key.Contains(p)) return c.Value; return null; }
+    protected override void OnMouseMove(System.Windows.Input.MouseEventArgs e) { Cursor = At(e.GetPosition(this)) != null ? System.Windows.Input.Cursors.Hand : null; }
+    protected override void OnMouseLeftButtonUp(System.Windows.Input.MouseButtonEventArgs e) { CoreInfo c = At(e.GetPosition(this)); if (c != null && Clicked != null) Clicked(c); }
+    static string Top(List<Who> l) { return l == null || l.Count == 0 || l[0].Use < 1 ? null : l[0].Name + "  " + l[0].Use.ToString("0") + "%"; }
 
     List<Point> Of(float[] h) { List<Point> p = new List<Point>(); for (int i = CpuModel.Keep - Model.Filled; i < CpuModel.Keep; i++) p.Add(new Point(Model.T[i], h[i])); return p; }
 
     protected override void Draw(Size s)
     {
-        SpanMs = Model.Seconds * 1000 * (CpuModel.Keep - 3); DelayMs = Model.Seconds * 1000 + 60;
+        cards.Clear(); SpanMs = Model.Seconds * 1000 * (CpuModel.Keep - 3); DelayMs = Model.Seconds * 1000 + 60;
         double m = 12, w = s.Width - 2 * m;
         using (DrawingContext d = Layer())
         {
             d.DrawRectangle(Back, null, new Rect(s));
             Write(d, Model.Use.ToString("0") + "%", m, 4, 104, 27, Text, true); Write(d, CpuName, m + 112, 8, w - 112, 13.5, Text, true);
             double secs = Model.Seconds * CpuModel.Keep;
-            Write(d, (Mode == 0 ? "Overall usage" : Mode == 1 ? "Usage per core" : "Usage per thread") + ", last " + (secs >= 120 ? (secs / 60) + " minutes. " : "60 seconds. ") + Model.Cores.Count + " cores, " + Model.Threads.Count + " threads", m + 112, 28, w - 112, 11.5, Muted);
+            Write(d, (Mode == 0 ? "Overall, each core and its threads" : Mode == 1 ? "Usage per core" : "Usage per thread") + ", last " + (secs >= 120 ? (secs / 60) + " minutes. " : "60 seconds. ") + Model.Cores.Count + " cores, " + Model.Threads.Count + " threads", m + 112, 28, w - 112, 11.5, Muted);
         }
         Rect a = new Rect(m, 56, Math.Max(1, w), Math.Max(1, s.Height - 56 - m)); if (a.Height < 60 || w < 200) return;
-        if (Mode == 0) Overall(a); else Cells(a);
+        if (Mode == 0) Together(a); else Cells(a);
     }
 
     void Head(DrawingContext d, Cluster k, Rect r, Brush c)
@@ -247,20 +252,33 @@ class CpuView : Plots
         Write(d, (k.Temp.HasValue ? k.Temp.Value.ToString("0") + " °C     " : "") + k.Use.ToString("0") + "%", r.Right - 140, r.Y, 140, 13.5, Text, true, true);
     }
 
-    void Overall(Rect a)
+    // the overall graph, then a card for every core with its own threads right below it
+    void Together(Rect a)
     {
-        int n = Model.Clusters.Count; bool multi = n > 1; Rect r = new Rect(a.X, a.Y, a.Width, Math.Max(20, a.Height - (multi ? 24 * n + 8 : 0)));
-        Frame(r, 4, true); Curve(r, Of(Model.H), 0, 100, multi ? DC.FromArgb(200, 206, 216) : Tints[0], 2, 30);
-        if (multi) for (int i = 0; i < n; i++) Curve(r, Of(Model.Clusters[i].H), 0, 100, Tints[i % Tints.Length], 1.8, 0);
-        using (DrawingContext d = Layer())
+        int n = Model.Clusters.Count, best = 1; bool multi = n > 1; double top = Math.Max(70, Math.Round(a.Height * 0.24)), head = 26, gap = 7, score = double.MinValue; Rect r = new Rect(a.X, a.Y, a.Width, top);
+        Frame(r, 2, true); Curve(r, Of(Model.H), 0, 100, multi ? DC.FromArgb(200, 206, 216) : Tints[0], 2, 30); if (multi) for (int i = 0; i < n; i++) Curve(r, Of(Model.Clusters[i].H), 0, 100, Tints[i % Tints.Length], 1.6, 0);
+        double y = r.Bottom + 6, room = a.Bottom - y; int[] count = Model.Clusters.Select(k => k.C.Count).ToArray();
+        for (int cols = 1; cols <= 32; cols++) { double cw = (a.Width - gap * (cols - 1)) / cols, ch = (room - n * head) / count.Sum(c => (c + cols - 1) / cols) - gap, q = Math.Min(cw / 2.1, ch) - 5 * count.Sum(c => (cols - c % cols) % cols); if (cw >= 84 && ch > 0 && q > score) { score = q; best = cols; } }
+        double w = Math.Floor((a.Width - gap * (best - 1)) / best), h = Math.Floor((room - n * head) / count.Sum(c => (c + best - 1) / best) - gap); if (h < 12) return; List<Action<DrawingContext>> labels = new List<Action<DrawingContext>>();
+        labels.Add(d => { Write(d, "100%", r.X + 6, r.Y + 3, 50, 11.5, Muted); Write(d, "0%", r.X + 6, r.Bottom - 19, 50, 11.5, Muted); });
+        for (int i = 0; i < n; i++)
         {
-            Write(d, "100%", r.X + 6, r.Y + 4, 50, 11.5, Muted); Write(d, "0%", r.X + 6, r.Bottom - 20, 50, 11.5, Muted);
-            if (multi) for (int i = 0; i < n; i++)
+            Cluster k = Model.Clusters[i]; DC tint = Tints[i % Tints.Length]; double line = y; labels.Add(d => Head(d, k, new Rect(a.X, line, a.Width, head), Fill(tint, 255))); y += head;
+            for (int at = 0; at < k.C.Count; at++)
             {
-                double y = r.Bottom + 8 + i * 24; d.DrawRectangle(Fill(Tints[i % Tints.Length], 255), null, new Rect(a.X, y + 8, 16, 4));
-                Head(d, Model.Clusters[i], new Rect(a.X + 26, y, a.Width - 26, 20), Text);
+                CoreInfo c = k.C[at]; int m = c.T.Count; double x = a.X + at % best * (w + gap), cy = y + at / best * (h + gap), low = m < 2 || h < 40 ? 0 : h < 78 ? 7 : Math.Round(h * 0.34); Rect big = new Rect(x, cy, w, h - (low > 0 ? low + 2 : 0));   // a core with one thread is that thread
+                cards.Add(new KeyValuePair<Rect, CoreInfo>(new Rect(x, cy, w, h), c)); Frame(big, 2, true); Curve(big, Of(c.H), 0, 100, tint, 1.4, 55); string app = Top(c.Top); double appY = w > 150 ? 19 : 35; if (app != null && big.Height > appY + 18) labels.Add(d => Write(d, app, big.X + 6, big.Y + appY, w - 12, 11.5, Fill(tint, 255)));
+                if (h >= 18) labels.Add(delegate(DrawingContext d) { Write(d, (w > 100 ? "Core " : "") + c.Number, big.X + 6, big.Y + 3, w - 44, 11.5, Muted); Write(d, c.Use.ToString("0") + "%", big.X + 6, big.Y + 3, w - 12, 11.5, Text, true, true); if (c.Clock > 0 && w > 150) Write(d, (c.Clock / 1000).ToString("0.00") + " GHz", big.X + 6, big.Y + 3, w - 50, 11.5, Muted, false, true); else if (c.Clock > 0 && big.Height > 48) Write(d, (c.Clock / 1000).ToString("0.00") + " GHz", big.X + 6, big.Y + 19, w - 12, 11.5, Muted, false, true); });
+                if (low > 0) for (int t = 0; t < m; t++)
+                {
+                    Thr one = c.T[t]; double tw = Math.Floor((w - 2 * (m - 1)) / m); Rect s = new Rect(x + t * (tw + 2), big.Bottom + 2, t == m - 1 ? w - t * (tw + 2) : tw, low);
+                    if (low < 18) { labels.Add(d => { d.DrawRectangle(Panel, null, s); d.DrawRectangle(Fill(tint, 200), null, new Rect(s.X, s.Y, Math.Max(0, s.Width * one.Use / 100), s.Height)); }); continue; }
+                    Frame(s, 1, true); Curve(s, Of(one.H), 0, 100, tint, 1.1, 40); labels.Add(delegate(DrawingContext d) { Write(d, (s.Width > 84 ? "Thread " : "") + one.Number, s.X + 5, s.Y + 2, s.Width - 36, 10.5, Muted); Write(d, one.Use.ToString("0") + "%", s.X + 5, s.Y + 2, s.Width - 10, 10.5, Text, false, true); });
+                }
             }
+            y += (count[i] + best - 1) / best * (h + gap);
         }
+        using (DrawingContext d = Layer()) foreach (Action<DrawingContext> l in labels) l(d);
     }
 
     void Cells(Rect a)
@@ -281,7 +299,7 @@ class CpuView : Plots
                 for (int t = 0; t < (th ? core.T.Count : 1); t++, at++)
                 {
                     CoreInfo c = core; Thr one = c.T[t]; Rect r = new Rect(a.X + at % best * (w + gap), y + at / best * (h + gap), w, h);
-                    Frame(r, 2, true); Curve(r, Of(th ? one.H : c.H), 0, 100, tint, 1.4, 55);
+                    cards.Add(new KeyValuePair<Rect, CoreInfo>(r, c)); Frame(r, 2, true); Curve(r, Of(th ? one.H : c.H), 0, 100, tint, 1.4, 55); string app = Top(th ? one.Top : c.Top); double appY = !th && w <= 200 ? 35 : 19; if (app != null && h > appY + 18) labels.Add(d => Write(d, app, r.X + 6, r.Y + appY, w - (th || appY > 19 ? 12 : 76), 11.5, Fill(tint, 255)));
                     if (h < 18) continue;
                     labels.Add(delegate(DrawingContext d)
                     {

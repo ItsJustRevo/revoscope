@@ -127,7 +127,7 @@ class Session
 {
     class Agg { public double Max = double.MinValue, Sum; public int N; }
     readonly Dictionary<string, Agg> data = new Dictionary<string, Agg>(); readonly List<string> order = new List<string>();
-    public Game Game; public DateTime End; public FrameStats Last; public double? MemBefore, MemAfter; public bool Overlay;
+    public Game Game; public DateTime End; public FrameStats Last; public double? MemBefore, MemAfter; public bool Overlay; public List<string> Places = new List<string>();
     public readonly Recording Rec = new Recording(); public static string Folder = Path.Combine(Home(), "Sessions");
 
     // Documents\RevoScope. Before 1.15 it was called PC Sensor Hub, and moves over the first time.
@@ -160,6 +160,7 @@ class Session
         }
         b.AppendLine(); Row(b, "HARDWARE", "Average", "Highest", "");
         foreach (string k in order) { string[] n = k.Split('|'); Row(b, n[0], Hub.Format(n[1], data[k].Sum / data[k].N), Hub.Format(n[1], data[k].Max)); }
+        if (Places.Count > 0) { b.AppendLine(); b.AppendLine("WHERE THE GAME RAN"); foreach (string x in Places) b.AppendLine(x); }
         List<string> notes = new List<string>();
         if (MemBefore.HasValue && MemAfter.HasValue && MemAfter > MemBefore + 40 && MemAfter > 1000)
             notes.Add("GPU memory speed didn't go back down: " + MemBefore.Value.ToString("0") + " MHz before the game, " + MemAfter.Value.ToString("0") + " MHz after. A game's memory overclock may still be applied.");

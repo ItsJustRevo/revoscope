@@ -70,7 +70,7 @@ class Recording
     public double Mean(int i) { float[] v = Column(i).ToArray(); return v.Length == 0 ? double.NaN : v.Average(x => (double)x); }
     IEnumerable<float> Column(int i) { return Samples.Select(s => i < s.V.Length ? s.V[i] : float.NaN).Where(v => !float.IsNaN(v)); }
 
-    public string Route = ""; public bool Overlay;   // how Windows put the frames on the screen, and whether the overlay was on that screen
+    public double Share = double.NaN; public List<string> Places = new List<string>(); public string Route = ""; public bool Overlay;   // how Windows put the frames on the screen, and whether the overlay was on that screen
 
     public static string PathNote(string path, bool overlay)
     {
@@ -83,6 +83,7 @@ class Recording
         StringBuilder b = new StringBuilder(); b.AppendLine(Name); b.AppendLine(title + ", " + Start.ToString("d MMM yyyy, h:mm:ss tt") + " (" + Span(Length) + ")"); b.AppendLine(); b.AppendLine("PERFORMANCE (this capture only)"); Figures f = Work(0, Length);
         if (f == null) b.AppendLine("  No frame data."); else { string[] c = Cells(f); for (int i = 0; i < c.Length; i++) b.AppendLine(("  " + Titles[i]).PadRight(28) + c[i]); if (Route.Length > 0) b.AppendLine("  Display path".PadRight(28) + Route); }
         b.AppendLine(); b.AppendLine("HARDWARE".PadRight(28) + "Average".PadRight(16) + "Highest"); for (int i = 0; i < Sensors.Length; i++) { float[] v = Column(i).ToArray(); if (v.Length > 0) b.AppendLine(("  " + Sensors[i]).PadRight(28) + Hub.Format(Kinds[i], v.Average(x => (double)x)).PadRight(16) + Hub.Format(Kinds[i], v.Max())); }
+        if (Places.Count > 0) { b.AppendLine(); b.AppendLine("WHERE THE GAME RAN"); foreach (string x in Places) b.AppendLine(x); }
         if (Lost > 0) { b.AppendLine(); b.AppendLine("  " + Lost + " frames weren't recorded because the PC was too busy."); } string note = PathNote(Route, Overlay); if (note != null) { b.AppendLine(); b.AppendLine("NOTES"); b.AppendLine("  " + note); } return b.ToString();
     }
 

@@ -40,7 +40,7 @@ partial class Form1
     static readonly Place[] Places = {
         new Place { View = 6, Name = "Dashboard", About = "Your PC at a glance", Icon = "\uE80F" },
         new Place { View = 0, Name = "Sensors", About = "Every reading from your hardware. Click one to graph it", Icon = "\uE9D9", Group = "HARDWARE" },
-        new Place { View = 1, Name = "CPU", About = "How busy each core and thread is", Icon = "\uE950" },
+        new Place { View = 1, Name = "CPU", About = "How busy each core is, and what runs on it. Click a core for the full list", Icon = "\uE950" },
         new Place { View = 3, Name = "GPU", About = "Usage, temperatures, clocks and memory", Icon = "\uE7F4" },
         new Place { View = 2, Name = "System", About = "What's inside this PC", Icon = "\uE946" },
         new Place { View = 19, Name = "Drivers", About = "Which drivers and BIOS this PC uses, and how old they are", Icon = "\uE964" },

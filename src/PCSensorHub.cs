@@ -17,14 +17,14 @@ using System.Threading;
 using LibreHardwareMonitor.Hardware;
 using Microsoft.Win32;
 
-[assembly: AssemblyVersion("1.21.0.0")]
+[assembly: AssemblyVersion("1.22.0.0")]
 [assembly: AssemblyTitle("RevoScope service")]
 
 class Stat { public double Min = double.MaxValue, Max = double.MinValue, Sum, N; }
 
 class Poller
 {
-    public readonly FrameWatch Frames = new FrameWatch();
+    public readonly FrameWatch Frames = new FrameWatch(); public readonly CoreWatch Cores = new CoreWatch();
     const int BaseMs = 2000, FastestMs = 250, SlowestMs = 5000, LeaseMs = 12000, SpdMs = 5000;
     readonly AutoResetEvent wake = new AutoResetEvent(false);
     volatile int wantedMs = BaseMs; long wantedAt; double weight = 1;
@@ -89,7 +89,7 @@ class Poller
             if (WaitHandle.WaitAny(new WaitHandle[] { stop, wake }, Math.Max(50, left)) == 0) break;
         } while (true);
 
-        Frames.Stop(); try { pc.Close(); } catch { }
+        Frames.Stop(); Cores.Stop(); try { pc.Close(); } catch { }
     }
 
     void Refresh(IHardware h, bool storage, List<IHardware> all)
@@ -109,11 +109,11 @@ class Poller
     string Build(List<IHardware> all, double pollCost)
     {
         StringBuilder b = new StringBuilder(65536);
-        b.Append("{\"ready\":true,\"version\":\"1.21.0\",\"library\":").Append(Q("LibreHardwareMonitorLib " + typeof(Computer).Assembly.GetName().Version));
+        b.Append("{\"ready\":true,\"version\":\"1.22.0\",\"library\":").Append(Q("LibreHardwareMonitorLib " + typeof(Computer).Assembly.GetName().Version));
         b.Append(",\"pawnio\":").Append(Q(PawnIoVersion()));
         b.Append(",\"started_ms\":").Append(Ms(started)).Append(",\"updated_ms\":").Append(Ms(DateTime.UtcNow));
         b.Append(",\"polling_ms\":").Append(PollMs).Append(",\"poll_cost_ms\":").Append(Num(pollCost));
-        b.Append(",\"frames\":").Append(Frames.Json()).Append(",\"errors\":[");
+        b.Append(",\"frames\":").Append(Frames.Json()).Append(",\"cores\":").Append(Cores.Json()).Append(",\"errors\":[");
         bool first = true;
         foreach (string e in errors.Values) { if (!first) b.Append(','); first = false; b.Append(Q(e)); }
         b.Append("],\"hardware\":[");
@@ -186,11 +186,11 @@ class Poller
 
 class PipeHost
 {
-    readonly Poller poller;
+    readonly Poller poller; readonly string name;
     volatile bool stopping;
     NamedPipeServerStream waiting;
 
-    public PipeHost(Poller p) { poller = p; }
+    public PipeHost(Poller p, string n = "PCSensorHub") { poller = p; name = n; }
 
     public void Start() { new Thread(Accept) { IsBackground = true, Name = "pipe" }.Start(); }
     public void Stop() { stopping = true; NamedPipeServerStream w = waiting; if (w != null) try { w.Dispose(); } catch { } }
@@ -211,7 +211,7 @@ class PipeHost
         {
             try
             {
-                NamedPipeServerStream p = new NamedPipeServerStream("PCSensorHub", PipeDirection.InOut, 8,
+                NamedPipeServerStream p = new NamedPipeServerStream(name, PipeDirection.InOut, 8,
                     PipeTransmissionMode.Byte, PipeOptions.Asynchronous, 256, 262144, Security());
                 waiting = p;
                 p.WaitForConnection();
@@ -231,10 +231,10 @@ class PipeHost
             if (w.AsyncWaitHandle.WaitOne(3000))
             {
                 p.EndWrite(w);
-                byte[] ask = new byte[32];   // optional: the update rate the client wants in ms, and the id of a game to measure. Then the client hangs up.
+                byte[] ask = new byte[32];   // optional: the update rate the client wants in ms, the id of a game to measure, and 1 to see which program runs on which core. Then the client hangs up.
                 IAsyncResult q = p.BeginRead(ask, 0, ask.Length, null, null);
                 if (q.AsyncWaitHandle.WaitOne(3000)) { int n = p.EndRead(q), ms; string[] w2 = Encoding.ASCII.GetString(ask, 0, Math.Max(0, n)).Trim().Split(' '); int id;
-                    if (int.TryParse(w2[0], out ms)) poller.Request(ms); if (w2.Length > 1 && int.TryParse(w2[1], out id) && id > 0) poller.Frames.Want(id); }
+                    if (int.TryParse(w2[0], out ms)) poller.Request(ms); if (w2.Length > 1 && int.TryParse(w2[1], out id) && id > 0) poller.Frames.Want(id); else id = 0; if (w2.Length > 2 && w2[2] == "1") poller.Cores.Want(id); }
             }
         }
         catch { }
@@ -275,6 +275,10 @@ static class Program
             Poller p = new Poller(); p.Start(); Thread.Sleep(8000);
             File.WriteAllText(args[1], p.Json, new UTF8Encoding(false)); p.Stop();
             return;
+        }
+        if (args.Length == 3 && args[0] == "--serve")   // test mode: a second copy under another name, for some seconds
+        {
+            Poller p = new Poller(); PipeHost h = new PipeHost(p, args[1]); p.Start(); h.Start(); Thread.Sleep(int.Parse(args[2]) * 1000); h.Stop(); p.Stop(); return;
         }
         ServiceBase.Run(new Service());
     }

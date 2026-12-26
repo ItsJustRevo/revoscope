@@ -14,7 +14,7 @@ Formerly called PC Sensor Hub. The setup file updates an older version and moves
 
 - **Dashboard** in six styles: Inside the Chip, Event Horizon, Instrument Cluster, Night City, Reactor and Retro Terminal, each with six color schemes
 - **Sensors** with current, lowest, highest and average values, plus graphs that scroll smoothly
-- **CPU usage** overall, per core or per thread, grouped by CCD (AMD) or by P-cores and E-cores (Intel)
+- **CPU usage** overall, per core and per thread, all on one page or one at a time, with the apps and services that use each core, grouped by CCD (AMD) or by P-cores and E-cores (Intel)
 - **GPU page** with usage, power, temperatures, clocks, fan, voltage and video memory
 - **Processes** using your CPU, GPU and memory, with End Task and New Task
 - **Test a Change**: capture a few runs before and after, and see whether a tweak really helped or the difference is just noise
@@ -29,7 +29,7 @@ Formerly called PC Sensor Hub. The setup file updates an older version and moves
 - **Disk Cleanup** and **Repair**: SFC, DISM, Windows Update reset and network fixes
 - **Connections**: which programs are connected, and to where
 - **In-game overlay** you can move and resize, showing only what you pick: FPS, 1% low, frame time graph, response time, temperatures, power, clocks and more
-- **Session reports** saved after each game, with a graph of every frame
+- **Session reports** saved after each game, with a graph of every frame and which cores the game ran on
 - **Captures** of a single match with a hotkey of your choice, exported as CSV, and side-by-side comparison
 - **Alerts** when something overheats, a fan or pump stops, or a program is stuck while you are away
 - **Network Speed** with live traffic and a speed test that also shows how your ping holds up under load
@@ -62,7 +62,7 @@ CPU temperatures and motherboard fans can't be read without a kernel driver. Set
 
 - **FACEIT blocks PawnIO.** Untick the driver during setup if you play there.
 - No other anti-cheat has published a position on PawnIO or reviewed this app. Use it at your own risk.
-- The app doesn't inject into games, hook them, or open a handle to them, unless you end one yourself on the Processes page. Frame data comes from Intel PresentMon, which reads Windows' own event tracing. The overlay is an ordinary click-through window.
+- The app doesn't inject into games, hook them, or open a handle to them, unless you end one yourself on the Processes page. Frame data comes from Intel PresentMon, which reads Windows' own event tracing, and so does the list of which app uses which core. The overlay is an ordinary click-through window.
 - Without the driver you still get GPU readings, CPU usage, memory, network and frame times.
 
 An overlay on the same screen as the game can add a few milliseconds of response time, because Windows then has to blend it with every frame. RevoScope warns you when the overlay is there, and session and capture reports show the display path that was used. Putting the overlay on a second screen avoids it, and so does hiding it with its hotkey.

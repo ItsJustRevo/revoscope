@@ -5,8 +5,8 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.InteropServices;
 
-class Thr { public int Group, Bit, Number; public double Use; public long Idle, Total; public float[] H = new float[CpuModel.Keep]; }
-class CoreInfo { public int Number, Efficiency; public ulong Mask; public int Group; public List<Thr> T = new List<Thr>(); public float[] H = new float[CpuModel.Keep]; public double Use, Clock; }
+class Thr { public int Group, Bit, Number; public double Use; public long Idle, Total; public List<Who> Top; public float[] H = new float[CpuModel.Keep]; }
+class CoreInfo { public int Number, Efficiency; public ulong Mask; public int Group; public List<Thr> T = new List<Thr>(); public float[] H = new float[CpuModel.Keep]; public double Use, Clock; public List<Who> Top; }
 class Cluster { public string Name, Detail = ""; public long L3; public List<CoreInfo> C = new List<CoreInfo>(); public float[] H = new float[CpuModel.Keep]; public double Use; public double? Temp; }
 
 class CpuModel

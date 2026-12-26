@@ -61,10 +61,10 @@ partial class Form1
         Drop(styleBox, "Dashboard style", new[] { "Style - Inside the Chip", "Style - Instrument Cluster", "Style - Event Horizon", "Style - Night City", "Style - Reactor", "Style - Retro Terminal" }, Skin.S(210)); styleBox.SelectedIndex = Skin.Style; styleBox.SelectedIndexChanged += delegate { if (styleBox.SelectedIndex != Skin.Style) SetStyle(styleBox.SelectedIndex); if (TestMode == 0) Remember("Style", Skin.Style); };
         Drop(colorBox, "Colors of this style", Skin.Schemes.Select(s => "Colors - " + s).ToArray(), Skin.S(230)); colorBox.SelectedIndex = Skin.Scheme; colorBox.SelectedIndexChanged += delegate { if (colorBox.SelectedIndex == Skin.Scheme) return; if (TestMode == 0) Remember("Colors" + Skin.Style, colorBox.SelectedIndex); SetLook(Skin.Style, colorBox.SelectedIndex); };
         gpuView.Data = hist; gpuHost = new ElementHost { Dock = DockStyle.Fill, Visible = false, BackColor = Skin.Back, AccessibleName = "GPU graphs", Child = gpuView };
-        Table(procGrid, "Running programs"); string[] cols = { "Program", "CPU", "Threads Busy", "GPU", "Memory" };
-        for (int i = 0; i < 5; i++)
+        Table(procGrid, "Running programs"); string[] cols = { "Program", "CPU", "Threads Busy", "GPU", "Memory", "Runs On" };
+        for (int i = 0; i < 6; i++)
         {
-            DataGridViewTextBoxColumn c = new DataGridViewTextBoxColumn { HeaderText = cols[i], SortMode = DataGridViewColumnSortMode.Programmatic, AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill, FillWeight = i == 0 ? 40 : 15 };
+            DataGridViewTextBoxColumn c = new DataGridViewTextBoxColumn { HeaderText = cols[i], SortMode = DataGridViewColumnSortMode.Programmatic, AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill, FillWeight = i == 0 ? 40 : i == 5 ? 20 : 15 };
             if (i > 0) c.DefaultCellStyle.Alignment = c.HeaderCell.Style.Alignment = DataGridViewContentAlignment.MiddleRight; procGrid.Columns.Add(c);
         }
         BuildTasks(); BuildConns(); BuildManage(); BuildSoftware(); BuildRepair(); BuildTweaks(); BuildCrashes(); BuildUndo(); BuildDrivers(); BuildStale(); BuildUps(); BuildTrials(); procGrid.ColumnHeaderMouseClick += delegate(object o, DataGridViewCellMouseEventArgs e) { sortBy = e.ColumnIndex; ShowProcs(); };
@@ -109,17 +109,17 @@ partial class Form1
     void ShowProcs()
     {
         int threads = Environment.ProcessorCount;
-        var all = procs.GroupBy(p => p.Name).Select(g => new { Key = g.Key, Name = g.Key.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? g.Key.Substring(0, g.Key.Length - 4) : g.Key, N = g.Count(), Cpu = g.Sum(p => p.Cpu), Gpu = g.Sum(p => gpuUse.ContainsKey(p.Pid) ? gpuUse[p.Pid] : 0), Mem = g.Sum(p => p.Mem) });
+        var all = procs.GroupBy(p => p.Name).Select(g => new { Key = g.Key, Name = g.Key.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? g.Key.Substring(0, g.Key.Length - 4) : g.Key, N = g.Count(), Cpu = g.Sum(p => p.Cpu), Gpu = g.Sum(p => gpuUse.ContainsKey(p.Pid) ? gpuUse[p.Pid] : 0), Mem = g.Sum(p => p.Mem), On = RunsOn(g.Select(p => p.Pid)) });
         string want = view == 4 ? find.Text.Trim() : ""; if (want.Length > 0) all = all.Where(p => p.Name.IndexOf(want, StringComparison.OrdinalIgnoreCase) >= 0);
-        var top = (sortBy == 0 ? all.OrderBy(p => p.Name) : sortBy == 3 ? all.OrderByDescending(p => p.Gpu).ThenByDescending(p => p.Cpu) : sortBy == 4 ? all.OrderByDescending(p => p.Mem) : all.OrderByDescending(p => p.Cpu).ThenByDescending(p => p.Mem)).Take(80).ToList();
+        var top = (sortBy == 0 ? all.OrderBy(p => p.Name) : sortBy == 3 ? all.OrderByDescending(p => p.Gpu).ThenByDescending(p => p.Cpu) : sortBy == 4 ? all.OrderByDescending(p => p.Mem) : sortBy == 5 ? all.OrderBy(p => p.On == "").ThenBy(p => p.On).ThenByDescending(p => p.Cpu) : all.OrderByDescending(p => p.Cpu).ThenByDescending(p => p.Mem)).Take(80).ToList();
         if (procGrid.RowCount != top.Count) procGrid.RowCount = top.Count;
         for (int i = 0; i < top.Count; i++)
         {
             var p = top[i]; DataGridViewCellCollection c = procGrid.Rows[i].Cells; procGrid.Rows[i].Tag = p.Key;
-            c[0].Value = p.Name + (p.N > 1 ? " (" + p.N + ")" : ""); c[1].Value = (p.Cpu / threads * 100).ToString("0.0") + " %"; c[2].Value = p.Cpu.ToString("0.0"); c[3].Value = p.Gpu.ToString("0.0") + " %"; c[4].Value = (p.Mem / 1048576.0).ToString("#,0") + " MB";
+            c[0].Value = p.Name + (p.N > 1 ? " (" + p.N + ")" : ""); c[1].Value = (p.Cpu / threads * 100).ToString("0.0") + " %"; c[2].Value = p.Cpu.ToString("0.0"); c[3].Value = p.Gpu.ToString("0.0") + " %"; c[4].Value = (p.Mem / 1048576.0).ToString("#,0") + " MB"; c[5].Value = p.On;
             c[2].Style.ForeColor = p.Cpu >= 0.9 ? Skin.Warm : Skin.Text;
         }
-        for (int i = 0; i < 5; i++) procGrid.Columns[i].HeaderCell.Style.ForeColor = i == sortBy ? Skin.Accent : Skin.Muted; Mark();
+        for (int i = 0; i < 6; i++) procGrid.Columns[i].HeaderCell.Style.ForeColor = i == sortBy ? Skin.Accent : Skin.Muted; Mark();
     }
 
     void Watch()
@@ -129,7 +129,7 @@ partial class Form1
             List<Proc> p = null; Dictionary<int, double> g = null; List<Conn> c = null; List<Svc> s = null; List<Boot> b = null; Game found = null, now = game; bool gone = false;
             try
             {
-                p = Procs.Sample(); if (showing && view == 4) g = GpuUse.Sample(); if (showing && view == 10) c = Conns.Sample(); if (showing && view == 11) s = Svcs.Sample(); if (showing && view == 12) b = Boots.Sample(p);
+                p = Procs.Sample(); if (showing && view == 4) g = GpuUse.Sample(); if (showing && view == 10) c = Conns.Sample(); if (showing && (view == 11 || (view == 1 || view == 4) && svcTurn++ % 5 == 0)) s = Svcs.Sample(); if (showing && view == 12) b = Boots.Sample(p);
                 if (TestMode != 1) { if (now == null) found = GameFinder.Foreground(); else gone = p.Count > 0 && !p.Any(x => x.Pid == now.Pid); }
             }
             catch { }
@@ -141,7 +141,7 @@ partial class Form1
 
     void OnWatch(List<Proc> p, Dictionary<int, double> g, Game found, bool gone)
     {
-        procs = p; if (g != null) gpuUse = g; if (view == 4 && showing) ShowProcs(); if (view == 10 && showing) ShowConns(); if (view == 11 && showing) ShowSvcs(); if (view == 12 && showing) ShowBoots(); if (view == 16 && showing) WatchPlan();
+        procs = p; NameCores(p, svcs); if (g != null) gpuUse = g; if (view == 4 && showing) ShowProcs(); if (view == 10 && showing) ShowConns(); if (view == 11 && showing) ShowSvcs(); if (view == 12 && showing) ShowBoots(); if (view == 16 && showing) WatchPlan();
         if (gone && game != null) EndGame();
         if (found != null && game == null)
         {
@@ -183,7 +183,7 @@ partial class Form1
         Hw cpu = s.Hardware.FirstOrDefault(h => h.Type == "Cpu"), gpu = s.Hardware.FirstOrDefault(h => h.Type.StartsWith("Gpu")), mem = s.Hardware.FirstOrDefault(h => h.Type == "Memory" && h.Name.Contains("Total"));
         Reading ct = Pick(cpu, "Temperature", "Tctl", "Package", "Core Max", "Core"), cp = Pick(cpu, "Power", "Package"), gt = Pick(gpu, "Temperature", "GPU Core", "GPU"), hs = Pick(gpu, "Temperature", "Hot Spot"), mt = Pick(gpu, "Temperature", "GPU Memory"),
             gp = Pick(gpu, "Power", "Package", "Board", "GPU"), gl = Pick(gpu, "Load", "GPU Core", "D3D 3D"), gc = Pick(gpu, "Clock", "GPU Core"), mc = Pick(gpu, "Clock", "GPU Memory"), vu = Pick(gpu, "SmallData", "GPU Memory Used", "Dedicated Memory Used"), ml = Pick(mem, "Load", "Memory"), gf = Pick(gpu, "Fan", "Fan");
-        CpuModel m = cpuView == null ? null : cpuView.Model;
+        CpuModel m = cpuView == null ? null : cpuView.Model; TakeCores(s.Cores); if (session != null && GameCounts() != null) { double part; session.Places = Ran(m, GameCounts(), out part); }
         if (gpuView.Items == null && gpu != null) { gpuView.GpuName = gpu.Name; gpuView.Items = new List<GpuPlot>(); Plot("Usage", gl); Plot("Power", gp); Plot("Temperature", gt, hs, mt); Plot("Fan", gf); Plot("Core Clock", gc); Plot("Memory Clock", mc); Plot("VRAM Used", vu); Plot("Voltage", Pick(gpu, "Voltage", "GPU Core", "GPU")); }
         if (gpuView.Items != null) foreach (GpuPlot p in gpuView.Items) p.Refresh(gpu);
         if (gpuView.Live) gpuView.Update();

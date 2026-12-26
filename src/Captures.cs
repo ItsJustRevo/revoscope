@@ -64,7 +64,7 @@ class KeysDialog : Form
 
 partial class Form1
 {
-    class Cut { public string Path; public bool Over; public Recording From; public double A, B; public DateTime Asked = DateTime.Now; public string Base; }
+    class Cut { public long[] Counts; public string Path; public bool Over; public Recording From; public double A, B; public DateTime Asked = DateTime.Now; public string Base; }
     readonly Button captureButton = new Button(), keysButton = new Button(), saveCut = new Button(), zoomCut = new Button(), openCsv = new Button(), delReport = new Button(); readonly Pick limitBox = new Pick(); readonly CheckBox soundBox = new CheckBox();
     readonly CaptureView cutView = new CaptureView(); readonly List<Cut> cuts = new List<Cut>(); double captureFrom = double.NaN; int captureKey, overlayKey; readonly HashSet<string> taken = new HashSet<string>(); bool filling;
     static readonly int[] Limits = { 0, 30, 60, 120, 300, 600 }; const string Tail = " - capture ";
@@ -129,16 +129,17 @@ partial class Form1
         const int rate = 22050, len = rate / 11; MemoryStream m = new MemoryStream(); BinaryWriter w = new BinaryWriter(m); w.Write(Encoding.ASCII.GetBytes("RIFF")); w.Write(36 + len * 4); w.Write(Encoding.ASCII.GetBytes("WAVEfmt ")); w.Write(16); w.Write((short)1); w.Write((short)1); w.Write(rate); w.Write(rate * 2); w.Write((short)2); w.Write((short)16); w.Write(Encoding.ASCII.GetBytes("data")); w.Write(len * 4);
         for (int i = 0; i < len * 2; i++) { double f = i < len == up ? 660 : 990, e = Math.Sin(Math.PI * (i % len) / len); w.Write((short)(Math.Sin(i * f * 2 * Math.PI / rate) * e * 5200)); } m.Position = 0; new System.Media.SoundPlayer(m).Play();
     }
+    long[] captureCounts;
     bool Capturing { get { return !double.IsNaN(captureFrom); } }
     void ToggleCapture()
     {
         if (Capturing) { StopCapture(); return; }
         if (session == null || session.Rec.Count == 0) { tray.ShowBalloonTip(5000, "Nothing to capture", session == null ? "Start a game first. RevoScope hasn't found one yet." : "The game's frames aren't being measured yet. Try again in a few seconds.", ToolTipIcon.Info); return; }
-        captureFrom = session.Rec.Now; paths.Clear(); pathOver = 0; captureButton.Text = "Stop Capture"; captureButton.FlatAppearance.BorderColor = Skin.Hot; if (soundBox.Checked && TestMode == 0) Tone(true);
+        captureFrom = session.Rec.Now; long[] had = GameCounts(); captureCounts = had == null ? null : (long[])had.Clone(); paths.Clear(); pathOver = 0; captureButton.Text = "Stop Capture"; captureButton.FlatAppearance.BorderColor = Skin.Hot; if (soundBox.Checked && TestMode == 0) Tone(true);
     }
     void StopCapture()
     {
-        if (!Capturing) return; if (session != null) cuts.Add(new Cut { From = session.Rec, A = captureFrom, B = session.Rec.Now, Base = session.FileName, Path = paths.Count == 0 ? "" : paths.OrderByDescending(p => p.Value).First().Key, Over = pathOver * 2 > paths.Values.Sum() }); captureFrom = double.NaN; captureButton.Text = "Start Capture"; captureButton.FlatAppearance.BorderColor = Skin.Line; if (soundBox.Checked && TestMode == 0) Tone(false);
+        if (!Capturing) return; if (session != null) cuts.Add(new Cut { Counts = Since(GameCounts(), captureCounts), From = session.Rec, A = captureFrom, B = session.Rec.Now, Base = session.FileName, Path = paths.Count == 0 ? "" : paths.OrderByDescending(p => p.Value).First().Key, Over = pathOver * 2 > paths.Values.Sum() }); captureFrom = double.NaN; captureButton.Text = "Start Capture"; captureButton.FlatAppearance.BorderColor = Skin.Line; if (soundBox.Checked && TestMode == 0) Tone(false);
     }
     readonly Dictionary<string, int> paths = new Dictionary<string, int>(); int pathOver;   // display path and overlay place during the running capture
     void CountPath(FrameStats f, bool over) { if (!Capturing || f == null || string.IsNullOrEmpty(f.Mode)) return; int n; paths.TryGetValue(f.Mode, out n); paths[f.Mode] = n + 1; if (over) pathOver++; }
@@ -151,7 +152,7 @@ partial class Form1
 
     void Write(Cut c, bool byHand)
     {
-        Recording r = c.From.Slice(c.A, c.B); r.Route = c.Path ?? ""; r.Overlay = c.Over; if (r.Count < 60) { tray.ShowBalloonTip(5000, "Capture too short", "It has almost no frames, so it wasn't saved.", ToolTipIcon.Info); return; }
+        Recording r = c.From.Slice(c.A, c.B); r.Route = c.Path ?? ""; r.Overlay = c.Over; r.Places = Ran(Chip, c.Counts, out r.Share); if (r.Count < 60) { tray.ShowBalloonTip(5000, "Capture too short", "It has almost no frames, so it wasn't saved.", ToolTipIcon.Info); return; }
         int n = 1; while (taken.Contains(c.Base + Tail + n) || File.Exists(Path.Combine(Session.Folder, c.Base + Tail + n + ".txt"))) n++; string name = c.Base + Tail + n; taken.Add(name); if (!byHand) c.From.Marks.Add(new[] { c.A, c.B }); if (Nth(r.Name) > 0 || r.Name.StartsWith("20")) r.Name = Root(r.Name).Length > 16 ? Root(r.Name).Substring(16) : r.Name;
         Action save = delegate { Directory.CreateDirectory(Session.Folder); string p = Path.Combine(Session.Folder, name); r.SaveCsv(p + ".csv"); File.WriteAllText(p + ".txt", r.Text("Capture " + n), Encoding.UTF8); };
         Action<string> after = bad =>

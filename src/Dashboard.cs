@@ -19,25 +19,26 @@ using System.Windows.Forms;
 using System.Windows.Forms.Integration;
 using Microsoft.Win32;
 
-[assembly: AssemblyVersion("1.21.0.0")]
+[assembly: AssemblyVersion("1.22.0.0")]
 [assembly: AssemblyTitle("RevoScope")]
 [assembly: AssemblyProduct("RevoScope")]
 
 class Reading { public string Label, Type, Id; public double? Value, Min, Max, Avg; }
 class Hw { public string Name, Type, Id; public List<Reading> Readings = new List<Reading>(); }
-class Snap { public bool Ready; public string Driver = ""; public long Updated; public FrameStats Frames; public List<Hw> Hardware = new List<Hw>(); }
+class Snap { public bool Ready; public string Driver = ""; public long Updated; public FrameStats Frames; public CoreUse Cores; public List<Hw> Hardware = new List<Hw>(); }
 
 static class Hub
 {
-    public static Snap Read(int rate, int game)
+    public static string PipeName = "PCSensorHub";
+    public static Snap Read(int rate, int game, int cores)
     {
-        using (NamedPipeClientStream p = new NamedPipeClientStream(".", "PCSensorHub", PipeDirection.InOut))
+        using (NamedPipeClientStream p = new NamedPipeClientStream(".", PipeName, PipeDirection.InOut))
         using (MemoryStream m = new MemoryStream())
         {
             p.Connect(1500);
             byte[] b = new byte[65536]; int n;
             while ((n = p.Read(b, 0, b.Length)) > 0) { m.Write(b, 0, n); if (b[n - 1] == 10) break; }
-            if (rate > 0) { byte[] q = Encoding.ASCII.GetBytes(rate + " " + game + "\n"); p.Write(q, 0, q.Length); }
+            if (rate > 0) { byte[] q = Encoding.ASCII.GetBytes(rate + " " + game + " " + cores + "\n"); p.Write(q, 0, q.Length); }
             return Parse(Encoding.UTF8.GetString(m.ToArray()));
         }
     }
@@ -53,6 +54,12 @@ static class Hub
         if (fr != null) r.Frames = new FrameStats { Pid = Convert.ToInt32(fr["pid"]), Fps = Num(fr, "fps"), Ms = Num(fr, "ms"), Low = Num(fr, "low"), Input = Num(fr, "input"), Lag = Num(fr, "lag"), Cpu = Num(fr, "cpu"), Gpu = Num(fr, "gpu"), Mode = Convert.ToString(fr["mode"]), SMode = Convert.ToString(fr["s_mode"]),
             SFrames = Convert.ToInt64(fr["s_frames"]), SFps = Num(fr, "s_fps"), SLow = Num(fr, "s_low"), SStutters = Convert.ToInt64(fr["s_stutters"]), SInput = Num(fr, "s_input"), SLag = Num(fr, "s_lag"), Graph = fr.ContainsKey("graph") ? ((IEnumerable)fr["graph"]).Cast<object>().Select(v => Convert.ToDouble(v, CultureInfo.InvariantCulture)).ToArray() : new double[0] };
         object ro; IDictionary<string, object> rec = fr != null && fr.TryGetValue("rec", out ro) ? ro as IDictionary<string, object> : null; if (rec != null) { r.Frames.RecFirst = Convert.ToInt64(rec["first"]); r.Frames.Rec = Convert.FromBase64String(Convert.ToString(rec["data"])); }
+        object co; IDictionary<string, object> cu = o.TryGetValue("cores", out co) ? co as IDictionary<string, object> : null;
+        if (cu != null)
+        {
+            r.Cores = new CoreUse(); object e; if (cu.TryGetValue("error", out e)) r.Cores.Error = Convert.ToString(e);
+            else { r.Cores.Seq = Convert.ToInt64(cu["seq"]); double[] v = ((IEnumerable)cu["use"]).Cast<object>().Select(z => Convert.ToDouble(z, CultureInfo.InvariantCulture)).ToArray(); for (int i = 0; i + 2 < v.Length; i += 3) r.Cores.Use.Add(new[] { v[i], v[i + 1], v[i + 2] }); IDictionary<string, object> g = cu["game"] as IDictionary<string, object>; if (g != null) { r.Cores.GamePid = Convert.ToInt32(g["pid"]); r.Cores.Counts = ((IEnumerable)g["counts"]).Cast<object>().Select(z => Convert.ToInt64(z)).ToArray(); } }
+        }
         foreach (object x in (IEnumerable)o["hardware"])
         {
             IDictionary<string, object> h = (IDictionary<string, object>)x;
@@ -258,7 +265,7 @@ partial class Form1 : Form
         reset.Text = "Reset Min/Max"; copyButton.Text = "Copy"; saveButton.Text = "Save as Text";
         foreach (Button b in modes.Concat(new[] { reset, copyButton, saveButton })) { b.AutoSize = true; Flat(b); }
         copyButton.Visible = saveButton.Visible = false;
-        string[] modeText = { "Overall", "Cores", "Threads" }; for (int i = 0; i < 3; i++) { int n = i; modes[i].Text = modeText[i]; modes[i].Click += delegate { SetMode(n); }; }
+        string[] modeText = { "All", "Cores", "Threads" }; for (int i = 0; i < 3; i++) { int n = i; modes[i].Text = modeText[i]; modes[i].Click += delegate { SetMode(n); }; }
         Drop(rateBox, "Refresh rate", Rates.Select(q => "Refresh - " + (q / 1000.0) + " s").ToArray(), Skin.S(120)); BuildShell();
         Drop(spanBox, "Graph length", Spans.Select(q => "Graph - " + q + (q == 1 ? " Minute" : " Minutes")).ToArray(), Skin.S(130)); spanBox.Margin = new Padding(0, Skin.S(3), Skin.S(6), 0);
         rateBox.SelectedIndex = Math.Max(0, Array.IndexOf(Rates, Setting("Rate", 500))); spanBox.SelectedIndex = Math.Max(0, Array.IndexOf(Spans, Setting("GraphMinutes", 1)));
@@ -298,7 +305,7 @@ partial class Form1 : Form
         offline.Controls.Add(startSvc); offline.Controls.Add(message);
         offline.Resize += delegate { startSvc.Location = new Point((offline.Width - startSvc.Width) / 2, message.Height + Skin.S(14)); };
 
-        try { cpuView = new CpuView(new CpuModel()); live.Model = cpuView.Model; cpuHost = new ElementHost { Dock = DockStyle.Fill, Visible = false, BackColor = Skin.Back, AccessibleName = "CPU usage graphs", Child = cpuView }; Controls.Add(cpuHost); } catch { nav[1].Off = true; }
+        try { cpuView = new CpuView(new CpuModel()); live.Model = cpuView.Model; cpuView.Clicked += OpenCore; coreOn = Setting("Cores", 1) == 1; string fast = FastName(cpuView.Model); if (fast != null) Trial.What[7] = fast; cpuHost = new ElementHost { Dock = DockStyle.Fill, Visible = false, BackColor = Skin.Back, AccessibleName = "CPU usage graphs", Child = cpuView }; Controls.Add(cpuHost); } catch { nav[1].Off = true; }
         Controls.Add(liveHost); Controls.Add(gpuHost); Controls.Add(netHost); Controls.Add(healthHost); Controls.Add(scoreHost); Controls.Add(procGrid); Controls.Add(connGrid); Controls.Add(svcGrid); Controls.Add(bootGrid); Controls.Add(softGrid); Controls.Add(cleanGrid); Controls.Add(repairPanel); Controls.Add(tweakGrid); Controls.Add(crashPanel); Controls.Add(undoGrid); Controls.Add(drvGrid); Controls.Add(deadGrid); Controls.Add(gamesPanel); Controls.Add(specGrid); Controls.Add(grid); Controls.Add(offline); Controls.Add(graphPanel); Controls.Add(status); Controls.Add(bar); Controls.Add(header); Controls.Add(side);
         offline.BringToFront(); grid.Visible = false;
 
@@ -346,6 +353,7 @@ partial class Form1 : Form
         Option("Start with Windows", auto, true, delegate { SetAutoStart(!auto); });
         Option("Start Hidden in Tray", Setting("StartHidden", 1) == 1, auto, delegate { Remember("StartHidden", 1 - Setting("StartHidden", 1)); SetAutoStart(true); });
         Option("Alerts (Heat, Stopped Fans, Stuck Programs)", alerts.Checked, true, delegate { alerts.Checked = !alerts.Checked; });
+        Option("Show Which Apps Use Each Core", coreOn, true, delegate { coreOn = !coreOn; Remember("Cores", coreOn ? 1 : 0); if (!coreOn) TakeCores(null); if (cpuView != null) cpuView.Update(); });
         optionMenu.Items.Add(new ToolStripSeparator());
         Option("Check for Updates Automatically", Setting("CheckUpdates", 1) == 1, true, delegate { Remember("CheckUpdates", 1 - Setting("CheckUpdates", 1)); if (Setting("CheckUpdates", 1) == 1) LookForUpdate(false); });
         Option(newer != null ? "Update to " + newer.V : "Check for Updates Now (You Have " + Updates.Mine + ")", false, true, delegate { if (newer != null) ShowUpdate(); else LookForUpdate(true); });
@@ -358,7 +366,7 @@ partial class Form1 : Form
         while (!closing)
         {
             Stopwatch took = Stopwatch.StartNew(); bool live = showing; int pid = wantPid, every = live ? rate : pid != 0 && overlayPos > 0 && !overlayOff ? (Shows(5) ? 500 : 1000) : 2000;
-            Snap s = null; try { s = Hub.Read(live || pid != 0 ? every : 0, pid); } catch { }
+            Snap s = null; try { s = Hub.Read(live || pid != 0 ? every : 0, pid, WantCores(live, pid)); } catch { }
             if (closing) return;
             try { BeginInvoke((Action)delegate { Apply(s); }); } catch { return; }
             int left = s == null || !s.Ready ? 1500 : Math.Max(30, every - (int)took.ElapsedMilliseconds);
@@ -626,8 +634,8 @@ static class App
         if (args.Length == 2 && args[0] == "--specs") { File.WriteAllText(args[1], Specs.ToText(Specs.Collect()), Encoding.UTF8); return; }
         if (args.Length >= 2 && args[0] == "--shot")   // test mode: save a picture of the window and exit
         {
-            Form1.TestMode = args.Contains("gametest") ? 2 : 1; Form1 f = new Form1(false); System.Windows.Forms.Timer t = new System.Windows.Forms.Timer { Interval = args.Contains("gametest") ? 55000 : args.Contains("speed") ? 32000 : args.Contains("wei") ? 140000 : args.Contains("score") ? 48000 : args.Contains("capture") ? 34000 : args.Contains("soak") ? 250000 : 20000 };
-            t.Tick += delegate { t.Stop(); f.Shoot(args[1]); f.Close(); };
+            foreach (string x in args) if (x.StartsWith("pipe:")) Hub.PipeName = x.Substring(5); Form1.TestMode = args.Contains("gametest") ? 2 : 1; Form1 f = new Form1(false); System.Windows.Forms.Timer t = new System.Windows.Forms.Timer { Interval = args.Contains("gametest") ? 55000 : args.Contains("speed") ? 32000 : args.Contains("wei") ? 140000 : args.Contains("score") ? 48000 : args.Contains("capture") ? 34000 : args.Contains("soak") ? 250000 : 20000 };
+            t.Tick += delegate { t.Stop(); if (args.Contains("core")) f.TestCore(args[1] + ".core.png"); f.Shoot(args[1]); f.Close(); };
             if (args.Length > 2) f.Shown += delegate { if (args[2].StartsWith("live")) { f.SetView(6); f.SetLook(args[2][4] - '0', args.Length > 3 && args[3][0] == 'c' ? args[3][1] - '0' : 0); if (args.Contains("soak")) f.Soak(args[1] + ".soak.txt"); } else if (args[2] == "main") f.SetView(0); else if (args[2] == "specs") f.SetView(2); else if (args[2] == "gpu") f.SetView(3); else if (args[2] == "svcs") { f.SetView(11); Later(6000, f.TestPick); } else if (args[2] == "boots") { f.SetView(12); Later(6000, f.TestPick); } else if (args[2] == "tweaks") f.SetView(16); else if (args[2] == "crashes") f.SetView(17); else if (args[2] == "drivers") f.SetView(19); else if (args[2] == "ups") { f.SetView(13); Later(3000, f.TestUps); } else if (args[2] == "trial") { f.SetView(5); Later(4000, delegate { f.TestTrials(args[1] + ".trial.png"); }); } else if (args[2] == "stale") f.SetView(20); else if (args[2] == "undo") { f.SetView(18); Later(5000, delegate { f.TestLeft(args[1] + ".left.png"); }); } else if (args[2] == "softs") f.SetView(13); else if (args[2] == "clean") f.SetView(14); else if (args[2] == "repair") { f.SetView(15); Later(3000, f.TestRepair); } else if (args[2] == "conns") { f.SetView(10); if (args.Length > 3) f.TestConns(int.Parse(args[3])); } else if (args[2] == "procs") { f.SetView(4); Later(5000, delegate { f.Choose("explorer.exe"); }); Later(12000, delegate { f.TestTasks(args[1]); }); } else if (args[2] == "games") f.SetView(5); else if (args[2] == "update") { f.TestUpdate(); Later(16000, delegate { using (Form d = f.TestDialog()) using (Bitmap b = new Bitmap(d.Width, d.Height)) { d.DrawToBitmap(b, new Rectangle(Point.Empty, b.Size)); b.Save(args[1] + ".dialog.png"); } f.ShowOptions(); }); } else if (args[2] == "preview") { f.SetView(5); Later(3000, f.TestPreview); } else if (args[2] == "capture") f.CaptureTest(int.Parse(args[3])); else if (args[2] == "frames") f.SelfTest(args.Length > 3 ? int.Parse(args[3]) : 0); else if (args[2] == "options") Later(18000, delegate { f.ShowOptions(); }); else if (args[2] == "net") { f.SetView(7); if (args.Contains("libre")) f.UseSite(1); if (args.Contains("speed")) Later(3000, f.RunSpeed); } else if (args[2] == "health") f.SetView(8); else if (args[2] == "score") { f.SetView(9); if (args.Contains("wei")) Later(3000, f.RunWei); else Later(3000, f.RunScore); } else { f.SetView(1); f.SetMode(int.Parse(args[2])); } };
             if (args.Contains("small")) f.Shown += delegate { f.Size = f.MinimumSize; }; t.Start(); Application.Run(f); return;
         }

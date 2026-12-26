@@ -1,11 +1,11 @@
-PC SENSOR HUB 1.12.0
+PC SENSOR HUB 1.14.0
 Shows temperatures, fans, power, clocks and voltages. Read-only: it never changes settings.
 
 REQUIREMENTS
   64-bit Windows 10 or 11. Nothing else to install.
 
 INSTALL
-  Run PCSensorHub-Setup-1.12.0.exe. The setup file is not code-signed, so Windows
+  Run PCSensorHub-Setup-1.14.0.exe. The setup file is not code-signed, so Windows
   SmartScreen may warn you: choose More info, then Run anyway, only if you got the
   file from someone you trust.
 
@@ -17,45 +17,47 @@ ANTI-CHEAT
 
 GAMES
   Keep the app open or in the tray while you play. It recognizes games installed through Steam, Xbox,
-  Epic, Riot, EA, GOG and Ubisoft. Quit the game and about 25 seconds later a session report appears under Games.
+  Epic, Riot, EA, GOG and Ubisoft. Quit the game and about 25 seconds later a report appears under Game Sessions.
   Captures: press Ctrl+Shift+F9 when a match starts and again when it ends, so menus and loading don't count. Change the
   key, or stop by itself after a set time, under Hotkeys. Every capture gets a report and a .csv with every frame for Excel.
   Forgot the key? Drag across the graph of the whole session and save that part as a capture.
   Ctrl-click two or more reports to compare them. Delete moves reports to the Recycle Bin.
-  Overlay: pick a corner, or your other screen, under Games. Ctrl+Shift+F10 hides or shows it.
-  "Choose data" picks what it shows, including a graph of the last 10 seconds of frame times (red marks a stutter).
-  To move it, click "Preview and move" and drag it. On a second screen you can drag it at any time.
+  Overlay: pick a corner, or your other screen, under Game Sessions. Ctrl+Shift+F10 hides or shows it.
+  "Choose Data" picks what it shows, including a graph of the last 10 seconds of frame times (red marks a stutter).
+  To move it, click "Preview and Move" and drag it. On a second screen you can drag it at any time.
+   Pull an edge or corner to resize it. Double-click it for the normal size.
   It works in borderless or windowed mode, not in exclusive fullscreen. An overlay on the game screen can add
-  a little response time on some PCs. "Other screen" avoids that. The report shows which display path was used.
+  a little response time on some PCs. "Other Screen" avoids that. The report shows which display path was used.
   FPS and response time come from Intel PresentMon, which reads Windows' own event log. Nothing is injected
   into the game. No anti-cheat has approved or reviewed this app.
   Alerts: a notification when something overheats, a fan or pump stops, or a program is stuck while you are away.
 
 USING IT
-  Live is the overview page. Style picks one of six looks: Inside the chip, Instrument cluster,
+  Pages are in the sidebar on the left. Ctrl+Tab steps through them and Ctrl+1 to Ctrl+0 jump to one.
+  Dashboard is the overview page. Style picks one of six looks: Inside the chip, Instrument cluster,
   Night city, Reactor, Retro terminal or
   Event horizon. The rest of the app takes on the same colors.
   Colors gives that style another color scheme: Amber CRT, Cyber cyan and magenta, Nord frost, Submarine sonar or
   Blood moon. Every style remembers its own.
-  Click a hardware name to fold it. Click a reading to graph it: GPU readings use
+  All Sensors: click a hardware name to fold it. Click a reading to graph it: GPU readings use
   the right graph, everything else the left one.
   The Update menu sets how fast readings refresh, from 0.25 to 5 seconds. The fast rate only runs
   while the window is open. RAM stick temps refresh every 5 seconds and drives every 30.
   Running another monitor such as HWiNFO at the same time can slow the readings down.
   CPU shows live usage as one graph, per core or per thread, split by CCD or by P-cores and E-cores.
   A core's usage is the average of its threads, so one fully busy thread shows as 50% on a 2-thread core.
-  Network shows live traffic and has a speed test. The test only runs when you press the button. Pick the site next
+  Network Speed shows live traffic and has a speed test. The test only runs when you press the button. Pick the site next
   to the button: Cloudflare, LibreSpeed (nearest public server), or speedtest.net and fast.com in your browser. Cloudflare,
   or whoever hosts the LibreSpeed server, sees your IP address. A test uses up to about 2 GB of data per 1 Gbps of speed (Cloudflare: 2 GB at most). Results are saved in Documents\PC Sensor Hub.
   Cloudflare allows a few gigabytes of testing an hour. On a very fast line that is only two or three tests.
-  Home network checks your router, internet, DNS, cable or Wi-Fi. While that page is open it sends a small ping to your
+  Network Health checks your router, internet, DNS, cable or Wi-Fi. While that page is open it sends a small ping to your
   router and to 1.1.1.1 every second. It sends nothing when the page is closed.
-  Score tests the processor, memory, Windows drive and graphics card in about 30 seconds. 1,000 is this app's own
+  Benchmark tests the processor, memory, Windows drive and graphics card in about 30 seconds. 1,000 is this app's own
   yardstick, so compare only with other PCs running this app. It writes a temporary 1 GB file twice and removes it.
-  Specs shows your hardware spec sheet, which you can copy or save. It leaves out serial numbers,
+  System shows your hardware spec sheet, which you can copy or save. It leaves out serial numbers,
   MAC and IP addresses and the PC name.
-  Minimizing or closing the window sends it to the tray. To exit, right-click the tray icon or use Options.
-  Options also holds Always on top, Close button hides to the tray, Start with Windows and Start hidden in the tray.
+  Minimizing or closing the window sends it to the tray. To exit, right-click the tray icon or use Settings.
+  Settings also holds alerts, Always on top, Close button hides to the tray, Start with Windows and Start hidden in the tray.
   Amber means warm and red means hot. These are general limits, not your part's exact limits.
 
 NOT INCLUDED
@@ -65,7 +67,7 @@ UNINSTALL
   Settings > Apps > PC Sensor Hub. Restart afterwards if you also remove the driver.
 
 SILENT USE (admins)
-  Install:    PCSensorHub-Setup-1.12.0.exe /quiet [/nodriver] [/noshortcut]
+  Install:    PCSensorHub-Setup-1.14.0.exe /quiet [/nodriver] [/noshortcut]
   Uninstall:  "C:\Program Files\PCSensorHub\Setup.exe" /uninstall /quiet [/removedriver]
   Exit codes: 0 done, 3010 done but restart needed, 1602 cancelled, 1603 failed
   Detection:  HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\PCSensorHub, DisplayVersion

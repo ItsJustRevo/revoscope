@@ -4,33 +4,33 @@ A free hardware monitor for Windows: temperatures, fans, power, clocks, per-core
 
 **Beta.** Tested so far on one PC (Ryzen 9 9950X3D, Radeon RX 7900 XTX, ASUS ROG Strix X870E-E). Intel CPUs and NVIDIA cards should work but haven't been tried. Reports are welcome in Issues.
 
-![Live page, Event horizon style](docs/live-event-horizon.png)
+![Dashboard, Event Horizon style](docs/live-event-horizon.png)
 
 ## What it does
 
-- **Live page** in six styles: Event horizon, Inside the chip, Instrument cluster, Night city, Reactor and Retro terminal, each with six color schemes
-- **Sensors** with current, lowest, highest and average values, plus graphs that scroll smoothly
+- **Dashboard** in six styles: Event Horizon, Inside the Chip, Instrument Cluster, Night City, Reactor and Retro Terminal, each with six color schemes
+- **All Sensors** with current, lowest, highest and average values, plus graphs that scroll smoothly
 - **CPU usage** overall, per core or per thread, grouped by CCD (AMD) or by P-cores and E-cores (Intel)
 - **GPU page** with usage, power, temperatures, clocks, fan, voltage and video memory
 - **Processes** using your CPU, GPU and memory
-- **In-game overlay** where you choose what to show: FPS, 1% low, frame time graph, response time, temperatures, power, clocks and more
+- **In-game overlay** you can move and resize, showing only what you pick: FPS, 1% low, frame time graph, response time, temperatures, power, clocks and more
 - **Session reports** saved after each game, with a graph of every frame
 - **Captures** of a single match with a hotkey of your choice, exported as CSV, and side-by-side comparison
 - **Alerts** when something overheats, a fan or pump stops, or a program is stuck while you are away
-- **Network page** with live traffic and a speed test that also shows how your ping holds up under load
-- **Home network check** of the router, internet, DNS, cable or Wi-Fi, in plain language
-- **Performance score** for the processor, memory, drive and graphics card
-- **Spec sheet** you can copy, without serial numbers or network addresses
+- **Network Speed** with live traffic and a speed test that also shows how your ping holds up under load
+- **Network Health** check of the router, internet, DNS, cable or Wi-Fi, in plain language
+- **Benchmark** for the processor, memory, drive and graphics card
+- **System** page you can copy, without serial numbers or network addresses
 
-| Inside the chip | Night city |
+| Inside the Chip | Night City |
 |---|---|
-| ![Inside the chip](docs/live-inside-the-chip.png) | ![Night city, Cyber colors](docs/live-night-city.png) |
+| ![Inside the Chip](docs/live-inside-the-chip.png) | ![Night City, Cyber colors](docs/live-night-city.png) |
 
-| Reactor | Retro terminal |
+| Reactor | Retro Terminal |
 |---|---|
-| ![Reactor](docs/live-reactor.png) | ![Retro terminal, Amber CRT colors](docs/live-retro-terminal.png) |
+| ![Reactor](docs/live-reactor.png) | ![Retro Terminal, Amber CRT colors](docs/live-retro-terminal.png) |
 
-![Sensors page](docs/sensors.png)
+![All Sensors page](docs/sensors.png)
 
 ## Install
 
@@ -57,7 +57,7 @@ An overlay on the same screen as the game can add response time on some PCs. Eac
 | `PC Sensor Hub.exe` | You, no admin rights | The window, overlay, alerts and session reports |
 | `PresentMon.exe` | Started by the service during games | Frame times |
 
-The pipe refuses network connections, and sensor readings never leave your PC. The app contacts the internet in two cases only: a speed test you start yourself (through Cloudflare or a public LibreSpeed server, which sees your IP address), and small pings to 1.1.1.1 plus a DNS lookup while the Home network page is open. Session reports stay in `Documents\PC Sensor Hub\Sessions`.
+The pipe refuses network connections, and sensor readings never leave your PC. The app contacts the internet in two cases only: a speed test you start yourself (through Cloudflare or a public LibreSpeed server, which sees your IP address), and small pings to 1.1.1.1 plus a DNS lookup while the Network Health page is open. Session reports stay in `Documents\PC Sensor Hub\Sessions`.
 
 ## Build it
 

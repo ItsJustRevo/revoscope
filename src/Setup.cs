@@ -13,13 +13,13 @@ using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-[assembly: AssemblyVersion("1.17.0.0")]
+[assembly: AssemblyVersion("1.18.0.0")]
 [assembly: AssemblyTitle("RevoScope Setup")]
 [assembly: AssemblyProduct("RevoScope")]
 
 static class Core
 {
-    public const string Version = "1.17.0", Svc = "PCSensorHub", App = "RevoScope", OldApp = "PC Sensor Hub";   // the name before 1.15. The service, registry and pipe ids keep the old name so upgrades and the Claude connector go on working.
+    public const string Version = "1.18.0", Svc = "PCSensorHub", App = "RevoScope", OldApp = "PC Sensor Hub";   // the name before 1.15. The service, registry and pipe ids keep the old name so upgrades and the Claude connector go on working.
     const string Arp = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\PCSensorHub", Own = @"SOFTWARE\PCSensorHub";
     public static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "RevoScope"), OldDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "PCSensorHub");
     static readonly string SvcExe = Path.Combine(Dir, "RevoScope.Service.exe"), OldWindow = Path.Combine(OldDir, OldApp + ".exe");
@@ -164,7 +164,7 @@ class SetupForm : Form
         FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; StartPosition = FormStartPosition.CenterScreen; ClientSize = new Size(S(500), S(372));
         BackColor = Color.White;
         Label title = new Label { Text = "RevoScope " + Core.Version, Font = new Font("Segoe UI Semibold", 15f), Location = new Point(S(20), S(16)), AutoSize = true };
-        Label intro = new Label { Text = "Shows your PC's temperatures, fans, power, clocks and voltages. It only reads sensors and never changes settings. A small service runs in the background and starts with Windows.", Location = new Point(S(22), S(56)), Size = new Size(S(456), S(62)) };
+        Label intro = new Label { Text = "Shows your PC's temperatures, fans, power, clocks and voltages. It changes Windows only when you click something. A small service runs in the background and starts with Windows.", Location = new Point(S(22), S(56)), Size = new Size(S(456), S(62)) };
         Version have = Core.Driver(); bool ok = have != null && have >= new Version(2, 2);
         CheckBox drv = new CheckBox { Text = ok ? "PawnIO driver (already installed)" : "Install the PawnIO driver (recommended)", Checked = true, Enabled = !ok, Location = new Point(S(24), S(126)), AutoSize = true };
         Label why = new Label { Text = "CPU temps and motherboard fans can't be read without it.\r\n\r\nAnti-cheat: FACEIT blocks this driver, so untick it if you play on FACEIT. Other anti-cheats have not published a position on it.", ForeColor = Color.FromArgb(80, 80, 80), Location = new Point(S(42), S(150)), Size = new Size(S(436), S(96)) };

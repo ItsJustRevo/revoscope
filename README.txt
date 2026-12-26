@@ -1,11 +1,12 @@
-REVOSCOPE 1.17.0 (called PC Sensor Hub before 1.15)
-Shows temperatures, fans, power, clocks and voltages. Read-only: it never changes settings.
+REVOSCOPE 1.18.0 (called PC Sensor Hub before 1.15)
+Shows temperatures, fans, power, clocks and voltages. It never changes fan speeds,
+voltages or clocks. Windows settings, services and files change only when you click something that says so.
 
 REQUIREMENTS
   64-bit Windows 10 or 11. Nothing else to install.
 
 INSTALL
-  Run RevoScope-Setup-1.17.0.exe. The setup file is not code-signed, so Windows
+  Run RevoScope-Setup-1.18.0.exe. The setup file is not code-signed, so Windows
   SmartScreen may warn you: choose More info, then Run anyway, only if you got the
   file from someone you trust.
 
@@ -22,12 +23,12 @@ ANTI-CHEAT
 
 GAMES
   Keep the app open or in the tray while you play. It recognizes games installed through Steam, Xbox,
-  Epic, Riot, EA, GOG and Ubisoft. Quit the game and about 25 seconds later a report appears under Game Sessions.
+  Epic, Riot, EA, GOG and Ubisoft. Quit the game and about 25 seconds later a report appears under Gaming.
   Captures: press Ctrl+Shift+F9 when a match starts and again when it ends, so menus and loading don't count. Change the
   key, or stop by itself after a set time, under Hotkeys. Every capture gets a report and a .csv with every frame for Excel.
   Forgot the key? Drag across the graph of the whole session and save that part as a capture.
   Ctrl-click two or more reports to compare them. Delete moves reports to the Recycle Bin.
-  Overlay: pick a corner, or your other screen, under Game Sessions. Ctrl+Shift+F10 hides or shows it.
+  Overlay: pick a corner, or your other screen, under Gaming. Ctrl+Shift+F10 hides or shows it.
   "Choose Data" picks what it shows, including a graph of the last 10 seconds of frame times (red marks a stutter).
   To move it, click "Preview and Move" and drag it. On a second screen you can drag it at any time.
    Pull an edge or corner to resize it. Double-click it for the normal size.
@@ -44,7 +45,16 @@ USING IT
   Event horizon. The rest of the app takes on the same colors.
   Colors gives that style another color scheme: Amber CRT, Cyber cyan and magenta, Nord frost, Submarine sonar or
   Blood moon. Every style remembers its own.
-  All Sensors: click a hardware name to fold it. Click a reading to graph it: GPU readings use
+  Processes: click a program and choose End Task, or right-click it. New Task opens a program, folder or website.
+  Services: start, stop or restart a Windows service, or change how it starts. Windows asks for permission.
+  Tweaks: Game Mode, power plan, GPU scheduling, windowed game optimizations, Auto HDR and mouse acceleration.
+  Startup Apps: choose what starts when you sign in.
+  Installed Apps: uninstall apps. Right-click to copy a silent uninstall command or product code.
+  Disk Cleanup: click what to clean, then Clean Selected. Documents, downloads and saves are never touched.
+  Repair: SFC, DISM, a drive check, Windows Update reset and network fixes. Windows asks for permission.
+  Connections: which programs are connected and to where. Site names are looked up through your DNS while
+  the page is open. Windows doesn't record where UDP traffic goes, so most game servers won't be listed.
+  Sensors: click a hardware name to fold it. Click a reading to graph it: GPU readings use
   the right graph, everything else the left one.
   The Update menu sets how fast readings refresh, from 0.25 to 5 seconds. The fast rate only runs
   while the window is open. RAM stick temps refresh every 5 seconds and drives every 30.
@@ -72,7 +82,7 @@ UNINSTALL
   Settings > Apps > RevoScope. Restart afterwards if you also remove the driver.
 
 SILENT USE (admins)
-  Install:    RevoScope-Setup-1.17.0.exe /quiet [/nodriver] [/noshortcut]
+  Install:    RevoScope-Setup-1.18.0.exe /quiet [/nodriver] [/noshortcut]
   Uninstall:  "C:\Program Files\RevoScope\Setup.exe" /uninstall /quiet [/removedriver]
   Exit codes: 0 done, 3010 done but restart needed, 1602 cancelled, 1603 failed
   Detection:  HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\PCSensorHub, DisplayVersion

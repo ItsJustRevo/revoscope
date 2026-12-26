@@ -67,7 +67,7 @@ partial class Form1
             DataGridViewTextBoxColumn c = new DataGridViewTextBoxColumn { HeaderText = cols[i], SortMode = DataGridViewColumnSortMode.Programmatic, AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill, FillWeight = i == 0 ? 40 : 15 };
             if (i > 0) c.DefaultCellStyle.Alignment = c.HeaderCell.Style.Alignment = DataGridViewContentAlignment.MiddleRight; procGrid.Columns.Add(c);
         }
-        procGrid.ColumnHeaderMouseClick += delegate(object o, DataGridViewCellMouseEventArgs e) { sortBy = e.ColumnIndex; ShowProcs(); };
+        BuildTasks(); BuildConns(); BuildManage(); BuildSoftware(); BuildRepair(); BuildTweaks(); procGrid.ColumnHeaderMouseClick += delegate(object o, DataGridViewCellMouseEventArgs e) { sortBy = e.ColumnIndex; ShowProcs(); };
 
         list.Dock = DockStyle.Left; list.Width = Skin.S(250); list.BackColor = Skin.Panel; list.ForeColor = Skin.Text; list.BorderStyle = BorderStyle.None; list.IntegralHeight = false; list.AccessibleName = "Game sessions";
         report.Dock = DockStyle.Fill; report.Multiline = report.ReadOnly = true; report.ScrollBars = ScrollBars.Vertical; report.BackColor = Skin.Back; report.ForeColor = Skin.Text; report.BorderStyle = BorderStyle.None; report.Font = new Font("Consolas", 10f); report.AccessibleName = "Session report";
@@ -101,47 +101,47 @@ partial class Form1
     void PagesView(int v)
     {
         liveHost.Visible = v == 6 && snap != null; styleBox.Visible = colorBox.Visible = v == 6; gpuHost.Visible = v == 3; procGrid.Visible = v == 4; gamesPanel.Visible = v == 5; spanBox.Visible = v == 0 || v == 3 || v == 6;
-        captureButton.Visible = keysButton.Visible = overlayBox.Visible = preview.Visible = dataButton.Visible = folder.Visible = v == 5; bar.Visible = v != 8; NetView2(v); for (int i = 0; i < barOrder.Length; i++) bar.Controls.SetChildIndex(barOrder[i], i);   // Windows reorders buttons when they are first shown
-        if (v == 4) ShowProcs(); if (v == 5) ShowSessions(null);
+        captureButton.Visible = keysButton.Visible = overlayBox.Visible = preview.Visible = dataButton.Visible = folder.Visible = v == 5; bar.Visible = v != 8; NetView2(v); ManageView(v); SoftView(v); TweakView(v); for (int i = 0; i < barOrder.Length; i++) bar.Controls.SetChildIndex(barOrder[i], i);   // Windows reorders buttons when they are first shown
+        connGrid.Visible = v == 10; if (v == 4) ShowProcs(); if (v == 10) ShowConns(); if (v == 4 || v == 10) procNudge.Set(); if (v == 5) ShowSessions(null);
     }
 
     // ---- processes
     void ShowProcs()
     {
         int threads = Environment.ProcessorCount;
-        var all = procs.GroupBy(p => p.Name).Select(g => new { Name = g.Key.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? g.Key.Substring(0, g.Key.Length - 4) : g.Key, N = g.Count(), Cpu = g.Sum(p => p.Cpu), Gpu = g.Sum(p => gpuUse.ContainsKey(p.Pid) ? gpuUse[p.Pid] : 0), Mem = g.Sum(p => p.Mem) });
+        var all = procs.GroupBy(p => p.Name).Select(g => new { Key = g.Key, Name = g.Key.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? g.Key.Substring(0, g.Key.Length - 4) : g.Key, N = g.Count(), Cpu = g.Sum(p => p.Cpu), Gpu = g.Sum(p => gpuUse.ContainsKey(p.Pid) ? gpuUse[p.Pid] : 0), Mem = g.Sum(p => p.Mem) });
         string want = view == 4 ? find.Text.Trim() : ""; if (want.Length > 0) all = all.Where(p => p.Name.IndexOf(want, StringComparison.OrdinalIgnoreCase) >= 0);
         var top = (sortBy == 0 ? all.OrderBy(p => p.Name) : sortBy == 3 ? all.OrderByDescending(p => p.Gpu).ThenByDescending(p => p.Cpu) : sortBy == 4 ? all.OrderByDescending(p => p.Mem) : all.OrderByDescending(p => p.Cpu).ThenByDescending(p => p.Mem)).Take(80).ToList();
         if (procGrid.RowCount != top.Count) procGrid.RowCount = top.Count;
         for (int i = 0; i < top.Count; i++)
         {
-            var p = top[i]; DataGridViewCellCollection c = procGrid.Rows[i].Cells;
+            var p = top[i]; DataGridViewCellCollection c = procGrid.Rows[i].Cells; procGrid.Rows[i].Tag = p.Key;
             c[0].Value = p.Name + (p.N > 1 ? " (" + p.N + ")" : ""); c[1].Value = (p.Cpu / threads * 100).ToString("0.0") + " %"; c[2].Value = p.Cpu.ToString("0.0"); c[3].Value = p.Gpu.ToString("0.0") + " %"; c[4].Value = (p.Mem / 1048576.0).ToString("#,0") + " MB";
             c[2].Style.ForeColor = p.Cpu >= 0.9 ? Skin.Warm : Skin.Text;
         }
-        for (int i = 0; i < 5; i++) procGrid.Columns[i].HeaderCell.Style.ForeColor = i == sortBy ? Skin.Accent : Skin.Muted;
+        for (int i = 0; i < 5; i++) procGrid.Columns[i].HeaderCell.Style.ForeColor = i == sortBy ? Skin.Accent : Skin.Muted; Mark();
     }
 
     void Watch()
     {
         while (!closing)
         {
-            List<Proc> p = null; Dictionary<int, double> g = null; Game found = null, now = game; bool gone = false;
+            List<Proc> p = null; Dictionary<int, double> g = null; List<Conn> c = null; List<Svc> s = null; List<Boot> b = null; Game found = null, now = game; bool gone = false;
             try
             {
-                p = Procs.Sample(); if (showing && view == 4) g = GpuUse.Sample();
+                p = Procs.Sample(); if (showing && view == 4) g = GpuUse.Sample(); if (showing && view == 10) c = Conns.Sample(); if (showing && view == 11) s = Svcs.Sample(); if (showing && view == 12) b = Boots.Sample(p);
                 if (TestMode != 1) { if (now == null) found = GameFinder.Foreground(); else gone = p.Count > 0 && !p.Any(x => x.Pid == now.Pid); }
             }
             catch { }
             if (closing) return;
-            if (p != null) try { BeginInvoke((Action)delegate { OnWatch(p, g, found, gone); }); } catch { return; }
-            Thread.Sleep(2000);
+            if (p != null) try { BeginInvoke((Action)delegate { if (c != null) conns = c; if (s != null) svcs = s; if (b != null) boots = b; OnWatch(p, g, found, gone); }); } catch { return; }
+            procNudge.WaitOne(2000);
         }
     }
 
     void OnWatch(List<Proc> p, Dictionary<int, double> g, Game found, bool gone)
     {
-        procs = p; if (g != null) gpuUse = g; if (view == 4 && showing) ShowProcs();
+        procs = p; if (g != null) gpuUse = g; if (view == 4 && showing) ShowProcs(); if (view == 10 && showing) ShowConns(); if (view == 11 && showing) ShowSvcs(); if (view == 12 && showing) ShowBoots(); if (view == 16 && showing) WatchPlan();
         if (gone && game != null) EndGame();
         if (found != null && game == null)
         {

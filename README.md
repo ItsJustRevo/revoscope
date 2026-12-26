@@ -2,7 +2,7 @@
 
 <img src="docs/icon.png" width="96" align="right" alt="RevoScope icon">
 
-A free hardware monitor for Windows: temperatures, fans, power, clocks, per-core CPU usage and in-game frame times. It only reads sensors. It never changes fan speeds, voltages or clocks.
+A free hardware monitor and toolbox for Windows gamers: temperatures, fans, power, clocks and in-game frame times, plus Windows' gaming settings, cleanup and repair tools. It never changes fan speeds, voltages or clocks, and it changes Windows only when you click something.
 
 Formerly called PC Sensor Hub. The setup file updates an older version and moves your settings and saved sessions over.
 
@@ -13,10 +13,14 @@ Formerly called PC Sensor Hub. The setup file updates an older version and moves
 ## What it does
 
 - **Dashboard** in six styles: Event Horizon, Inside the Chip, Instrument Cluster, Night City, Reactor and Retro Terminal, each with six color schemes
-- **All Sensors** with current, lowest, highest and average values, plus graphs that scroll smoothly
+- **Sensors** with current, lowest, highest and average values, plus graphs that scroll smoothly
 - **CPU usage** overall, per core or per thread, grouped by CCD (AMD) or by P-cores and E-cores (Intel)
 - **GPU page** with usage, power, temperatures, clocks, fan, voltage and video memory
-- **Processes** using your CPU, GPU and memory
+- **Processes** using your CPU, GPU and memory, with End Task and New Task
+- **Tweaks**: Game Mode, power plans, GPU scheduling and Windows' other gaming settings in one place
+- **Services**, **Startup Apps** and **Installed Apps**, so you rarely need Task Manager
+- **Disk Cleanup** and **Repair**: SFC, DISM, Windows Update reset and network fixes
+- **Connections**: which programs are connected, and to where
 - **In-game overlay** you can move and resize, showing only what you pick: FPS, 1% low, frame time graph, response time, temperatures, power, clocks and more
 - **Session reports** saved after each game, with a graph of every frame
 - **Captures** of a single match with a hotkey of your choice, exported as CSV, and side-by-side comparison
@@ -35,7 +39,9 @@ Formerly called PC Sensor Hub. The setup file updates an older version and moves
 |---|---|
 | ![Reactor](docs/live-reactor.png) | ![Retro Terminal, Amber CRT colors](docs/live-retro-terminal.png) |
 
-![All Sensors page](docs/sensors.png)
+![Sensors page](docs/sensors.png)
+
+![Tweaks page](docs/tweaks.png)
 
 ## Install
 
@@ -49,7 +55,7 @@ CPU temperatures and motherboard fans can't be read without a kernel driver. Set
 
 - **FACEIT blocks PawnIO.** Untick the driver during setup if you play there.
 - No other anti-cheat has published a position on PawnIO or reviewed this app. Use it at your own risk.
-- The app doesn't inject into games, hook them, or open a handle to them. Frame data comes from Intel PresentMon, which reads Windows' own event tracing. The overlay is an ordinary click-through window.
+- The app doesn't inject into games, hook them, or open a handle to them, unless you end one yourself on the Processes page. Frame data comes from Intel PresentMon, which reads Windows' own event tracing. The overlay is an ordinary click-through window.
 - Without the driver you still get GPU readings, CPU usage, memory, network and frame times.
 
 An overlay on the same screen as the game can add a few milliseconds of response time, because Windows then has to blend it with every frame. RevoScope warns you when the overlay is there, and session and capture reports show the display path that was used. Putting the overlay on a second screen avoids it, and so does hiding it with its hotkey.
@@ -60,9 +66,10 @@ An overlay on the same screen as the game can add a few milliseconds of response
 |---|---|---|
 | `RevoScope.Service.exe` | Windows service (SYSTEM) | Reads sensors with LibreHardwareMonitorLib and shares them over a local named pipe |
 | `RevoScope.exe` | You, no admin rights | The window, overlay, alerts and session reports |
+| `RevoScope.exe`, second copy | Administrator, after Windows asks you | One change you clicked, such as a repair or a service restart. It accepts only a fixed list of jobs, then closes |
 | `PresentMon.exe` | Started by the service during games | Frame times |
 
-The pipe refuses network connections, and sensor readings never leave your PC. The app contacts the internet in three cases only: a check for new versions on GitHub shortly after it starts and every 6 hours (you can turn it off under Settings), a speed test you start yourself (through Cloudflare or a public LibreSpeed server), and small pings to 1.1.1.1 plus a DNS lookup while the Network Health page is open. Each of these services sees your IP address, like any website you visit. Session reports stay in `Documents\RevoScope\Sessions`.
+The pipe refuses network connections, and sensor readings never leave your PC. The app contacts the internet in these cases only: a check for new versions on GitHub shortly after it starts and every 6 hours (you can turn it off under Settings), a speed test you start yourself (through Cloudflare or a public LibreSpeed server), and small pings to 1.1.1.1 plus a DNS lookup while the Network Health page is open, and DNS lookups for the names of connected addresses while the Connections page is open. Some repairs make Windows itself contact Windows Update. Each of these services sees your IP address, like any website you visit. Session reports stay in `Documents\RevoScope\Sessions`.
 
 ## Build it
 

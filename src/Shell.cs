@@ -39,16 +39,23 @@ partial class Form1
     class Place { public string Name, About, Icon, Group; public int View; }
     static readonly Place[] Places = {
         new Place { View = 6, Name = "Dashboard", About = "Your PC at a glance", Icon = "\uE80F" },
-        new Place { View = 0, Name = "All Sensors", About = "Every reading from your hardware. Click one to graph it", Icon = "\uE9D9", Group = "HARDWARE" },
+        new Place { View = 0, Name = "Sensors", About = "Every reading from your hardware. Click one to graph it", Icon = "\uE9D9", Group = "HARDWARE" },
         new Place { View = 1, Name = "CPU", About = "How busy each core and thread is", Icon = "\uE950" },
         new Place { View = 3, Name = "GPU", About = "Usage, temperatures, clocks and memory", Icon = "\uE7F4" },
         new Place { View = 2, Name = "System", About = "What's inside this PC", Icon = "\uE946" },
-        new Place { View = 5, Name = "Game Sessions", About = "Overlay, captures and reports", Icon = "\uE7FC", Group = "PERFORMANCE" },
+        new Place { View = 5, Name = "Gaming", About = "Overlay, captures and reports", Icon = "\uE7FC", Group = "PERFORMANCE" },
         new Place { View = 9, Name = "Benchmark", About = "How fast this PC is", Icon = "\uEC4A" },
-        new Place { View = 4, Name = "Processes", About = "What's using your PC right now", Icon = "\uE9F5" },
+        new Place { View = 16, Name = "Tweaks", About = "Windows' gaming, graphics and power settings", Icon = "\uE9E9" },
+        new Place { View = 4, Name = "Processes", About = "What's using your PC right now. End or start programs here", Icon = "\uE9F5", Group = "WINDOWS" },
+        new Place { View = 11, Name = "Services", About = "What Windows runs in the background", Icon = "\uE912" },
+        new Place { View = 12, Name = "Startup Apps", About = "What starts when you sign in. Changes apply from the next sign-in", Icon = "\uE7E8" },
+        new Place { View = 13, Name = "Installed Apps", About = "Everything installed on this PC", Icon = "\uE71D" },
+        new Place { View = 14, Name = "Disk Cleanup", About = "Free up space. Your documents, downloads and saves are never touched", Icon = "\uE74D" },
+        new Place { View = 15, Name = "Repair", About = "Fix Windows, Windows Update and the network", Icon = "\uE90F" },
         new Place { View = 7, Name = "Network Speed", About = "Live traffic and speed test", Icon = "\uE968", Group = "NETWORK" },
-        new Place { View = 8, Name = "Network Health", About = "Router, internet, DNS and cable or Wi-Fi", Icon = "\uE95E" } };
-    readonly NavButton[] nav = Enumerable.Range(0, 10).Select(i => new NavButton()).ToArray(); readonly NavButton options = new NavButton { Glyph = "\uE713", Text = "Settings" };
+        new Place { View = 8, Name = "Network Health", About = "Router, internet, DNS and cable or Wi-Fi", Icon = "\uE95E" },
+        new Place { View = 10, Name = "Connections", About = "Which programs are connected, and to where", Icon = "\uE71B" } };
+    readonly NavButton[] nav = Enumerable.Range(0, 17).Select(i => new NavButton()).ToArray(); readonly NavButton options = new NavButton { Glyph = "\uE713", Text = "Settings" };
     readonly Panel side = new Panel(), slider = new Panel(), rule = new Panel(), header = new Panel(); readonly Label pageName = new Label(), pageAbout = new Label(); readonly Dictionary<string, Label> groups = new Dictionary<string, Label>();
     readonly System.Windows.Forms.Timer glide = new System.Windows.Forms.Timer { Interval = 15 }; double slideAt = -1; int slideTo;
     static readonly int[] TileOpens = { 1, 1, 3, 3, 3, 4 };   // the page behind each reading
@@ -73,9 +80,9 @@ partial class Form1
 
     void LayoutSide()
     {
-        int w = side.Width, y = Skin.S(10), h = Skin.S(33), low = side.Height - Skin.S(8) - h; if (low < 100) return; side.SuspendLayout();
-        foreach (Place p in Places) { if (p.Group != null) { groups[p.Group].SetBounds(0, y, w, Skin.S(29)); y += Skin.S(29); } nav[p.View].Visible = !nav[p.View].Off; if (nav[p.View].Off) continue; nav[p.View].SetBounds(0, y, w, h); y += h; }
-        options.SetBounds(0, low, w, h); int t = Skin.S(23), top = low - Skin.S(8) - 6 * t; rule.SetBounds(Skin.S(16), top - Skin.S(8), w - Skin.S(32), 1); for (int i = 0; i < 6; i++) tiles[i].SetBounds(0, top + i * t, w, t); side.ResumeLayout(); Slide(false);
+        int w = side.Width, y = Skin.S(8), h = Skin.S(30), low = side.Height - Skin.S(8) - h; if (low < 100) return; side.SuspendLayout();
+        foreach (Place p in Places) { if (p.Group != null) { groups[p.Group].SetBounds(0, y, w, Skin.S(27)); y += Skin.S(27); } nav[p.View].Visible = !nav[p.View].Off; if (nav[p.View].Off) continue; nav[p.View].SetBounds(0, y, w, h); y += h; }
+        options.SetBounds(0, low, w, h); int t = Skin.S(23), fit = Math.Max(0, Math.Min(6, (low - Skin.S(20) - y) / t)), top = low - Skin.S(8) - fit * t; for (int i = 0; i < 6; i++) tiles[i].Visible = i < fit; rule.Visible = fit > 0; rule.SetBounds(Skin.S(16), top - Skin.S(8), w - Skin.S(32), 1); for (int i = 0; i < 6; i++) tiles[i].SetBounds(0, top + i * t, w, t); side.ResumeLayout(); Slide(false);
     }
     void Slide(bool smooth)   // the marker glides to the page you picked
     {

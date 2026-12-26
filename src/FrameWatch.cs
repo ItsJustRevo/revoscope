@@ -1,0 +1,98 @@
+// PCSensorHub service - frame rate and response time of one game, measured by Intel PresentMon from Windows' own event log (ETW).
+// Nothing is loaded into the game and no handle to it is opened. Runs only while a client keeps asking for it.
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text;
+
+class FrameWatch
+{
+    struct Frame { public double At, Ms, Lag, Input, Cpu, Gpu; }
+    const string Session = "PCSensorHubFrames";
+    readonly object gate = new object(); readonly Queue<Frame> recent = new Queue<Frame>();
+    readonly int[] hist = new int[5001];   // whole session, 0.1 ms steps
+    readonly Dictionary<string, int> chains = new Dictionary<string, int>(), modes = new Dictionary<string, int>();
+    static readonly string Exe = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "PresentMon.exe");
+    readonly Stopwatch clock = Stopwatch.StartNew();
+    int pid, stutters, inputs, lags; long count; double sum, inputSum, lagSum, avg; string[] head; string mode = ""; Process tool; double asked = -1e9;
+
+    public void Want(int id)
+    {
+        lock (gate)
+        {
+            asked = clock.Elapsed.TotalSeconds; if (id == pid) return;
+            Stop(); if (id <= 0 || !File.Exists(Exe)) return;
+            pid = id; recent.Clear(); chains.Clear(); modes.Clear(); Array.Clear(hist, 0, hist.Length); stutters = inputs = lags = 0; count = 0; sum = inputSum = lagSum = avg = 0; head = null; mode = "";
+            try
+            {
+                Process p = new Process { StartInfo = new ProcessStartInfo(Exe, "--output_stdout --no_console_stats --stop_existing_session --session_name " + Session + " --process_id " + id)
+                    { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true } };
+                p.OutputDataReceived += delegate(object o, DataReceivedEventArgs e) { if (e.Data != null) Line(p, e.Data); };
+                p.Start(); p.BeginOutputReadLine(); tool = p;
+            }
+            catch { pid = 0; }
+        }
+    }
+
+    // called on every poll: ends the measurement when nobody asks any more
+    public void Tick() { lock (gate) if (pid != 0 && clock.Elapsed.TotalSeconds - asked > 12) Stop(); }
+
+    public void Stop()
+    {
+        lock (gate)
+        {
+            Process p = tool; tool = null; pid = 0; if (p == null) return;
+            try
+            {
+                using (Process q = Process.Start(new ProcessStartInfo(Exe, "--terminate_existing_session --session_name " + Session) { UseShellExecute = false, CreateNoWindow = true })) q.WaitForExit(3000);
+                if (!p.WaitForExit(1500)) p.Kill();
+            }
+            catch { }
+        }
+    }
+
+    void Line(Process from, string s)
+    {
+        string[] c = s.Split(',');
+        lock (gate)
+        {
+            if (from != tool) return;
+            if (head == null) { if (Array.IndexOf(c, "MsBetweenPresents") >= 0) head = c; return; }
+            string chain = Text(c, "SwapChainAddress"); int n; chains.TryGetValue(chain, out n); chains[chain] = n + 1;
+            if (chains.Values.Max() > n + 1) return;   // follow the busiest swap chain only
+            double ms = Num(c, "MsBetweenPresents"); if (double.IsNaN(ms) || ms <= 0) return;
+            Frame f = new Frame { At = clock.Elapsed.TotalSeconds, Ms = ms, Input = Num(c, "MsAllInputToPhotonLatency"), Cpu = Num(c, "MsCPUBusy"), Gpu = Num(c, "MsGPUBusy") };
+            f.Lag = Num(c, "TimeInMs") - Num(c, "CPUStartTimeInMs") + Num(c, "MsUntilDisplayed");
+            recent.Enqueue(f); while (recent.Count > 20000 || recent.Peek().At < f.At - 30) recent.Dequeue();
+            string m = Text(c, "PresentMode"); int k; modes.TryGetValue(m, out k); modes[m] = k + 1; mode = m;
+            hist[Math.Min(hist.Length - 1, (int)(ms * 10))]++; count++; sum += ms;
+            if (avg > 0 && ms > 25 && ms > avg * 2.5) stutters++; avg = avg == 0 ? ms : avg * 0.98 + Math.Min(ms, 100) * 0.02;
+            if (!double.IsNaN(f.Input) && f.Input < 1000) { inputs++; inputSum += f.Input; }
+            if (!double.IsNaN(f.Lag) && f.Lag < 1000) { lags++; lagSum += f.Lag; }
+        }
+    }
+    string Text(string[] c, string n) { int i = Array.IndexOf(head, n); return i >= 0 && i < c.Length ? c[i] : ""; }
+    double Num(string[] c, string n) { double d; return double.TryParse(Text(c, n), NumberStyles.Float, CultureInfo.InvariantCulture, out d) ? d : double.NaN; }
+
+    static string V(double d) { return double.IsNaN(d) || double.IsInfinity(d) ? "null" : Math.Round(d, 2).ToString(CultureInfo.InvariantCulture); }
+    static double Mean(IEnumerable<double> x) { double s = 0; int n = 0; foreach (double v in x) if (!double.IsNaN(v) && v < 1000) { s += v; n++; } return n == 0 ? double.NaN : s / n; }
+
+    public string Json()
+    {
+        lock (gate)
+        {
+            if (pid == 0) return "null";
+            double now = clock.Elapsed.TotalSeconds; Frame[] a = recent.ToArray(), last = a.Where(f => f.At > now - 1).ToArray();
+            double ms = Mean(last.Select(f => f.Ms)), low = double.NaN, sessionLow = double.NaN;
+            if (a.Length >= 200) { double[] t = a.Select(f => f.Ms).ToArray(); Array.Sort(t); low = 1000 / t[(int)(t.Length * 0.99)]; }
+            if (count >= 1000) { long left = count / 100; for (int i = hist.Length - 1; i >= 0; i--) { left -= hist[i]; if (left <= 0) { sessionLow = 1000 / (i / 10.0 + 0.05); break; } } }
+            string main = modes.Count == 0 ? "" : modes.OrderByDescending(m => m.Value).First().Key;
+            return "{\"pid\":" + pid + ",\"fps\":" + V(1000 / ms) + ",\"ms\":" + V(ms) + ",\"low\":" + V(low) + ",\"input\":" + V(Mean(a.Where(f => f.At > now - 3).Select(f => f.Input))) + ",\"lag\":" + V(Mean(last.Select(f => f.Lag)))
+                + ",\"cpu\":" + V(Mean(last.Select(f => f.Cpu))) + ",\"gpu\":" + V(Mean(last.Select(f => f.Gpu))) + ",\"mode\":\"" + mode.Replace("\"", "") + "\",\"s_mode\":\"" + main.Replace("\"", "") + "\",\"s_frames\":" + count
+                + ",\"s_fps\":" + V(count == 0 ? double.NaN : 1000 * count / sum) + ",\"s_low\":" + V(sessionLow) + ",\"s_stutters\":" + stutters + ",\"s_input\":" + V(inputs == 0 ? double.NaN : inputSum / inputs) + ",\"s_lag\":" + V(lags == 0 ? double.NaN : lagSum / lags) + "}";
+        }
+    }
+}

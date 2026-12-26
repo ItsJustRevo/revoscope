@@ -1,0 +1,281 @@
+// PCSensorHub - reads hardware sensors with LibreHardwareMonitorLib and hands the
+// latest snapshot (JSON) to any local client that connects to \\.\pipe\PCSensorHub.
+// Read-only: it never sets fan speeds, voltages or clocks.
+// Must stay C# 5 so the compiler bundled with Windows can build it.
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.IO.Pipes;
+using System.Linq;
+using System.Reflection;
+using System.Security.AccessControl;
+using System.Security.Principal;
+using System.ServiceProcess;
+using System.Text;
+using System.Threading;
+using LibreHardwareMonitor.Hardware;
+using Microsoft.Win32;
+
+[assembly: AssemblyVersion("1.7.0.0")]
+[assembly: AssemblyTitle("PCSensorHub")]
+
+class Stat { public double Min = double.MaxValue, Max = double.MinValue, Sum, N; }
+
+class Poller
+{
+    public readonly FrameWatch Frames = new FrameWatch();
+    const int BaseMs = 2000, FastestMs = 250, SlowestMs = 5000, LeaseMs = 12000, SpdMs = 5000;
+    readonly AutoResetEvent wake = new AutoResetEvent(false);
+    volatile int wantedMs = BaseMs; long wantedAt; double weight = 1;
+    DateTime lastSpd = DateTime.MinValue, lastPoll = DateTime.MinValue;
+
+    // An open window asks for a faster rate with every read. When it stops asking, the rate returns to normal.
+    public void Request(int ms)
+    {
+        ms = Math.Max(FastestMs, Math.Min(SlowestMs, ms)); bool faster = ms < PollMs;
+        Interlocked.Exchange(ref wantedAt, Environment.TickCount); wantedMs = ms; if (faster) wake.Set();
+    }
+    int PollMs { get { return unchecked(Environment.TickCount - (int)Interlocked.Read(ref wantedAt)) < LeaseMs ? wantedMs : BaseMs; } }
+
+    const int StorageMs = 30000;   // drives are read less often
+    readonly Dictionary<string, Stat> stats = new Dictionary<string, Stat>();
+    readonly Dictionary<string, string> errors = new Dictionary<string, string>();
+    readonly Dictionary<string, double> cost = new Dictionary<string, double>();
+    readonly ManualResetEvent stop = new ManualResetEvent(false);
+    readonly DateTime started = DateTime.UtcNow;
+    volatile string json = "{\"ready\":false}";
+    Thread worker; bool spd;
+    DateTime lastStorage = DateTime.MinValue;
+
+    public string Json { get { return json; } }
+
+    public void Start()
+    {
+        worker = new Thread(Run) { IsBackground = true, Name = "poller", Priority = ThreadPriority.BelowNormal };
+        worker.Start();
+    }
+
+    public void Stop() { stop.Set(); if (worker != null) worker.Join(8000); }
+
+    void Run()
+    {
+        Computer pc = new Computer();
+        pc.IsCpuEnabled = true;
+        pc.IsGpuEnabled = true;
+        pc.IsMotherboardEnabled = true;
+        pc.IsMemoryEnabled = true;
+        pc.IsStorageEnabled = true;
+        pc.IsNetworkEnabled = true;
+        pc.IsControllerEnabled = false;   // leave USB fan/RGB controllers alone
+        try { pc.Open(); }
+        catch (Exception e) { errors["open"] = e.GetType().Name + ": " + e.Message; }
+
+        do
+        {
+            DateTime t0 = DateTime.UtcNow;
+            bool storage = (t0 - lastStorage).TotalMilliseconds >= StorageMs;
+            if (storage) lastStorage = t0;
+            spd = (t0 - lastSpd).TotalMilliseconds >= SpdMs; if (spd) lastSpd = t0;
+            weight = lastPoll == DateTime.MinValue ? 1 : Math.Min(10, Math.Max(0.05, (t0 - lastPoll).TotalSeconds)); lastPoll = t0;
+            try
+            {
+                List<IHardware> all = new List<IHardware>();
+                foreach (IHardware h in pc.Hardware) Refresh(h, storage, all);
+                Frames.Tick(); json = Build(all, (DateTime.UtcNow - t0).TotalMilliseconds);
+            }
+            catch (Exception e) { errors["poll"] = e.GetType().Name + ": " + e.Message; }
+            int left = PollMs - (int)(DateTime.UtcNow - t0).TotalMilliseconds;
+            if (WaitHandle.WaitAny(new WaitHandle[] { stop, wake }, Math.Max(50, left)) == 0) break;
+        } while (true);
+
+        Frames.Stop(); try { pc.Close(); } catch { }
+    }
+
+    void Refresh(IHardware h, bool storage, List<IHardware> all)
+    {
+        bool stick = h.HardwareType == HardwareType.Memory && h.Sensors.Any(z => z.SensorType == SensorType.Temperature);   // read over a slow bus
+        if (stick ? spd : (h.HardwareType != HardwareType.Storage || storage))
+        {
+            string key = h.Identifier.ToString();
+            System.Diagnostics.Stopwatch sw = System.Diagnostics.Stopwatch.StartNew();
+            try { h.Update(); errors.Remove(key); cost[key] = sw.Elapsed.TotalMilliseconds; }
+            catch (Exception e) { errors[key] = h.Name + ": " + e.GetType().Name + ": " + e.Message; }
+        }
+        all.Add(h);
+        foreach (IHardware s in h.SubHardware) Refresh(s, storage, all);
+    }
+
+    string Build(List<IHardware> all, double pollCost)
+    {
+        StringBuilder b = new StringBuilder(65536);
+        b.Append("{\"ready\":true,\"version\":\"1.7.0\",\"library\":").Append(Q("LibreHardwareMonitorLib " + typeof(Computer).Assembly.GetName().Version));
+        b.Append(",\"pawnio\":").Append(Q(PawnIoVersion()));
+        b.Append(",\"started_ms\":").Append(Ms(started)).Append(",\"updated_ms\":").Append(Ms(DateTime.UtcNow));
+        b.Append(",\"polling_ms\":").Append(PollMs).Append(",\"poll_cost_ms\":").Append(Num(pollCost));
+        b.Append(",\"frames\":").Append(Frames.Json()).Append(",\"errors\":[");
+        bool first = true;
+        foreach (string e in errors.Values) { if (!first) b.Append(','); first = false; b.Append(Q(e)); }
+        b.Append("],\"hardware\":[");
+        first = true;
+        foreach (IHardware h in all)
+        {
+            ISensor[] sensors = h.Sensors;
+            if (sensors.Length == 0) continue;
+            if (!first) b.Append(','); first = false;
+            b.Append("{\"name\":").Append(Q(h.Name)).Append(",\"type\":").Append(Q(h.HardwareType.ToString()));
+            double ms; cost.TryGetValue(h.Identifier.ToString(), out ms);
+            b.Append(",\"id\":").Append(Q(h.Identifier.ToString())).Append(",\"update_ms\":").Append(Num(ms)).Append(",\"readings\":[");
+            bool f2 = true;
+            foreach (ISensor s in sensors)
+            {
+                if (s.ValuesTimeWindow != TimeSpan.Zero) s.ValuesTimeWindow = TimeSpan.Zero;  // no history: keeps memory flat
+                string id = s.Identifier.ToString();
+                Stat st;
+                if (!stats.TryGetValue(id, out st)) { st = new Stat(); stats[id] = st; }
+                bool ok = s.Value.HasValue && !float.IsNaN(s.Value.Value) && !float.IsInfinity(s.Value.Value);
+                if (ok)
+                {
+                    double v = s.Value.Value;
+                    if (v < st.Min) st.Min = v;
+                    if (v > st.Max) st.Max = v;
+                    st.Sum += v * weight; st.N += weight;
+                }
+                if (!f2) b.Append(','); f2 = false;
+                b.Append("{\"label\":").Append(Q(s.Name)).Append(",\"type\":").Append(Q(s.SensorType.ToString()));
+                b.Append(",\"id\":").Append(Q(id)).Append(",\"value\":").Append(ok ? Num(s.Value.Value) : "null");
+                if (st.N > 0)
+                    b.Append(",\"min\":").Append(Num(st.Min)).Append(",\"max\":").Append(Num(st.Max)).Append(",\"avg\":").Append(Num(st.Sum / st.N));
+                b.Append('}');
+            }
+            b.Append("]}");
+        }
+        return b.Append("]}").ToString();
+    }
+
+    static string pawn;
+    static string PawnIoVersion()
+    {
+        if (pawn != null) return pawn;
+        string v = "not installed";
+        try
+        {
+            using (RegistryKey root = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64))
+            using (RegistryKey k = root.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\PawnIO"))
+                if (k != null) v = Convert.ToString(k.GetValue("DisplayVersion", "installed"));
+        }
+        catch { v = "unknown"; }
+        pawn = v;
+        return v;
+    }
+
+    static string Ms(DateTime t) { return ((long)(t - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds).ToString(CultureInfo.InvariantCulture); }
+    static string Num(double d) { return Math.Round(d, 3).ToString("0.###", CultureInfo.InvariantCulture); }
+    static string Q(string s)
+    {
+        StringBuilder b = new StringBuilder("\"");
+        foreach (char c in s ?? "")
+        {
+            if (c == '"' || c == '\\') b.Append('\\').Append(c);
+            else if (c < 32) b.Append("\\u").Append(((int)c).ToString("x4"));
+            else b.Append(c);
+        }
+        return b.Append('"').ToString();
+    }
+}
+
+class PipeHost
+{
+    readonly Poller poller;
+    volatile bool stopping;
+    NamedPipeServerStream waiting;
+
+    public PipeHost(Poller p) { poller = p; }
+
+    public void Start() { new Thread(Accept) { IsBackground = true, Name = "pipe" }.Start(); }
+    public void Stop() { stopping = true; NamedPipeServerStream w = waiting; if (w != null) try { w.Dispose(); } catch { } }
+
+    static PipeSecurity Security()
+    {
+        PipeSecurity s = new PipeSecurity();
+        s.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.NetworkSid, null), PipeAccessRights.FullControl, AccessControlType.Deny));
+        s.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null), PipeAccessRights.FullControl, AccessControlType.Allow));
+        s.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null), PipeAccessRights.FullControl, AccessControlType.Allow));
+        s.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.InteractiveSid, null), PipeAccessRights.ReadWrite | PipeAccessRights.Synchronize, AccessControlType.Allow));
+        return s;
+    }
+
+    void Accept()
+    {
+        while (!stopping)
+        {
+            try
+            {
+                NamedPipeServerStream p = new NamedPipeServerStream("PCSensorHub", PipeDirection.InOut, 8,
+                    PipeTransmissionMode.Byte, PipeOptions.Asynchronous, 256, 262144, Security());
+                waiting = p;
+                p.WaitForConnection();
+                waiting = null;
+                ThreadPool.QueueUserWorkItem(delegate { Serve(p); });
+            }
+            catch { if (!stopping) Thread.Sleep(500); }
+        }
+    }
+
+    void Serve(NamedPipeServerStream p)
+    {
+        try
+        {
+            byte[] data = Encoding.UTF8.GetBytes(poller.Json + "\n");
+            IAsyncResult w = p.BeginWrite(data, 0, data.Length, null, null);
+            if (w.AsyncWaitHandle.WaitOne(3000))
+            {
+                p.EndWrite(w);
+                byte[] ask = new byte[32];   // optional: the update rate the client wants in ms, and the id of a game to measure. Then the client hangs up.
+                IAsyncResult q = p.BeginRead(ask, 0, ask.Length, null, null);
+                if (q.AsyncWaitHandle.WaitOne(3000)) { int n = p.EndRead(q), ms; string[] w2 = Encoding.ASCII.GetString(ask, 0, Math.Max(0, n)).Trim().Split(' '); int id;
+                    if (int.TryParse(w2[0], out ms)) poller.Request(ms); if (w2.Length > 1 && int.TryParse(w2[1], out id) && id > 0) poller.Frames.Want(id); }
+            }
+        }
+        catch { }
+        finally { try { p.Dispose(); } catch { } }
+    }
+}
+
+class Service : ServiceBase
+{
+    Poller poller; PipeHost pipe;
+    public Service() { ServiceName = "PCSensorHub"; CanShutdown = true; }
+    protected override void OnStart(string[] args)
+    {
+        poller = new Poller(); pipe = new PipeHost(poller);
+        poller.Start(); pipe.Start();
+    }
+    protected override void OnStop() { pipe.Stop(); poller.Stop(); }
+    protected override void OnShutdown() { OnStop(); }
+}
+
+static class Program
+{
+    static void Main(string[] args)
+    {
+        string dir = AppDomain.CurrentDomain.BaseDirectory;
+        AppDomain.CurrentDomain.AssemblyResolve += delegate(object o, ResolveEventArgs e)
+        {
+            string f = Path.Combine(dir, new AssemblyName(e.Name).Name + ".dll");
+            return File.Exists(f) ? Assembly.LoadFrom(f) : null;
+        };
+        Go(args);
+    }
+
+    static void Go(string[] args)
+    {
+        if (args.Length == 2 && args[0] == "--once")   // test mode: poll for 8 s, write one snapshot
+        {
+            Poller p = new Poller(); p.Start(); Thread.Sleep(8000);
+            File.WriteAllText(args[1], p.Json, new UTF8Encoding(false)); p.Stop();
+            return;
+        }
+        ServiceBase.Run(new Service());
+    }
+}

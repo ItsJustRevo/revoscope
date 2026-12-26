@@ -1,0 +1,608 @@
+// PC Sensor Hub - desktop window. Reads snapshots from the PCSensorHub service; needs no admin rights.
+// Must stay C# 5 so the compiler bundled with Windows can build it.
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Globalization;
+using System.IO;
+using System.IO.Pipes;
+using System.Linq;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+using System.Web.Script.Serialization;
+using System.Windows.Forms;
+using System.Windows.Forms.Integration;
+using Microsoft.Win32;
+
+[assembly: AssemblyVersion("1.7.0.0")]
+[assembly: AssemblyTitle("PC Sensor Hub")]
+[assembly: AssemblyProduct("PC Sensor Hub")]
+
+class Reading { public string Label, Type, Id; public double? Value, Min, Max, Avg; }
+class Hw { public string Name, Type, Id; public List<Reading> Readings = new List<Reading>(); }
+class Snap { public bool Ready; public string Driver = ""; public long Updated; public FrameStats Frames; public List<Hw> Hardware = new List<Hw>(); }
+
+static class Hub
+{
+    public static Snap Read(int rate, int game)
+    {
+        using (NamedPipeClientStream p = new NamedPipeClientStream(".", "PCSensorHub", PipeDirection.InOut))
+        using (MemoryStream m = new MemoryStream())
+        {
+            p.Connect(1500);
+            byte[] b = new byte[65536]; int n;
+            while ((n = p.Read(b, 0, b.Length)) > 0) { m.Write(b, 0, n); if (b[n - 1] == 10) break; }
+            if (rate > 0) { byte[] q = Encoding.ASCII.GetBytes(rate + " " + game + "\n"); p.Write(q, 0, q.Length); }
+            return Parse(Encoding.UTF8.GetString(m.ToArray()));
+        }
+    }
+
+    static Snap Parse(string s)
+    {
+        JavaScriptSerializer js = new JavaScriptSerializer(); js.MaxJsonLength = 32 * 1024 * 1024;
+        Dictionary<string, object> o = js.Deserialize<Dictionary<string, object>>(s);
+        Snap r = new Snap(); r.Ready = Convert.ToBoolean(o["ready"]);
+        if (!r.Ready) return r;
+        r.Driver = Convert.ToString(o["pawnio"]); r.Updated = Convert.ToInt64(o["updated_ms"]);
+        object fo; IDictionary<string, object> fr = o.TryGetValue("frames", out fo) ? fo as IDictionary<string, object> : null;
+        if (fr != null) r.Frames = new FrameStats { Pid = Convert.ToInt32(fr["pid"]), Fps = Num(fr, "fps"), Ms = Num(fr, "ms"), Low = Num(fr, "low"), Input = Num(fr, "input"), Lag = Num(fr, "lag"), Cpu = Num(fr, "cpu"), Gpu = Num(fr, "gpu"), Mode = Convert.ToString(fr["mode"]), SMode = Convert.ToString(fr["s_mode"]),
+            SFrames = Convert.ToInt64(fr["s_frames"]), SFps = Num(fr, "s_fps"), SLow = Num(fr, "s_low"), SStutters = Convert.ToInt64(fr["s_stutters"]), SInput = Num(fr, "s_input"), SLag = Num(fr, "s_lag") };
+        foreach (object x in (IEnumerable)o["hardware"])
+        {
+            IDictionary<string, object> h = (IDictionary<string, object>)x;
+            Hw hw = new Hw { Name = Convert.ToString(h["name"]).Trim(), Type = Convert.ToString(h["type"]), Id = Convert.ToString(h["id"]) };
+            foreach (object y in (IEnumerable)h["readings"])
+            {
+                IDictionary<string, object> q = (IDictionary<string, object>)y;
+                hw.Readings.Add(new Reading { Label = Convert.ToString(q["label"]), Type = Convert.ToString(q["type"]), Id = Convert.ToString(q["id"]),
+                    Value = Num(q, "value"), Min = Num(q, "min"), Max = Num(q, "max"), Avg = Num(q, "avg") });
+            }
+            hw.Readings = hw.Readings.OrderBy(z => TypeRank(z.Type)).ToList();
+            r.Hardware.Add(hw);
+        }
+        r.Hardware = r.Hardware.OrderBy(z => HwRank(z)).ToList();
+        return r;
+    }
+
+    static double? Num(IDictionary<string, object> d, string k) { object v; return d.TryGetValue(k, out v) && v != null ? (double?)Convert.ToDouble(v, CultureInfo.InvariantCulture) : null; }
+    static readonly string[] Types = { "Temperature", "Fan", "Power", "Load", "Clock", "Voltage", "Current", "Control" };
+    static int TypeRank(string t) { int i = Array.IndexOf(Types, t); return i < 0 ? 99 : i; }
+    static int HwRank(Hw h)
+    {
+        if (h.Type == "Cpu") return 0;
+        if (h.Type.StartsWith("Gpu")) return h.Readings.Any(r => r.Type == "Fan") ? 1 : 2;
+        if (h.Type == "SuperIO" || h.Type == "Motherboard" || h.Type == "EmbeddedController") return 3;
+        if (h.Type == "Memory") return 4;
+        if (h.Type == "Storage") return 5;
+        return h.Type == "Network" ? 7 : 6;
+    }
+
+    public static string Format(string type, double? v)
+    {
+        if (!v.HasValue) return "-";
+        double d = v.Value; CultureInfo c = CultureInfo.CurrentCulture;
+        switch (type)
+        {
+            case "Temperature": return d.ToString("0.0", c) + " °C";
+            case "Fan": return d.ToString("0", c) + " RPM";
+            case "Power": return d.ToString("0.0", c) + " W";
+            case "Load": case "Control": case "Level": case "Humidity": return d.ToString("0.0", c) + " %";
+            case "Clock": return d.ToString("0", c) + " MHz";
+            case "Voltage": return d.ToString("0.000", c) + " V";
+            case "Current": return d.ToString("0.00", c) + " A";
+            case "Data": return d.ToString("0.0", c) + " GB";
+            case "SmallData": return d.ToString("0", c) + " MB";
+            case "Throughput": return d >= 1048576 ? (d / 1048576).ToString("0.0", c) + " MB/s" : (d / 1024).ToString("0.0", c) + " KB/s";
+            case "Timing": return d.ToString("0.##", c) + " ns";
+            default: return d.ToString("0.##", c);
+        }
+    }
+
+    public static bool IsLimit(string label)
+    {
+        string l = label.ToLowerInvariant();
+        return l.Contains("limit") || l.Contains("warning") || l.Contains("critical") || l.Contains("resolution") || l.Contains("distance");
+    }
+
+    // 0 normal, 1 warm, 2 hot
+    public static int Heat(Hw h, Reading r)
+    {
+        if (r.Type != "Temperature" || !r.Value.HasValue || IsLimit(r.Label)) return 0;
+        double warm = 80, hot = 95;
+        if (h.Type == "Cpu") { warm = 85; hot = 95; }
+        else if (h.Type == "Storage") { warm = 65; hot = 75; }
+        else if (h.Type == "Memory") { warm = 70; hot = 85; }
+        else if (h.Type.StartsWith("Gpu")) { bool j = r.Label.Contains("Hot Spot") || r.Label.Contains("Memory"); warm = j ? 95 : 80; hot = j ? 105 : 90; }
+        return r.Value >= hot ? 2 : r.Value >= warm ? 1 : 0;
+    }
+}
+
+static class Skin
+{
+    public static Color Back, Panel, Line, Text, Muted, Accent, Pick; public static int Style;
+    public static readonly Color Warm = Color.FromArgb(250, 214, 84), Hot = Color.FromArgb(255, 104, 94);
+    static Color C(int r, int g, int b) { return Color.FromArgb(r, g, b); }
+    static Skin() { Use(2); }
+    public static void Use(int style)   // 0 inside the chip, 1 instrument cluster, 2 event horizon. All seven colors of a style must differ: recoloring goes by color.
+    {
+        Style = style;
+        Color[] c = style == 0 ? new[] { C(18, 20, 27), C(30, 34, 44), C(48, 54, 70), C(236, 239, 245), C(163, 171, 189), C(111, 221, 225), C(38, 62, 70) }
+            : style == 1 ? new[] { C(38, 36, 33), C(52, 48, 44), C(78, 72, 65), C(243, 239, 232), C(196, 188, 176), C(255, 138, 79), C(88, 60, 44) }
+            : new[] { C(10, 8, 16), C(27, 22, 40), C(56, 47, 80), C(244, 240, 250), C(176, 166, 196), C(255, 180, 92), C(74, 50, 30) };
+        Back = c[0]; Panel = c[1]; Line = c[2]; Text = c[3]; Muted = c[4]; Accent = c[5]; Pick = c[6];
+    }
+    public static Color[] All { get { return new[] { Back, Panel, Line, Text, Muted, Accent, Pick }; } }
+    public static float Scale = 1;
+    public static int S(double v) { return (int)Math.Round(v * Scale); }
+    public static Color ForHeat(int h) { return h == 2 ? Hot : h == 1 ? Warm : Text; }
+}
+
+class Tile : Control
+{
+    public string Caption = "", Value = "-"; public int Heat;
+    public Tile() { DoubleBuffered = true; Dock = DockStyle.Fill; }
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        e.Graphics.Clear(Skin.Back); int lip = Skin.S(3); Color edge = ControlPaint.Light(Skin.Panel, 0.35f);   // a raised slab: lit on top, dark lip below
+        using (SolidBrush b = new SolidBrush(ControlPaint.Dark(Skin.Panel, 0.25f))) e.Graphics.FillRectangle(b, 0, lip, Width, Height - lip);
+        using (SolidBrush b = new SolidBrush(Skin.Panel)) e.Graphics.FillRectangle(b, 0, 0, Width, Height - lip); using (Pen l = new Pen(edge)) e.Graphics.DrawLine(l, 0, 0, Width, 0);
+        using (Font big = new Font("Segoe UI Semibold", 16f)) using (Font small = new Font("Segoe UI", 9f))
+        {
+            TextFormatFlags f = TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding;
+            int x = Skin.S(12);
+            TextRenderer.DrawText(e.Graphics, Caption, small, new Rectangle(x, Skin.S(9), Width - 2 * x, Skin.S(20)), Skin.Muted, f);
+            TextRenderer.DrawText(e.Graphics, Value, big, new Rectangle(x, Skin.S(28), Width - 2 * x, Skin.S(36)), Skin.ForHeat(Heat), f);
+        }
+    }
+}
+
+class MenuColors : ProfessionalColorTable
+{
+    static Color On { get { return Skin.Pick; } }
+    public override Color MenuItemSelected { get { return On; } }
+    public override Color MenuItemBorder { get { return Skin.Accent; } }
+    public override Color MenuBorder { get { return Skin.Line; } }
+    public override Color ToolStripDropDownBackground { get { return Skin.Panel; } }
+}
+
+// a dark drop-down: the standard combo box ignores the window colors
+class Pick : Button
+{
+    readonly ContextMenuStrip menu = new ContextMenuStrip(); int index = -1; public event EventHandler SelectedIndexChanged;
+    public Pick() { menu.ShowImageMargin = false; menu.Renderer = new ToolStripProfessionalRenderer(new MenuColors()); menu.BackColor = Skin.Panel; Click += delegate { menu.Show(this, 0, Height); }; }
+    public void Fill(string[] items) { for (int i = 0; i < items.Length; i++) { int n = i; menu.Items.Add(items[i], null, delegate { SelectedIndex = n; }); } }
+    public void Repaint() { menu.BackColor = Skin.Panel; for (int i = 0; i < menu.Items.Count; i++) { menu.Items[i].BackColor = Skin.Panel; menu.Items[i].ForeColor = i == index ? Skin.Accent : Skin.Text; } }
+    public int SelectedIndex
+    {
+        get { return index; }
+        set
+        {
+            if (index == value) return; index = value; Text = menu.Items[value].Text + "  \u25BE";
+            for (int i = 0; i < menu.Items.Count; i++) menu.Items[i].ForeColor = i == value ? Skin.Accent : Skin.Text;
+            if (SelectedIndexChanged != null) SelectedIndexChanged(this, EventArgs.Empty);
+        }
+    }
+}
+
+class Grid : DataGridView
+{
+    [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)] static extern int SetWindowTheme(IntPtr h, string app, string id);
+    public Grid() { DoubleBuffered = true; VerticalScrollBar.HandleCreated += delegate { SetWindowTheme(VerticalScrollBar.Handle, "DarkMode_Explorer", null); }; }
+}
+class Row { public Hw H; public Reading R; }
+class Acc { public double Min = double.MaxValue, Max = double.MinValue, Sum; public int N; }
+
+partial class Form1 : Form
+{
+    static readonly int[] Rates = { 250, 500, 1000, 2000, 5000 }, Spans = { 1, 5, 10 };
+    readonly Tile[] tiles = new Tile[6];
+    readonly Grid grid = new Grid();
+    readonly Graph[] graphs = { new Graph(), new Graph { Tint = Color.FromArgb(178, 144, 246) } };   // left: anything but GPU, right: GPU
+    readonly TableLayoutPanel graphPanel = new TableLayoutPanel(); readonly Pick rateBox = new Pick(), spanBox = new Pick(); readonly Hist hist = new Hist();
+    readonly System.Windows.Forms.Timer tick = new System.Windows.Forms.Timer(), anim = new System.Windows.Forms.Timer(); volatile int rate = 500; volatile bool showing;
+    readonly TextBox find = new TextBox();
+    readonly CheckBox hide = new CheckBox(), top = new CheckBox();
+    readonly Label status = new Label(), message = new Label();
+    readonly Button startSvc = new Button();
+    readonly Panel offline = new Panel();
+    readonly Grid specGrid = new Grid();
+    readonly Button[] nav = { new Button(), new Button(), new Button(), new Button(), new Button(), new Button(), new Button() }, modes = { new Button(), new Button(), new Button() };
+    CpuView cpuView; ElementHost cpuHost; int view;   // view: 0 sensors, 1 CPU, 2 specs, 3 GPU, 4 processes, 5 games, 6 live
+    TableLayoutPanel head;
+    FlowLayoutPanel bar;
+    readonly Button copyButton = new Button(), saveButton = new Button(), reset = new Button();
+    List<SpecSection> specs; int beat;
+    readonly NotifyIcon tray = new NotifyIcon();
+    readonly Dictionary<string, Acc> local = new Dictionary<string, Acc>();
+    readonly HashSet<string> collapsed = new HashSet<string>();
+    readonly HashSet<string> seenNetwork = new HashSet<string>();
+    List<Row> rows = new List<Row>();
+    Snap snap; string signature = "", selected; bool useLocal, rebuilding; long lastUpdate;
+    volatile bool closing;
+    const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run", RunName = "PCSensorHub";
+
+    [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int a, ref int v, int n);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr h, int m, IntPtr w, string l);
+
+    public Form1(bool startHidden)
+    {
+        using (Graphics g = Graphics.FromHwnd(IntPtr.Zero)) Skin.Scale = g.DpiX / 96f;
+        Skin.Use(Math.Max(0, Math.Min(2, Setting("Style", 2)))); graphs[0].Tint = Skin.Accent;
+        Text = "PC Sensor Hub"; BackColor = Skin.Back; ForeColor = Skin.Text; Font = new Font("Segoe UI", 9.5f);
+        Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        ClientSize = new Size(Skin.S(1160), Skin.S(840)); MinimumSize = new Size(Skin.S(940), Skin.S(600)); StartPosition = FormStartPosition.CenterScreen;
+
+        head = new TableLayoutPanel { Dock = DockStyle.Top, Height = Skin.S(84), ColumnCount = 6, RowCount = 1, Padding = new Padding(Skin.S(6), Skin.S(6), Skin.S(6), 0) };
+        string[] cap = { "CPU temp", "CPU power", "GPU temp", "GPU hot spot", "GPU power", "Memory used" };
+        for (int i = 0; i < 6; i++)
+        {
+            head.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / 6));
+            tiles[i] = new Tile { Caption = cap[i], Margin = new Padding(Skin.S(3)) }; head.Controls.Add(tiles[i], i, 0);
+        }
+
+        bar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = Skin.S(44), Padding = new Padding(Skin.S(6), Skin.S(6), 0, 0), WrapContents = false };
+        find.Width = Skin.S(220); find.BackColor = Skin.Panel; find.ForeColor = Skin.Text; find.BorderStyle = BorderStyle.FixedSingle; find.Margin = new Padding(Skin.S(3), Skin.S(4), Skin.S(12), 0);
+        find.AccessibleName = "Search sensors"; find.HandleCreated += delegate { SendMessage(find.Handle, 0x1501, (IntPtr)1, "Search sensors"); };
+        find.TextChanged += delegate { Rebuild(true); };
+        hide.Text = "Hide unused"; hide.Checked = true; hide.AutoSize = true; hide.Margin = new Padding(0, Skin.S(6), Skin.S(12), 0); hide.CheckedChanged += delegate { Rebuild(true); };
+        top.Text = "Always on top"; top.AutoSize = true; top.Margin = new Padding(0, Skin.S(6), Skin.S(12), 0); top.CheckedChanged += delegate { TopMost = top.Checked; };
+        reset.Text = "Reset min/max"; copyButton.Text = "Copy specs"; saveButton.Text = "Save as text";
+        foreach (Button b in nav.Concat(modes).Concat(new[] { reset, copyButton, saveButton })) { b.AutoSize = true; Flat(b); }
+        copyButton.Visible = saveButton.Visible = false;
+        string[] navText = { "Sensors", "CPU", "Specs", "GPU", "Processes", "Games", "Live" }, modeText = { "Overall", "Cores", "Threads" };
+        for (int i = 0; i < 7; i++) { int n = i; nav[i].Text = navText[i]; nav[i].Click += delegate { SetView(n); }; if (i < 3) { modes[i].Text = modeText[i]; modes[i].Click += delegate { SetMode(n); }; } }
+        FlowLayoutPanel tabs = new FlowLayoutPanel { Dock = DockStyle.Top, Height = Skin.S(42), Padding = new Padding(Skin.S(6), Skin.S(6), 0, 0), WrapContents = false };
+        tabs.Controls.AddRange(new[] { nav[6], nav[0], nav[1], nav[3], nav[4], nav[5], nav[2] }); top.Margin = new Padding(Skin.S(12), Skin.S(6), 0, 0); tabs.Controls.Add(top);
+        Drop(rateBox, "Update rate", Rates.Select(q => "Update every " + (q / 1000.0) + " s").ToArray(), Skin.S(150)); rateBox.Margin = new Padding(Skin.S(16), Skin.S(3), 0, 0); tabs.Controls.Add(rateBox);
+        Drop(spanBox, "Graph length", Spans.Select(q => "Graph " + q + (q == 1 ? " minute" : " minutes")).ToArray(), Skin.S(130)); spanBox.Margin = new Padding(0, Skin.S(3), Skin.S(6), 0);
+        rateBox.SelectedIndex = Math.Max(0, Array.IndexOf(Rates, Setting("Rate", 500))); spanBox.SelectedIndex = Math.Max(0, Array.IndexOf(Spans, Setting("GraphMinutes", 1)));
+        rateBox.SelectedIndexChanged += delegate { SetRate(Rates[rateBox.SelectedIndex]); Remember("Rate", rate); }; spanBox.SelectedIndexChanged += delegate { SetSpan(); Remember("GraphMinutes", Spans[spanBox.SelectedIndex]); };
+        copyButton.Click += delegate { CopySpecs(); }; saveButton.Click += delegate { SaveSpecs(); };
+        reset.Click += delegate { local.Clear(); useLocal = true; if (snap != null) Accumulate(snap); grid.Invalidate(); };
+        bar.Controls.AddRange(new Control[] { find, hide, spanBox, reset, modes[0], modes[1], modes[2], copyButton, saveButton, overlayBox, preview, folder, alerts, styleBox });
+
+        grid.Dock = DockStyle.Fill; grid.VirtualMode = true; grid.ReadOnly = true; grid.AllowUserToAddRows = false; grid.AllowUserToDeleteRows = false; grid.AllowUserToResizeRows = false;
+        grid.RowHeadersVisible = false; grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect; grid.MultiSelect = false; grid.BorderStyle = BorderStyle.None;
+        grid.BackgroundColor = Skin.Back; grid.GridColor = Skin.Line; grid.CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal; grid.EnableHeadersVisualStyles = false;
+        grid.ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.None; grid.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing; grid.ColumnHeadersHeight = Skin.S(28);
+        grid.ColumnHeadersDefaultCellStyle.BackColor = Skin.Back; grid.ColumnHeadersDefaultCellStyle.ForeColor = Skin.Muted; grid.ColumnHeadersDefaultCellStyle.SelectionBackColor = Skin.Back;
+        grid.DefaultCellStyle.BackColor = Skin.Back; grid.DefaultCellStyle.ForeColor = Skin.Text; grid.DefaultCellStyle.SelectionBackColor = Skin.Pick; grid.DefaultCellStyle.SelectionForeColor = Skin.Text;
+        grid.RowTemplate.Height = Skin.S(25); grid.AccessibleName = "Sensor readings";
+        string[] cols = { "Sensor", "Current", "Min", "Max", "Average" };
+        for (int i = 0; i < 5; i++)
+        {
+            DataGridViewTextBoxColumn c = new DataGridViewTextBoxColumn { HeaderText = cols[i], SortMode = DataGridViewColumnSortMode.NotSortable, AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill, FillWeight = i == 0 ? 40 : 15 };
+            if (i > 0) { c.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight; c.HeaderCell.Style.Alignment = DataGridViewContentAlignment.MiddleRight; }
+            grid.Columns.Add(c);
+        }
+        grid.CellValueNeeded += CellValue; grid.CellFormatting += CellFormat;
+        grid.CellClick += delegate(object o, DataGridViewCellEventArgs e) { Toggle(e.RowIndex); };
+        grid.KeyDown += delegate(object o, KeyEventArgs e) { if (e.KeyCode == Keys.Enter && grid.CurrentCell != null) { Toggle(grid.CurrentCell.RowIndex); e.Handled = true; } };
+        grid.SelectionChanged += delegate { if (!rebuilding) { Row r = Current(); if (r != null && r.R != null) { selected = r.R.Id; graphs[r.H.Type.StartsWith("Gpu") ? 1 : 0].Id = selected; ShowGraph(); } } };
+
+        BuildPages(); StyleSpecs();
+        graphPanel.Dock = DockStyle.Bottom; graphPanel.Height = Skin.S(172); graphPanel.ColumnCount = 2; graphPanel.RowCount = 1; graphPanel.Padding = new Padding(Skin.S(6), Skin.S(6), Skin.S(6), 0);
+        for (int i = 0; i < 2; i++) { graphPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50)); graphs[i].Data = hist; graphPanel.Controls.Add(new ElementHost { Dock = DockStyle.Fill, Margin = new Padding(Skin.S(3)), BackColor = Skin.Panel, AccessibleName = i == 0 ? "Left graph" : "Right graph", Child = graphs[i] }, i, 0); }
+        anim.Interval = 100; anim.Tick += delegate { showing = Visible && WindowState != FormWindowState.Minimized; foreach (Graph q in graphs) q.Live = showing && view == 0; if (cpuView != null) cpuView.Live = showing && view == 1; gpuView.Live = showing && view == 3; if (live.Model != null) for (int i = 0; i < 3; i++) styles[i].Live = showing && view == 6 && i == Skin.Style && snap != null; if (++beat % 4 == 0) OverlayTick(); }; anim.Start();
+        status.Dock = DockStyle.Bottom; status.Height = Skin.S(26); status.ForeColor = Skin.Muted; status.TextAlign = ContentAlignment.MiddleLeft; status.Padding = new Padding(Skin.S(8), 0, 0, 0);
+
+        offline.Dock = DockStyle.Fill; offline.BackColor = Skin.Back;
+        message.Dock = DockStyle.Top; message.Height = Skin.S(120); message.TextAlign = ContentAlignment.BottomCenter; message.Text = "Connecting to the sensor service...";
+        startSvc.Text = "Start the service"; startSvc.AutoSize = true; Flat(startSvc); startSvc.Visible = false; startSvc.Click += delegate { StartService(); };
+        offline.Controls.Add(startSvc); offline.Controls.Add(message);
+        offline.Resize += delegate { startSvc.Location = new Point((offline.Width - startSvc.Width) / 2, message.Height + Skin.S(14)); };
+
+        try { cpuView = new CpuView(new CpuModel()); live.Model = cpuView.Model; cpuHost = new ElementHost { Dock = DockStyle.Fill, Visible = false, BackColor = Skin.Back, AccessibleName = "CPU usage graphs", Child = cpuView }; Controls.Add(cpuHost); } catch { nav[1].Visible = false; }
+        Controls.Add(liveHost); Controls.Add(gpuHost); Controls.Add(procGrid); Controls.Add(gamesPanel); Controls.Add(specGrid); Controls.Add(grid); Controls.Add(offline); Controls.Add(graphPanel); Controls.Add(status); Controls.Add(bar); Controls.Add(tabs); Controls.Add(head);
+        offline.BringToFront(); grid.Visible = false;
+
+        SetRate(Rates[rateBox.SelectedIndex]); SetSpan(); SetMode(0); SetView(live.Model == null ? 0 : 6); nav[6].Visible = live.Model != null;
+        if (cpuView != null)
+        {
+            tick.Tick += delegate { cpuView.Model.Sample(); if (cpuView.Live) cpuView.Update(); }; tick.Start();
+        }
+        ContextMenuStrip menu = new ContextMenuStrip();
+        menu.Items.Add("Open", null, delegate { Reveal(); });
+        ToolStripMenuItem auto = new ToolStripMenuItem("Open at sign-in"); auto.Checked = AutoStart(); auto.Click += delegate { SetAutoStart(!auto.Checked); auto.Checked = AutoStart(); };
+        menu.Items.Add(auto); menu.Items.Add(new ToolStripSeparator()); menu.Items.Add("Exit", null, delegate { Close(); });
+        tray.Icon = Icon; tray.Text = "PC Sensor Hub"; tray.ContextMenuStrip = menu; tray.Visible = true;
+        tray.MouseClick += delegate(object o, MouseEventArgs e) { if (e.Button == MouseButtons.Left) Reveal(); };
+
+        if (startHidden) { WindowState = FormWindowState.Minimized; ShowInTaskbar = false; }
+        Resize += delegate { if (WindowState == FormWindowState.Minimized) { ShowInTaskbar = false; Hide(); } };
+        FormClosing += delegate { closing = true; if (game != null) EndGame(); SaveSession(); tray.Visible = false; };
+        Shown += delegate { if (startHidden) Hide(); };
+        IntPtr force = Handle;   // needed for BeginInvoke when starting hidden
+        int dark = 1; DwmSetWindowAttribute(force, 20, ref dark, 4);
+        new Thread(Loop) { IsBackground = true }.Start(); new Thread(Watch) { IsBackground = true }.Start();
+    }
+
+    static void Flat(Button b) { b.FlatStyle = FlatStyle.Flat; b.FlatAppearance.BorderColor = Skin.Line; b.BackColor = Skin.Panel; b.ForeColor = Skin.Text; b.Padding = new Padding(Skin.S(6), 0, Skin.S(6), 0); }
+
+    public void Reveal() { Show(); ShowInTaskbar = true; WindowState = FormWindowState.Normal; Activate(); }
+
+    void Loop()
+    {
+        while (!closing)
+        {
+            Stopwatch took = Stopwatch.StartNew(); bool live = showing; int pid = wantPid, every = live ? rate : pid != 0 && overlayPos > 0 && !overlayOff ? 1000 : 2000;
+            Snap s = null; try { s = Hub.Read(live || pid != 0 ? every : 0, pid); } catch { }
+            if (closing) return;
+            try { BeginInvoke((Action)delegate { Apply(s); }); } catch { return; }
+            int left = s == null || !s.Ready ? 1500 : Math.Max(30, every - (int)took.ElapsedMilliseconds);
+            for (; left > 0 && !closing && (live || !showing); left -= 100) Thread.Sleep(Math.Min(100, left));   // wakes early when the window is opened
+        }
+    }
+
+    void Apply(Snap s)
+    {
+        bool stale = s != null && s.Ready && (DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds - s.Updated > 20000;
+        if (s == null || !s.Ready)
+        {
+            offline.Visible = view == 0 || view == 6; grid.Visible = liveHost.Visible = false; startSvc.Visible = s == null;
+            message.Text = s == null ? "The sensor service isn't running." : "The sensor service is starting...";
+            status.Text = ""; tray.Text = "PC Sensor Hub"; foreach (Tile t in tiles) { t.Value = "-"; t.Heat = 0; t.Invalidate(); }
+            return;
+        }
+        snap = s;
+        if (s.Updated != lastUpdate) { lastUpdate = s.Updated; Accumulate(s); }
+        offline.Visible = false; grid.Visible = view == 0; liveHost.Visible = view == 6;
+        Hw chip = s.Hardware.FirstOrDefault(h => h.Type == "Cpu"); if (cpuView != null && chip != null) { cpuView.Model.Attach(chip); cpuView.CpuName = chip.Name; }
+        Rebuild(false); Tiles(); OnSnap(s);
+        if (graphs[0].Id == null) graphs[0].Id = FirstTemp(false, "Tctl", "Package", "Core Max", "Core");
+        if (graphs[1].Id == null) graphs[1].Id = FirstTemp(true, "GPU Core", "GPU");
+        ShowGraph(); grid.Invalidate();
+        bool driver = s.Driver != "not installed";
+        status.Text = (stale ? "Readings have stopped updating. " : "") + s.Hardware.Sum(h => h.Readings.Count(r => r.Value.HasValue)) + " readings, updated every " + (rate / 1000.0) + (rate == 1000 ? " second" : " seconds") +
+            (driver ? "" : ". The PawnIO driver isn't installed, so CPU temps and board fans are missing");
+        status.ForeColor = stale || !driver ? Skin.Warm : Skin.Muted;
+    }
+
+    void Accumulate(Snap s)
+    {
+        hist.Begin(s.Updated); if (cpuView != null) hist.Set("use", cpuView.Model.Use); if (s.Frames != null && s.Frames.Fps.HasValue) hist.Set("fps", s.Frames.Fps.Value);
+        foreach (Hw h in s.Hardware) foreach (Reading r in h.Readings) if (r.Value.HasValue) hist.Set(r.Id, r.Value.Value);
+        hist.End();
+        foreach (Hw h in s.Hardware) foreach (Reading r in h.Readings)
+        {
+            if (!r.Value.HasValue) continue;
+            Acc a; if (!local.TryGetValue(r.Id, out a)) local[r.Id] = a = new Acc();
+            a.Min = Math.Min(a.Min, r.Value.Value); a.Max = Math.Max(a.Max, r.Value.Value); a.Sum += r.Value.Value; a.N++;
+        }
+    }
+
+    bool Wanted(Hw h, Reading r)
+    {
+        if (!r.Value.HasValue || (r.Label == "Fullscreen FPS" && r.Max < 0)) return false;
+        string q = find.Text.Trim();
+        if (q.Length > 0) return (h.Name + " " + r.Label + " " + r.Type).IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0;
+        if (!hide.Checked) return true;
+        if (r.Type == "Fan" && h.Type.StartsWith("Gpu")) return true;   // 0 RPM is normal for an idle GPU
+        return r.Max.HasValue && (r.Max.Value != 0 || r.Min.Value != 0);
+    }
+
+    void Rebuild(bool resetScroll)
+    {
+        if (snap == null) return;
+        foreach (Hw h in snap.Hardware) if (h.Type == "Network" && seenNetwork.Add(h.Id)) collapsed.Add(h.Id);
+        List<Row> n = new List<Row>(); StringBuilder sig = new StringBuilder();
+        bool searching = find.Text.Trim().Length > 0;
+        foreach (Hw h in snap.Hardware)
+        {
+            List<Reading> rs = h.Readings.Where(r => Wanted(h, r)).ToList();
+            if (rs.Count == 0) continue;
+            n.Add(new Row { H = h }); sig.Append(h.Id).Append(';');
+            if (collapsed.Contains(h.Id) && !searching) { sig.Append("-;"); continue; }
+            foreach (Reading r in rs) { n.Add(new Row { H = h, R = r }); sig.Append(r.Id).Append(';'); }
+        }
+        rows = n; string g = sig.ToString();
+        if (g == signature) return;
+        signature = g; rebuilding = true;
+        int first = resetScroll ? 0 : Math.Max(0, grid.FirstDisplayedScrollingRowIndex);
+        grid.RowCount = rows.Count;
+        if (rows.Count > 0)
+        {
+            int at = selected == null ? -1 : rows.FindIndex(r => r.R != null && r.R.Id == selected);
+            grid.ClearSelection();
+            try { if (at >= 0) { grid.CurrentCell = grid.Rows[at].Cells[0]; } if (grid.Visible) grid.FirstDisplayedScrollingRowIndex = Math.Min(first, rows.Count - 1); } catch (InvalidOperationException) { }
+        }
+        rebuilding = false; grid.Invalidate();
+    }
+
+    Row Current() { return grid.CurrentCell != null && grid.CurrentCell.RowIndex < rows.Count ? rows[grid.CurrentCell.RowIndex] : null; }
+
+    void Toggle(int i)
+    {
+        if (i < 0 || i >= rows.Count || rows[i].R != null) return;
+        if (!collapsed.Remove(rows[i].H.Id)) collapsed.Add(rows[i].H.Id);
+        Rebuild(false);
+    }
+
+    void CellValue(object o, DataGridViewCellValueEventArgs e)
+    {
+        if (e.RowIndex >= rows.Count) return;
+        Row r = rows[e.RowIndex];
+        if (r.R == null) { e.Value = e.ColumnIndex == 0 ? (collapsed.Contains(r.H.Id) && find.Text.Trim().Length == 0 ? "\u25B8  " : "\u25BE  ") + r.H.Name : ""; return; }
+        Acc a = null; if (useLocal) local.TryGetValue(r.R.Id, out a);
+        switch (e.ColumnIndex)
+        {
+            case 0: e.Value = "      " + r.R.Label + Kind(r.R.Type); break;
+            case 1: e.Value = Hub.Format(r.R.Type, r.R.Value); break;
+            case 2: e.Value = Hub.Format(r.R.Type, a != null ? a.Min : r.R.Min); break;
+            case 3: e.Value = Hub.Format(r.R.Type, a != null ? a.Max : r.R.Max); break;
+            case 4: e.Value = Hub.Format(r.R.Type, a != null ? a.Sum / a.N : r.R.Avg); break;
+        }
+    }
+
+    static string Kind(string t) { return t == "Load" ? " load" : t == "Clock" ? " clock" : t == "Control" ? " duty" : t == "Power" ? " power" : t == "Voltage" ? " voltage" : ""; }
+
+    void CellFormat(object o, DataGridViewCellFormattingEventArgs e)
+    {
+        if (e.RowIndex >= rows.Count) return;
+        Row r = rows[e.RowIndex];
+        if (r.R == null) { e.CellStyle.BackColor = Skin.Panel; e.CellStyle.SelectionBackColor = Skin.Panel; e.CellStyle.ForeColor = e.CellStyle.SelectionForeColor = Skin.Accent; return; }
+        if (e.ColumnIndex == 1) e.CellStyle.ForeColor = e.CellStyle.SelectionForeColor = Skin.ForHeat(Hub.Heat(r.H, r.R));
+        else if (e.ColumnIndex > 1) e.CellStyle.ForeColor = e.CellStyle.SelectionForeColor = Skin.Muted;
+    }
+
+    void ShowGraph()
+    {
+        if (snap == null) return;
+        foreach (Graph q in graphs) foreach (Hw h in snap.Hardware) foreach (Reading r in h.Readings)
+            if (r.Id == q.Id) { q.Caption = h.Name + ": " + r.Label + Kind(r.Type); q.Type = r.Type; q.Now = r.Value; }
+        foreach (Graph q in graphs) if (q.Live) q.Update();
+    }
+
+    string FirstTemp(bool gpu, params string[] labels)
+    {
+        foreach (string l in labels) foreach (Hw h in snap.Hardware.Where(x => gpu ? x.Type.StartsWith("Gpu") : x.Type == "Cpu"))
+        {
+            Reading r = h.Readings.FirstOrDefault(x => x.Type == "Temperature" && x.Value.HasValue && x.Label.Contains(l)); if (r != null) return r.Id;
+        }
+        return null;
+    }
+
+    static void Drop(Pick c, string name, string[] items, int width)
+    {
+        Flat(c); c.AutoSize = true; c.MinimumSize = new Size(width, 0); c.AccessibleName = name; c.Fill(items);
+    }
+
+    void SetRate(int ms)
+    {
+        rate = ms; int cpu = Math.Max(500, ms); foreach (Graph q in graphs) q.Delay = ms + 150; gpuView.Delay = ms + 150; foreach (LiveView q in styles) q.Delay = ms + 150;   // Windows can't measure CPU usage well in under half a second
+        if (cpuView != null && (tick.Interval != cpu || !tick.Enabled)) { cpuView.Model.Filled = 0; cpuView.Model.Seconds = cpu / 1000.0; tick.Interval = cpu; }
+    }
+
+    void SetSpan() { gpuView.Span = Spans[spanBox.SelectedIndex] * 60000; foreach (LiveView q in styles) q.Span = Spans[spanBox.SelectedIndex] * 60000; foreach (Graph q in graphs) { q.Span = Spans[spanBox.SelectedIndex] * 60000; if (q.Live) q.Update(); } }
+
+    // test mode: windows can't print GPU-drawn graphs, so they are rendered and pasted in
+    public void Shoot(string file)
+    {
+        using (Bitmap b = new Bitmap(Width, Height)) using (Graphics g = Graphics.FromImage(b))
+        {
+            DrawToBitmap(b, new Rectangle(0, 0, Width, Height));
+            foreach (ElementHost h in new[] { cpuHost, gpuHost, liveHost }.Concat(graphPanel.Controls.OfType<ElementHost>()).Where(h => h != null && h.Visible))
+            {
+                System.Windows.Media.Imaging.RenderTargetBitmap t = new System.Windows.Media.Imaging.RenderTargetBitmap(h.Width, h.Height, 96 * Skin.Scale, 96 * Skin.Scale, System.Windows.Media.PixelFormats.Pbgra32);
+                t.Render(h.Child); System.Windows.Media.Imaging.PngBitmapEncoder e = new System.Windows.Media.Imaging.PngBitmapEncoder(); e.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(t));
+                using (MemoryStream m = new MemoryStream()) { e.Save(m); using (Image i = Image.FromStream(m)) { Point p = h.PointToScreen(Point.Empty); g.DrawImage(i, p.X - Left, p.Y - Top, h.Width, h.Height); } }
+            }
+            b.Save(file); if (overlay != null) using (Bitmap c = new Bitmap(overlay.Width, overlay.Height)) { overlay.DrawToBitmap(c, new Rectangle(Point.Empty, c.Size)); c.Save(file + ".overlay.png"); }
+            Plots q = view == 1 ? (Plots)cpuView : view == 3 ? (Plots)gpuView : view == 6 ? (Plots)styles[Skin.Style] : graphs[0]; File.WriteAllText(file + ".txt", (q.Frames / q.Seconds).ToString("0.0") + " fps, longest gap " + q.Worst.ToString("0") + " ms, gaps over 30 ms: " + q.Slow + " of " + q.Frames);
+        }
+    }
+
+    static int Setting(string n, int fallback) { try { return Convert.ToInt32(Registry.GetValue(@"HKEY_CURRENT_USER\Software\PCSensorHub", n, fallback) ?? fallback); } catch { return fallback; } }
+    static void Remember(string n, int v) { try { Registry.SetValue(@"HKEY_CURRENT_USER\Software\PCSensorHub", n, v); } catch { } }
+    static Reading Pick(Hw h, string type, params string[] names)
+    {
+        if (h == null) return null;
+        foreach (string n in names) { Reading r = h.Readings.FirstOrDefault(x => x.Type == type && x.Value.HasValue && x.Label.IndexOf(n, StringComparison.OrdinalIgnoreCase) >= 0 && !Hub.IsLimit(x.Label)); if (r != null) return r; }
+        return null;
+    }
+
+    void Tiles()
+    {
+        Hw cpu = snap.Hardware.FirstOrDefault(h => h.Type == "Cpu"), gpu = snap.Hardware.FirstOrDefault(h => h.Type.StartsWith("Gpu")),
+            mem = snap.Hardware.FirstOrDefault(h => h.Type == "Memory" && h.Name.Contains("Total"));
+        Reading ct = Pick(cpu, "Temperature", "Tctl", "Package", "Core Max", "Core"), gt = Pick(gpu, "Temperature", "GPU Core", "GPU");
+        Set(0, cpu, ct); Set(1, cpu, Pick(cpu, "Power", "Package")); Set(2, gpu, gt); Set(3, gpu, Pick(gpu, "Temperature", "Hot Spot"));
+        Set(4, gpu, Pick(gpu, "Power", "Package", "Board", "GPU Power", "GPU")); Set(5, mem, Pick(mem, "Load", "Memory"));
+        tray.Text = "CPU " + Hub.Format("Temperature", ct == null ? null : ct.Value) + "\nGPU " + Hub.Format("Temperature", gt == null ? null : gt.Value);
+    }
+
+    void Set(int i, Hw h, Reading r) { tiles[i].Value = r == null ? "-" : Hub.Format(r.Type, r.Value); tiles[i].Heat = r == null ? 0 : Hub.Heat(h, r); tiles[i].Invalidate(); }
+
+    void StyleSpecs()
+    {
+        specGrid.Dock = DockStyle.Fill; specGrid.Visible = false; specGrid.ReadOnly = true; specGrid.AllowUserToAddRows = false; specGrid.AllowUserToDeleteRows = false; specGrid.AllowUserToResizeRows = false;
+        specGrid.RowHeadersVisible = false; specGrid.ColumnHeadersVisible = false; specGrid.SelectionMode = DataGridViewSelectionMode.FullRowSelect; specGrid.BorderStyle = BorderStyle.None;
+        specGrid.BackgroundColor = Skin.Back; specGrid.GridColor = Skin.Line; specGrid.CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal;
+        specGrid.DefaultCellStyle = new DataGridViewCellStyle(grid.DefaultCellStyle); specGrid.RowTemplate.Height = Skin.S(27); specGrid.AccessibleName = "Hardware specs";
+        for (int i = 0; i < 2; i++) specGrid.Columns.Add(new DataGridViewTextBoxColumn { SortMode = DataGridViewColumnSortMode.NotSortable, AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill, FillWeight = i == 0 ? 28 : 72 });
+    }
+
+    static void Mark(Button[] set, int on)
+    {
+        for (int i = 0; i < set.Length; i++) { set[i].BackColor = i == on ? Skin.Pick : Skin.Panel; set[i].FlatAppearance.BorderColor = i == on ? Skin.Accent : Skin.Line; set[i].AccessibleDescription = i == on ? "Selected" : ""; }
+    }
+
+    public void SetMode(int m) { Mark(modes, m); if (cpuView != null) { cpuView.Mode = m; cpuView.Update(); } }
+
+    public void SetView(int v)
+    {
+        view = v; Mark(nav, v);
+        find.Visible = hide.Visible = reset.Visible = spanBox.Visible = graphPanel.Visible = v == 0;
+        foreach (Button b in modes) b.Visible = v == 1;
+        copyButton.Visible = saveButton.Visible = v == 2; copyButton.Enabled = saveButton.Enabled = specs != null; copyButton.Text = "Copy specs";
+        offline.Visible = (v == 0 || v == 6) && snap == null; grid.Visible = v == 0 && snap != null; specGrid.Visible = v == 2;
+        if (cpuHost != null) cpuHost.Visible = v == 1; PagesView(v);
+        if (v == 2 && specGrid.Rows.Count == 0)
+        {
+            specGrid.Rows.Add("Reading your hardware...", "");
+            Thread t = new Thread(delegate() { List<SpecSection> s = Specs.Collect(); try { BeginInvoke((Action)delegate { FillSpecs(s); }); } catch { } });
+            t.IsBackground = true; t.SetApartmentState(ApartmentState.MTA); t.Start();
+        }
+    }
+    void FillSpecs(List<SpecSection> s)
+    {
+        specs = s; specGrid.Rows.Clear();
+        foreach (SpecSection c in s)
+        {
+            DataGridViewRow h = specGrid.Rows[specGrid.Rows.Add(c.Title, "")];
+            h.DefaultCellStyle.BackColor = h.DefaultCellStyle.SelectionBackColor = Skin.Panel; h.DefaultCellStyle.ForeColor = h.DefaultCellStyle.SelectionForeColor = Skin.Accent;
+            foreach (string[] l in c.Lines) { DataGridViewRow w = specGrid.Rows[specGrid.Rows.Add("   " + l[0], l[1])]; w.Cells[0].Style.ForeColor = w.Cells[0].Style.SelectionForeColor = Skin.Muted; w.Cells[1].ToolTipText = l[1]; }
+        }
+        specGrid.ClearSelection(); copyButton.Enabled = saveButton.Enabled = true;
+    }
+
+    void CopySpecs() { try { Clipboard.SetText(Specs.ToText(specs)); copyButton.Text = "Copied"; } catch (ExternalException) { copyButton.Text = "Try again"; } }
+
+    void SaveSpecs()
+    {
+        using (System.Windows.Forms.SaveFileDialog d = new System.Windows.Forms.SaveFileDialog { FileName = "PC specs.txt", Filter = "Text file|*.txt" })
+            if (d.ShowDialog(this) == DialogResult.OK)
+                try { File.WriteAllText(d.FileName, Specs.ToText(specs), Encoding.UTF8); } catch (Exception e) { MessageBox.Show(this, e.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error); }
+    }
+
+    void StartService()
+    {
+        try { Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "sc.exe"), "start PCSensorHub") { Verb = "runas", UseShellExecute = true, WindowStyle = ProcessWindowStyle.Hidden }); message.Text = "Starting the service..."; }
+        catch { message.Text = "The service wasn't started."; }
+    }
+
+    static bool AutoStart() { using (RegistryKey k = Registry.CurrentUser.OpenSubKey(RunKey)) return k != null && k.GetValue(RunName) != null; }
+    static void SetAutoStart(bool on) { using (RegistryKey k = Registry.CurrentUser.CreateSubKey(RunKey)) { if (on) k.SetValue(RunName, "\"" + Application.ExecutablePath + "\" --tray"); else k.DeleteValue(RunName, false); } }
+}
+
+static class App
+{
+    [STAThread]
+    static void Main(string[] args)
+    {
+        Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
+        if (args.Length == 2 && args[0] == "--specs") { File.WriteAllText(args[1], Specs.ToText(Specs.Collect()), Encoding.UTF8); return; }
+        if (args.Length >= 2 && args[0] == "--shot")   // test mode: save a picture of the window and exit
+        {
+            Form1.TestMode = args.Contains("gametest") ? 2 : 1; Form1 f = new Form1(false); System.Windows.Forms.Timer t = new System.Windows.Forms.Timer { Interval = args.Contains("gametest") ? 55000 : 20000 };
+            t.Tick += delegate { t.Stop(); f.Shoot(args[1]); f.Close(); };
+            if (args.Length > 2) f.Shown += delegate { if (args[2].StartsWith("live")) { f.SetView(6); f.SetStyle(args[2][4] - '0'); } else if (args[2] == "main") f.SetView(0); else if (args[2] == "specs") f.SetView(2); else if (args[2] == "gpu") f.SetView(3); else if (args[2] == "procs") f.SetView(4); else if (args[2] == "games") f.SetView(5); else { f.SetView(1); f.SetMode(int.Parse(args[2])); } };
+            t.Start(); Application.Run(f); return;
+        }
+        bool first;
+        using (Mutex m = new Mutex(true, @"Local\PCSensorHubWindow", out first))
+        using (EventWaitHandle show = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\PCSensorHubShow"))
+        {
+            if (!first) { show.Set(); return; }
+            Form1 f = new Form1(args.Contains("--tray"));
+            new Thread(delegate() { while (true) { show.WaitOne(); try { f.BeginInvoke((Action)f.Reveal); } catch { return; } } }) { IsBackground = true }.Start();
+            Application.Run(f);
+            GC.KeepAlive(m);
+        }
+    }
+}

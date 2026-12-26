@@ -1,0 +1,221 @@
+// PC Sensor Hub - running programs, game detection, session reports and the in-game overlay.
+// Game safety: programs are listed through Windows' system snapshot, so no handle to a game is ever opened,
+// and the overlay is an ordinary click-through window. Nothing is injected or hooked.
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Windows.Forms;
+
+class Proc { public int Pid; public string Name; public double Cpu; public long Mem, Time; }   // Cpu: 1.0 = one full thread
+
+static class Procs
+{
+    [DllImport("ntdll.dll")] static extern int NtQuerySystemInformation(int cls, IntPtr buf, int len, out int ret);
+    static Dictionary<int, long> before = new Dictionary<int, long>(); static long at; static int size = 1 << 20;
+
+    public static List<Proc> Sample()
+    {
+        List<Proc> all = new List<Proc>(); IntPtr b = Marshal.AllocHGlobal(size);
+        try
+        {
+            int need, rc;
+            while ((rc = NtQuerySystemInformation(5, b, size, out need)) == unchecked((int)0xC0000004)) { Marshal.FreeHGlobal(b); size = need + 262144; b = Marshal.AllocHGlobal(size); }
+            if (rc != 0) return all;
+            long now = DateTime.UtcNow.Ticks; double span = now - at; Dictionary<int, long> next = new Dictionary<int, long>();
+            for (IntPtr p = b; ; )
+            {
+                int id = (int)Marshal.ReadInt64(p, 80); long t = Marshal.ReadInt64(p, 40) + Marshal.ReadInt64(p, 48), old; int n = (ushort)Marshal.ReadInt16(p, 56) / 2;
+                if (id != 0)
+                {
+                    Proc x = new Proc { Pid = id, Time = t, Mem = Marshal.ReadInt64(p, 8), Name = n > 0 ? Marshal.PtrToStringUni(Marshal.ReadIntPtr(p, 64), n) : "System" };
+                    if (before.TryGetValue(id, out old) && span > 0 && t >= old) x.Cpu = (t - old) / span;
+                    next[id] = t; all.Add(x);
+                }
+                int step = Marshal.ReadInt32(p); if (step == 0) break; p += step;
+            }
+            before = next; at = now;
+        }
+        finally { Marshal.FreeHGlobal(b); }
+        return all;
+    }
+
+    public static string PathOf(int pid)   // like \Device\HarddiskVolume3\SteamLibrary\..., read without opening the process
+    {
+        IntPtr s = Marshal.AllocHGlobal(1024), q = Marshal.AllocHGlobal(24);
+        try
+        {
+            Marshal.WriteInt64(q, 0, pid); Marshal.WriteInt64(q, 8, 0); Marshal.WriteInt16(q, 10, 1024); Marshal.WriteIntPtr(q, 16, s); int ret;
+            return NtQuerySystemInformation(88, q, 24, out ret) == 0 ? Marshal.PtrToStringUni(s, (ushort)Marshal.ReadInt16(q, 8) / 2) : "";
+        }
+        finally { Marshal.FreeHGlobal(s); Marshal.FreeHGlobal(q); }
+    }
+}
+
+static class GpuUse   // GPU use per program, the busiest engine, as Task Manager shows it
+{
+    [DllImport("pdh.dll", CharSet = CharSet.Unicode)] static extern uint PdhOpenQueryW(string src, IntPtr data, out IntPtr q);
+    [DllImport("pdh.dll", CharSet = CharSet.Unicode)] static extern uint PdhAddEnglishCounterW(IntPtr q, string path, IntPtr data, out IntPtr c);
+    [DllImport("pdh.dll")] static extern uint PdhCollectQueryData(IntPtr q);
+    [DllImport("pdh.dll", CharSet = CharSet.Unicode)] static extern uint PdhGetFormattedCounterArrayW(IntPtr c, uint fmt, ref int size, out int count, IntPtr buf);
+    static IntPtr query, counter; static bool failed;
+
+    public static Dictionary<int, double> Sample()
+    {
+        Dictionary<int, double> best = new Dictionary<int, double>(); if (failed) return best;
+        if (query == IntPtr.Zero && (PdhOpenQueryW(null, IntPtr.Zero, out query) != 0 || PdhAddEnglishCounterW(query, @"\GPU Engine(*)\Utilization Percentage", IntPtr.Zero, out counter) != 0)) { failed = true; return best; }
+        if (PdhCollectQueryData(query) != 0) return best;
+        int size = 0, n; PdhGetFormattedCounterArrayW(counter, 0x8200, ref size, out n, IntPtr.Zero); if (size == 0) return best;
+        IntPtr b = Marshal.AllocHGlobal(size);
+        try
+        {
+            if (PdhGetFormattedCounterArrayW(counter, 0x8200, ref size, out n, b) != 0) return best;
+            for (int i = 0; i < n; i++)
+            {
+                if ((uint)Marshal.ReadInt32(b, i * 24 + 8) > 1) continue;
+                string s = Marshal.PtrToStringUni(Marshal.ReadIntPtr(b, i * 24)); int pid, u; if (!s.StartsWith("pid_") || (u = s.IndexOf('_', 4)) < 0 || !int.TryParse(s.Substring(4, u - 4), out pid)) continue;
+                double v = BitConverter.Int64BitsToDouble(Marshal.ReadInt64(b, i * 24 + 16)), o; best.TryGetValue(pid, out o); best[pid] = Math.Max(o, v);
+            }
+        }
+        finally { Marshal.FreeHGlobal(b); }
+        return best;
+    }
+}
+
+class Game { public int Pid; public string Name; public IntPtr Window; public DateTime Start = DateTime.Now; }
+
+static class GameFinder
+{
+    [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern int GetWindowThreadProcessId(IntPtr h, out int pid);
+    [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr h, out Box r);
+    struct Box { public int L, T, R, B; }
+    static readonly string[] Homes = { @"\steamapps\common\", @"\xboxgames\", @"\epic games\", @"\riot games\", @"\ea games\", @"\gog galaxy\games\", @"\gog games\", @"\ubisoft game launcher\games\", @"\battle.net games\" };
+    static readonly string[] NotGames = { "launcher", "crash", "wallpaper", "anticheat", "steamvr", "webhelper", "redist", "setup", "bootstrap", "blender", "obs64", "lively", "vrserver", "vrmonitor", "aseprite", "updater" };
+
+    static IntPtr Front()
+    {
+        if (Form1.TestMode != 2) return GetForegroundWindow();
+        System.Diagnostics.Process t = System.Diagnostics.Process.GetProcessesByName("TestGame").FirstOrDefault(); return t == null ? IntPtr.Zero : t.MainWindowHandle;
+    }
+    public static IntPtr WindowOf(int pid) { IntPtr w = Front(); int p; return w != IntPtr.Zero && GetWindowThreadProcessId(w, out p) != 0 && p == pid ? w : IntPtr.Zero; }   // zero when the game is not in front
+
+    public static Game Foreground()
+    {
+        IntPtr w = Front(); int pid; if (w == IntPtr.Zero || GetWindowThreadProcessId(w, out pid) == 0) return null;
+        Box b; if (!GetClientRect(w, out b) || b.R < 800 || b.B < 600) return null;
+        string path = Procs.PathOf(pid), low = path.ToLowerInvariant(); if (NotGames.Any(x => low.Contains(x))) return null;
+        foreach (string h in Homes)
+        {
+            int i = low.IndexOf(h, StringComparison.Ordinal); if (i < 0) continue;
+            string rest = path.Substring(i + h.Length); int e = rest.IndexOf('\\'); return new Game { Pid = pid, Window = w, Name = e > 0 ? rest.Substring(0, e) : Path.GetFileNameWithoutExtension(rest) };
+        }
+        return null;
+    }
+}
+
+class FrameStats
+{
+    public int Pid; public double? Fps, Ms, Low, Input, Lag, Cpu, Gpu, SFps, SLow, SInput, SLag; public string Mode = "", SMode = ""; public long SFrames, SStutters;
+    public string Limit { get { return !Ms.HasValue || !Gpu.HasValue ? "" : Gpu.Value > Ms.Value * 0.88 ? "GPU" : "CPU or cap"; } }
+}
+
+class Session
+{
+    class Agg { public double Max = double.MinValue, Sum; public int N; }
+    readonly Dictionary<string, Agg> data = new Dictionary<string, Agg>(); readonly List<string> order = new List<string>();
+    public Game Game; public DateTime End; public FrameStats Last; public double? MemBefore, MemAfter; public bool Overlay;
+    public static readonly string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "PC Sensor Hub", "Sessions");
+
+    public void Add(string name, string type, double? v)
+    {
+        if (!v.HasValue) return; string k = name + "|" + type; Agg a;
+        if (!data.TryGetValue(k, out a)) { data[k] = a = new Agg(); order.Add(k); }
+        a.Max = Math.Max(a.Max, v.Value); a.Sum += v.Value; a.N++;
+    }
+    public string Peak(string name) { string k = order.FirstOrDefault(x => x.StartsWith(name + "|")); return k == null ? "" : Hub.Format(k.Split('|')[1], data[k].Max); }
+    static string Ms(double? v) { return v.HasValue ? v.Value.ToString("0.0") + " ms" : "not measured"; }
+
+    public string Text()
+    {
+        TimeSpan t = End - Game.Start; StringBuilder b = new StringBuilder();
+        b.AppendLine(Game.Name); b.AppendLine(Game.Start.ToString("d MMM yyyy, h:mm tt") + " to " + End.ToString("h:mm tt") + " (" + (t.TotalHours >= 1 ? (int)t.TotalHours + " h " : "") + t.Minutes + " min)"); b.AppendLine();
+        b.AppendLine("PERFORMANCE (includes menus and loading)");
+        if (Last == null || Last.SFrames < 100) b.AppendLine("  No frame data was captured.");
+        else
+        {
+            Row(b, "Average FPS", Last.SFps.HasValue ? Last.SFps.Value.ToString("0") : "-", ""); Row(b, "1% low FPS", Last.SLow.HasValue ? Last.SLow.Value.ToString("0") : "-", ""); Row(b, "Stutters", Last.SStutters.ToString(), "");
+            Row(b, "Input to screen", Ms(Last.SInput), ""); Row(b, "Frame start to screen", Ms(Last.SLag), ""); Row(b, "Display path", Last.SMode, "");
+        }
+        b.AppendLine(); Row(b, "HARDWARE", "Average", "Highest", "");
+        foreach (string k in order) { string[] n = k.Split('|'); Row(b, n[0], Hub.Format(n[1], data[k].Sum / data[k].N), Hub.Format(n[1], data[k].Max)); }
+        List<string> notes = new List<string>();
+        if (MemBefore.HasValue && MemAfter.HasValue && MemAfter > MemBefore + 40 && MemAfter > 1000)
+            notes.Add("GPU memory speed didn't go back down: " + MemBefore.Value.ToString("0") + " MHz before the game, " + MemAfter.Value.ToString("0") + " MHz after. A game's memory overclock may still be applied.");
+        if (Last != null && Last.SFrames > 100 && Last.SMode.StartsWith("Composed")) notes.Add("The game was drawn through the Windows desktop (Composed), which can add response time." + (Overlay ? " The overlay on the game screen can cause this. Try the Other screen position." : ""));
+        if (notes.Count > 0) { b.AppendLine(); b.AppendLine("NOTES"); foreach (string n in notes) b.AppendLine("  " + n); }
+        return b.ToString();
+    }
+    static void Row(StringBuilder b, string a, string c, string d, string pad = "  ") { b.AppendLine((pad + a).PadRight(28) + c.PadRight(16) + d); }
+
+    public string Save()
+    {
+        Directory.CreateDirectory(Folder); string n = Game.Start.ToString("yyyy-MM-dd HHmm") + " " + string.Concat(Game.Name.Where(c => char.IsLetterOrDigit(c) || c == ' ' || c == '-')) + ".txt";
+        string f = Path.Combine(Folder, n); File.WriteAllText(f, Text(), Encoding.UTF8); return f;
+    }
+}
+
+class Overlay : Form
+{
+    public class Line { public string Name, Value; public int Heat; }
+    List<Line> lines = new List<Line>(); readonly Font name = new Font("Segoe UI", 9f), value = new Font("Segoe UI Semibold", 11f);
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int t, uint f);
+    public Overlay() { FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual; BackColor = Color.FromArgb(12, 14, 18); Opacity = 0.82; DoubleBuffered = true; Text = "PC Sensor Hub overlay"; }
+    [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
+    [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr h, int i, int v);
+    bool movable; Point grab; public bool Dragging; public event Action<Point> Dropped;
+
+    // Over a game the overlay ignores the mouse. On another screen, or during a preview, it can be dragged. It never takes focus.
+    public bool Movable
+    {
+        set
+        {
+            if (movable == value) return; movable = value; Cursor = value ? Cursors.SizeAll : Cursors.Default; if (!value) Dragging = false;
+            int s = GetWindowLong(Handle, -20); SetWindowLong(Handle, -20, value ? s & ~0x20 : s | 0x20);
+        }
+    }
+    protected override void OnMouseDown(MouseEventArgs e) { if (movable && e.Button == MouseButtons.Left) { Dragging = true; grab = e.Location; Capture = true; } }
+    protected override void OnMouseMove(MouseEventArgs e) { if (Dragging) { Point c = Cursor.Position; Location = new Point(c.X - grab.X, c.Y - grab.Y); } }
+    protected override void OnMouseUp(MouseEventArgs e) { if (Dragging) { Dragging = false; if (Dropped != null) Dropped(Location); } }
+    protected override void WndProc(ref Message m) { if (m.Msg == 0x21) { m.Result = (IntPtr)3; return; } base.WndProc(ref m); }   // clicking it doesn't switch away from the game
+
+    protected override bool ShowWithoutActivation { get { return true; } }
+    protected override CreateParams CreateParams { get { CreateParams c = base.CreateParams; c.ExStyle |= 0x80000 | 0x20 | 0x80 | 0x08000000 | 8; return c; } }   // layered, click-through, tool window, never takes focus, on top
+
+    public void Set(List<Line> l) { lines = l; Size s = new Size(Skin.S(236), Skin.S(12) + l.Count * Skin.S(22)); if (Size != s) Size = s; Invalidate(); }
+    public void Place(IntPtr game, int where, Point custom)   // 1 top left, 2 top right, 3 bottom left, 4 bottom right, 5 other screen, 6 custom
+    {
+        if (Dragging) return;
+        if (where == 6)
+        {
+            if (Screen.AllScreens.Any(s => s.Bounds.IntersectsWith(new Rectangle(custom, Size)))) { SetWindowPos(Handle, (IntPtr)(-1), custom.X, custom.Y, 0, 0, 0x11); return; }
+            where = 2;   // that screen is gone
+        }
+        Screen on = game == IntPtr.Zero ? Screen.PrimaryScreen : Screen.FromHandle(game);
+        if (where == 5) { on = Screen.AllScreens.FirstOrDefault(s => !s.Equals(on)) ?? on; where = 1; }
+        Rectangle b = on.Bounds; int m = Skin.S(14);
+        SetWindowPos(Handle, (IntPtr)(-1), where % 2 == 1 ? b.Left + m : b.Right - m - Width, where < 3 ? b.Top + m : b.Bottom - m - Height, 0, 0, 0x11);
+    }
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        int y = Skin.S(6), h = Skin.S(22); TextFormatFlags f = TextFormatFlags.NoPadding | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix;
+        foreach (Line l in lines)
+        {
+            TextRenderer.DrawText(e.Graphics, l.Name, name, new Rectangle(Skin.S(10), y, Width / 2, h), Color.FromArgb(178, 186, 200), f);
+            TextRenderer.DrawText(e.Graphics, l.Value, value, new Rectangle(Skin.S(80), y, Width - Skin.S(90), h), Skin.ForHeat(l.Heat), f | TextFormatFlags.Right); y += h;
+        }
+    }
+}

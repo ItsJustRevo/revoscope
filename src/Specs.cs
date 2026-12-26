@@ -1,4 +1,4 @@
-// PC Sensor Hub - hardware spec sheet. Needs neither the service nor admin rights.
+// RevoScope - hardware spec sheet. Needs neither the service nor admin rights.
 // Leaves out serial numbers, MAC and IP addresses and the computer name, so the sheet is safe to share.
 using System;
 using System.Collections.Generic;

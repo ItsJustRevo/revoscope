@@ -1,4 +1,4 @@
-// PC Sensor Hub - the frame around every page: the sidebar, the page title and moving between pages.
+// RevoScope - the frame around every page: the sidebar, the page title and moving between pages.
 // The sidebar and the title stay exactly where they are on every page. Only the content changes.
 using System;
 using System.Collections.Generic;

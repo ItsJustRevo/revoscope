@@ -1,4 +1,4 @@
-// PC Sensor Hub - Live page style "Inside the chip": the processor package and the graphics chip as 3D models.
+// RevoScope - Live page style "Inside the chip": the processor package and the graphics chip as 3D models.
 // Every core is a block that rises and warms up as it works. The graphics chip lights up with its own load.
 using System;
 using System.Collections.Generic;

@@ -1,4 +1,4 @@
-// PC Sensor Hub - running programs, game detection, session reports and the in-game overlay.
+// RevoScope - running programs, game detection, session reports and the in-game overlay.
 // Game safety: programs are listed through Windows' system snapshot, so no handle to a game is ever opened,
 // and the overlay is an ordinary click-through window. Nothing is injected or hooked.
 using System;
@@ -128,7 +128,15 @@ class Session
     class Agg { public double Max = double.MinValue, Sum; public int N; }
     readonly Dictionary<string, Agg> data = new Dictionary<string, Agg>(); readonly List<string> order = new List<string>();
     public Game Game; public DateTime End; public FrameStats Last; public double? MemBefore, MemAfter; public bool Overlay;
-    public readonly Recording Rec = new Recording(); public static string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "PC Sensor Hub", "Sessions");
+    public readonly Recording Rec = new Recording(); public static string Folder = Path.Combine(Home(), "Sessions");
+
+    // Documents\RevoScope. Before 1.15 it was called PC Sensor Hub, and moves over the first time.
+    static string Home()
+    {
+        string docs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), now = Path.Combine(docs, "RevoScope"), old = Path.Combine(docs, "PC Sensor Hub");
+        if (!Directory.Exists(now) && Directory.Exists(old)) try { Directory.Move(old, now); } catch { return old; }   // in use right now: try again next time
+        return now;
+    }
 
     public void Add(string name, string type, double? v)
     {
@@ -185,7 +193,7 @@ class Overlay : Form
     void NewFonts() { value.Dispose(); name = new Font("Segoe UI", (float)(9 * zoom)); value = new Font("Segoe UI Semibold", (float)(11 * zoom)); }
     public bool Guide { set { if (guide == value) return; guide = value; Size = Want(); Invalidate(); } }   // outline and hint while it is being set up
 [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int t, uint f);
-    public Overlay() { FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual; BackColor = Color.FromArgb(12, 14, 18); Opacity = 0.82; DoubleBuffered = true; Text = "PC Sensor Hub overlay"; }
+    public Overlay() { FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual; BackColor = Color.FromArgb(12, 14, 18); Opacity = 0.82; DoubleBuffered = true; Text = "RevoScope overlay"; }
     [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
     [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr h, int i, int v);
     bool movable, moved; Point grab; Rectangle was; int wasZoom, side; public bool Dragging; public event Action<Point> Dropped; public event Action Resized;

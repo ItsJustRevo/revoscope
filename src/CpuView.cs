@@ -1,4 +1,4 @@
-// PC Sensor Hub - live CPU usage: overall, per core or per thread, grouped by CCD (or P-cores / E-cores).
+// RevoScope - live CPU usage: overall, per core or per thread, grouped by CCD (or P-cores / E-cores).
 // Usage comes straight from Windows at the chosen rate, so it works without the service. Temps and clocks come from the service.
 using System;
 using System.Collections.Generic;

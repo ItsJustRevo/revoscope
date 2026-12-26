@@ -1,4 +1,4 @@
-// PC Sensor Hub - puts the Network, Home network and Score pages into the window.
+// RevoScope - puts the Network, Home network and Score pages into the window.
 using System;
 using System.Diagnostics;
 using System.Drawing;

@@ -1,4 +1,4 @@
-// PC Sensor Hub - captures on the Games page: hotkeys, starting and stopping, the report list, deleting and comparing.
+// RevoScope - captures on the Games page: hotkeys, starting and stopping, the report list, deleting and comparing.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -133,7 +133,7 @@ partial class Form1
     void ToggleCapture()
     {
         if (Capturing) { StopCapture(); return; }
-        if (session == null || session.Rec.Count == 0) { tray.ShowBalloonTip(5000, "Nothing to capture", session == null ? "Start a game first. PC Sensor Hub hasn't found one yet." : "The game's frames aren't being measured yet. Try again in a few seconds.", ToolTipIcon.Info); return; }
+        if (session == null || session.Rec.Count == 0) { tray.ShowBalloonTip(5000, "Nothing to capture", session == null ? "Start a game first. RevoScope hasn't found one yet." : "The game's frames aren't being measured yet. Try again in a few seconds.", ToolTipIcon.Info); return; }
         captureFrom = session.Rec.Now; captureButton.Text = "Stop Capture"; captureButton.FlatAppearance.BorderColor = Skin.Hot; if (soundBox.Checked && TestMode == 0) Tone(true);
     }
     void StopCapture()

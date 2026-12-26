@@ -1,4 +1,4 @@
-// PC Sensor Hub - performance score. Windows' own tool (WinSAT) no longer gives usable results on current PCs, so these are the app's own tests.
+// RevoScope - performance score. Windows' own tool (WinSAT) no longer gives usable results on current PCs, so these are the app's own tests.
 // Every part is scored against a fixed yardstick, where 1000 means "as fast as the yardstick" and twice as fast means 2000.
 using System;
 using System.Collections.Generic;
@@ -28,7 +28,7 @@ class ScoreResult
         try { if (System.IO.File.Exists(File)) foreach (string l in System.IO.File.ReadAllLines(File).Skip(1)) { string[] c = l.Split(','); DateTime t; if (c.Length < 7 || !DateTime.TryParse(c[0], CultureInfo.InvariantCulture, DateTimeStyles.None, out t)) continue; r.Add(new KeyValuePair<DateTime, double[]>(t, c.Skip(1).Select(x => { double v; return double.TryParse(x, NumberStyles.Any, CultureInfo.InvariantCulture, out v) ? v : double.NaN; }).ToArray())); } } catch (IOException) { }
         return r;
     }
-    public string Text(string pc) { StringBuilder b = new StringBuilder("PC Sensor Hub score: " + N(Total) + "\r\n" + pc + "\r\n\r\n"); foreach (ScorePart p in Parts) b.AppendLine(p.Name.PadRight(24) + (double.IsNaN(p.Points) ? "-" : N(p.Points)).PadLeft(6) + "   " + p.Raw); return b.ToString(); }
+    public string Text(string pc) { StringBuilder b = new StringBuilder("RevoScope score: " + N(Total) + "\r\n" + pc + "\r\n\r\n"); foreach (ScorePart p in Parts) b.AppendLine(p.Name.PadRight(24) + (double.IsNaN(p.Points) ? "-" : N(p.Points)).PadLeft(6) + "   " + p.Raw); return b.ToString(); }
 }
 
 class Bench
@@ -116,7 +116,7 @@ static class Drive
     public static void Run(out double read, out double write, out double small)
     {
         string root = Path.GetPathRoot(Environment.SystemDirectory), dir = Path.GetTempPath(); if (!dir.StartsWith(root, StringComparison.OrdinalIgnoreCase)) throw new IOException("the temporary folder isn't on the Windows drive.");
-        if (new DriveInfo(root).AvailableFreeSpace < Size * 4) throw new IOException("the Windows drive needs at least 4 GB free."); string f = Path.Combine(dir, "pc-sensor-hub-" + Guid.NewGuid().ToString("N") + ".tmp");
+        if (new DriveInfo(root).AvailableFreeSpace < Size * 4) throw new IOException("the Windows drive needs at least 4 GB free."); string f = Path.Combine(dir, "revoscope-" + Guid.NewGuid().ToString("N") + ".tmp");
         IntPtr keep = Open(f, 0xC0000000u, 1, 0x04000000u);
         try
         {

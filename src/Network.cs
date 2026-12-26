@@ -1,4 +1,4 @@
-// PC Sensor Hub - Network and Home network pages: live traffic, speed test and connection checks.
+// RevoScope - Network and Home network pages: live traffic, speed test and connection checks.
 // The internet is only contacted while Home network is open (pings and one DNS lookup) or when a speed test is started.
 using System;
 using System.Collections.Generic;
@@ -119,7 +119,7 @@ class SpeedTest
 
     HttpWebRequest Ask(string path, string group)
     {
-        HttpWebRequest r = (HttpWebRequest)WebRequest.Create(root + path); r.UserAgent = "PC Sensor Hub"; r.Timeout = r.ReadWriteTimeout = 10000; r.ConnectionGroupName = group; r.ServicePoint.ConnectionLimit = 64; r.ServicePoint.Expect100Continue = false; r.ServicePoint.UseNagleAlgorithm = false; return r;
+        HttpWebRequest r = (HttpWebRequest)WebRequest.Create(root + path); r.UserAgent = "RevoScope"; r.Timeout = r.ReadWriteTimeout = 10000; r.ConnectionGroupName = group; r.ServicePoint.ConnectionLimit = 64; r.ServicePoint.Expect100Continue = false; r.ServicePoint.UseNagleAlgorithm = false; return r;
     }
 
     SpeedResult Run(string link)

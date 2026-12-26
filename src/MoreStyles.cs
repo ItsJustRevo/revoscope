@@ -1,4 +1,4 @@
-// PC Sensor Hub - three more Live page styles: Night city, Reactor and Retro terminal.
+// RevoScope - three more Live page styles: Night city, Reactor and Retro terminal.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -164,7 +164,7 @@ class TerminalView : LiveView
         size = z; double m = 20, h = z.Height - Foot, left = z.Width * 0.62; List<Cluster> k = Model.Clusters; int all = k.Sum(c => c.C.Count);
         using (DrawingContext d = Layer())
         {
-            d.DrawRectangle(Back, null, new Rect(z)); Put(d, "PC SENSOR HUB  >  live" + (Head.Length > 0 ? "  >  " + Head : ""), m, 24, 14, Fill(Green, 255), true, 0); Put(d, DateTime.Now.ToString("HH:mm:ss"), z.Width - m, 24, 14, Muted, true, 2);
+            d.DrawRectangle(Back, null, new Rect(z)); Put(d, "REVOSCOPE  >  live" + (Head.Length > 0 ? "  >  " + Head : ""), m, 24, 14, Fill(Green, 255), true, 0); Put(d, DateTime.Now.ToString("HH:mm:ss"), z.Width - m, 24, 14, Muted, true, 2);
             Rect a = new Rect(m, 46, left - m - 12, h - 46 - 10), b = new Rect(left + 4, 46, z.Width - left - 4 - m, h - 46 - 10); Frame2(d, a, "PROCESSOR  " + Cpu[1]); Frame2(d, b, "GRAPHICS  " + Gpu[1]); if (Foot > 0) Frame2(d, new Rect(m, h + 6, z.Width - 2 * m, Foot - 14), "TEMPERATURES");
             double big = Math.Min(62, h * 0.11); Put(d, Cpu[0], a.X + 18, a.Y + 18 + big * 0.8, big, Fill(Green, 255), true, 0); Put(d, Cpu[2], a.X + 18, a.Y + 40 + big * 0.8, 13.5, Muted, false, 0); Put(d, Middle[0], a.Right - 18, a.Y + 18 + big * 0.8, big, Fill(Amber, 255), true, 2); Put(d, Middle[1] + (Middle[2].Length > 0 ? ", " + Middle[2].ToLowerInvariant() : ""), a.Right - 18, a.Y + 40 + big * 0.8, 13.5, Muted, false, 2);
             double y0 = a.Y + 58 + big * 0.8, y1 = a.Bottom - 8; int cols = all > 32 ? 3 : all > 8 ? 2 : 1; lines = new List<Line>(); double cw = (a.Width - 36 - 26 * (cols - 1)) / cols; int perCol = k.Count == cols ? k.Max(c => c.C.Count) : (all + cols - 1) / cols; double row = Math.Min(38, (y1 - y0 - 24) / perCol), fs = Math.Max(9.5, Math.Min(15, row * 0.62)); int i = 0;

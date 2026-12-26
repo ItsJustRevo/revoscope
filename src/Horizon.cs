@@ -1,4 +1,4 @@
-// PC Sensor Hub - the Live page: a black hole with one bar per CPU thread around it. Longer and brighter means busier.
+// RevoScope - the Live page: a black hole with one bar per CPU thread around it. Longer and brighter means busier.
 // Bars ease towards the latest usage every frame. Everything else is drawn once per reading.
 using System;
 using System.Collections.Generic;

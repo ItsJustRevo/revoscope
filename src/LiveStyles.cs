@@ -1,4 +1,4 @@
-// PC Sensor Hub - what every Live page style shares, plus the Instrument cluster style.
+// RevoScope - what every Live page style shares, plus the Instrument cluster style.
 using System;
 using System.Collections.Generic;
 using System.Globalization;

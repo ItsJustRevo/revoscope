@@ -1,4 +1,4 @@
-// PC Sensor Hub setup: one file that installs, upgrades and uninstalls.
+// RevoScope setup: one file that installs, upgrades and uninstalls.
 // Switches: /quiet  /nodriver  /noshortcut  /uninstall  /removedriver
 // Exit codes: 0 done, 3010 done but reboot needed, 1602 cancelled, 1603 failed.
 using System;
@@ -13,18 +13,18 @@ using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-[assembly: AssemblyVersion("1.14.0.0")]
-[assembly: AssemblyTitle("PC Sensor Hub Setup")]
-[assembly: AssemblyProduct("PC Sensor Hub")]
+[assembly: AssemblyVersion("1.15.0.0")]
+[assembly: AssemblyTitle("RevoScope Setup")]
+[assembly: AssemblyProduct("RevoScope")]
 
 static class Core
 {
-    public const string Version = "1.14.0", Svc = "PCSensorHub", App = "PC Sensor Hub";
+    public const string Version = "1.15.0", Svc = "PCSensorHub", App = "RevoScope", OldApp = "PC Sensor Hub";   // the name before 1.15. The service, registry and pipe ids keep the old name so upgrades and the Claude connector go on working.
     const string Arp = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\PCSensorHub", Own = @"SOFTWARE\PCSensorHub";
-    public static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "PCSensorHub");
-    static readonly string SvcExe = Path.Combine(Dir, "PCSensorHub.Service.exe"), OldExe = Path.Combine(Dir, "PCSensorHub.exe");   // named PCSensorHub.exe before 1.12
+    public static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "RevoScope"), OldDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "PCSensorHub");
+    static readonly string SvcExe = Path.Combine(Dir, "RevoScope.Service.exe"), OldWindow = Path.Combine(OldDir, OldApp + ".exe");
     static string Exe { get { return Path.Combine(Dir, App + ".exe"); } }
-    static string Lnk(Environment.SpecialFolder f) { return Path.Combine(Environment.GetFolderPath(f), App + ".lnk"); }
+    static string Lnk(Environment.SpecialFolder f, string name = App) { return Path.Combine(Environment.GetFolderPath(f), name + ".lnk"); }
     static RegistryKey Hklm() { return RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64); }
 
     public static Version Driver()
@@ -54,7 +54,7 @@ static class Core
         {
             if (k == null) return false;
             string path = Convert.ToString(k.GetValue("ImagePath"));
-            if (path.IndexOf(SvcExe, StringComparison.OrdinalIgnoreCase) < 0 && path.IndexOf(OldExe, StringComparison.OrdinalIgnoreCase) < 0)
+            if (path.IndexOf(SvcExe, StringComparison.OrdinalIgnoreCase) < 0 && path.IndexOf(OldDir + "\\", StringComparison.OrdinalIgnoreCase) < 0)
                 throw new Exception("A different service named " + Svc + " already exists. Nothing was changed.");
             return true;
         }
@@ -63,7 +63,7 @@ static class Core
     {
         if (ServiceExists()) using (ServiceController s = new ServiceController(Svc))
             if (s.Status != ServiceControllerStatus.Stopped) { s.Stop(); s.WaitForStatus(ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(30)); }
-        foreach (Process p in Process.GetProcessesByName(App)) try { if (string.Equals(p.MainModule.FileName, Exe, StringComparison.OrdinalIgnoreCase)) { p.Kill(); p.WaitForExit(5000); } } catch { }
+        foreach (Process p in Process.GetProcessesByName(App).Concat(Process.GetProcessesByName(OldApp))) try { string at = p.MainModule.FileName; if (string.Equals(at, Exe, StringComparison.OrdinalIgnoreCase) || string.Equals(at, OldWindow, StringComparison.OrdinalIgnoreCase)) { p.Kill(); p.WaitForExit(5000); } } catch { }
         Thread.Sleep(700);
     }
 
@@ -93,13 +93,12 @@ static class Core
 
         say("Setting up the service...");
         if (!ServiceExists()) Sc("create " + Svc + " binPath= \"\\\"" + SvcExe + "\\\"\" start= auto DisplayName= \"" + App + "\"");
-        else Sc("config " + Svc + " binPath= \"\\\"" + SvcExe + "\\\"\" start= auto");
-        foreach (string f in new[] { OldExe, OldExe + ".config" }) for (int i = 0; i < 10 && File.Exists(f); i++) try { File.Delete(f); } catch (IOException) { Thread.Sleep(500); } catch (UnauthorizedAccessException) { Thread.Sleep(500); }
-        Sc("description " + Svc + " \"Reads hardware sensors for PC Sensor Hub. Read-only.\"");
+        else Sc("config " + Svc + " binPath= \"\\\"" + SvcExe + "\\\"\" start= auto DisplayName= \"" + App + "\"");
+        Sc("description " + Svc + " \"Reads hardware sensors for RevoScope. Read-only.\"");
         Sc("failure " + Svc + " reset= 86400 actions= restart/5000/restart/30000//0");
         Sc("start " + Svc);
 
-        Shortcut(Lnk(Environment.SpecialFolder.CommonPrograms));
+        shortcut |= File.Exists(Lnk(Environment.SpecialFolder.CommonDesktopDirectory, OldApp)); Shortcut(Lnk(Environment.SpecialFolder.CommonPrograms));
         if (shortcut) Shortcut(Lnk(Environment.SpecialFolder.CommonDesktopDirectory));
         using (RegistryKey r = Hklm()) using (RegistryKey k = r.CreateSubKey(Arp))
         {
@@ -108,7 +107,24 @@ static class Core
             k.SetValue("NoModify", 1); k.SetValue("NoRepair", 1);
             k.SetValue("EstimatedSize", (int)(Directory.GetFiles(Dir, "*", SearchOption.AllDirectories).Sum(f => new FileInfo(f).Length) / 1024));
         }
+        if (Directory.Exists(OldDir)) { say("Removing the old name..."); Renamed(); }
         say("Done."); return result;
+    }
+
+    // Cleans up after a version that was still called PC Sensor Hub. Nothing here may stop an install that already works.
+    static void Renamed()
+    {
+        foreach (Environment.SpecialFolder f in new[] { Environment.SpecialFolder.CommonPrograms, Environment.SpecialFolder.CommonDesktopDirectory }) try { File.Delete(Lnk(f, OldApp)); } catch { }
+        foreach (string user in Registry.Users.GetSubKeyNames()) try   // "Start with Windows" has to point at the new file
+        {
+            using (RegistryKey k = Registry.Users.OpenSubKey(user + @"\Software\Microsoft\Windows\CurrentVersion\Run", true))
+            {
+                string v = k == null ? null : k.GetValue("PCSensorHub") as string; int i = v == null ? -1 : v.IndexOf(OldWindow, StringComparison.OrdinalIgnoreCase);
+                if (i >= 0) k.SetValue("PCSensorHub", v.Substring(0, i) + Exe + v.Substring(i + OldWindow.Length));
+            }
+        }
+        catch { }
+        for (int i = 0; i < 10 && Directory.Exists(OldDir); i++) try { Directory.Delete(OldDir, true); } catch { Thread.Sleep(500); }
     }
 
     static void Shortcut(string path)
@@ -144,10 +160,10 @@ class SetupForm : Form
     {
         float s; using (Graphics g = Graphics.FromHwnd(IntPtr.Zero)) s = g.DpiX / 96f;
         Func<int, int> S = v => (int)(v * s);
-        Text = "PC Sensor Hub Setup"; Font = new Font("Segoe UI", 9.5f); Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        Text = "RevoScope Setup"; Font = new Font("Segoe UI", 9.5f); Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; StartPosition = FormStartPosition.CenterScreen; ClientSize = new Size(S(500), S(372));
         BackColor = Color.White;
-        Label title = new Label { Text = "PC Sensor Hub " + Core.Version, Font = new Font("Segoe UI Semibold", 15f), Location = new Point(S(20), S(16)), AutoSize = true };
+        Label title = new Label { Text = "RevoScope " + Core.Version, Font = new Font("Segoe UI Semibold", 15f), Location = new Point(S(20), S(16)), AutoSize = true };
         Label intro = new Label { Text = "Shows your PC's temperatures, fans, power, clocks and voltages. It only reads sensors and never changes settings. A small service runs in the background and starts with Windows.", Location = new Point(S(22), S(56)), Size = new Size(S(456), S(62)) };
         Version have = Core.Driver(); bool ok = have != null && have >= new Version(2, 2);
         CheckBox drv = new CheckBox { Text = ok ? "PawnIO driver (already installed)" : "Install the PawnIO driver (recommended)", Checked = true, Enabled = !ok, Location = new Point(S(24), S(126)), AutoSize = true };
@@ -192,11 +208,11 @@ static class Program
                 bool drv = has("removedriver");
                 if (!quiet)
                 {
-                    if (MessageBox.Show("Remove PC Sensor Hub?", Core.App, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return 1602;
+                    if (MessageBox.Show("Remove RevoScope?", Core.App, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return 1602;
                     if (!drv && Core.DriverIsOurs()) drv = MessageBox.Show("Also remove the PawnIO driver?\n\nChoose No if another app, such as FanControl, uses it.", Core.App, MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
                 }
                 Core.Uninstall(drv);
-                if (!quiet) MessageBox.Show(drv ? "PC Sensor Hub was removed. Restart Windows to unload the driver." : "PC Sensor Hub was removed.", Core.App);
+                if (!quiet) MessageBox.Show(drv ? "RevoScope was removed. Restart Windows to unload the driver." : "RevoScope was removed.", Core.App);
                 return 0;
             }
             if (quiet) return Core.Install(!has("nodriver"), !has("noshortcut"), delegate { });

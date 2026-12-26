@@ -1,4 +1,4 @@
-// PC Sensor Hub - GPU, Processes and Games pages, the in-game overlay, session reports and alerts.
+// RevoScope - GPU, Processes and Games pages, the in-game overlay, session reports and alerts.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;

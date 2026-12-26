@@ -1,4 +1,4 @@
-// PC Sensor Hub - desktop window. Reads snapshots from the PCSensorHub service; needs no admin rights.
+// RevoScope - desktop window. Reads snapshots from the PCSensorHub service; needs no admin rights.
 // Must stay C# 5 so the compiler bundled with Windows can build it.
 using System;
 using System.Collections;
@@ -19,9 +19,9 @@ using System.Windows.Forms;
 using System.Windows.Forms.Integration;
 using Microsoft.Win32;
 
-[assembly: AssemblyVersion("1.14.0.0")]
-[assembly: AssemblyTitle("PC Sensor Hub")]
-[assembly: AssemblyProduct("PC Sensor Hub")]
+[assembly: AssemblyVersion("1.15.0.0")]
+[assembly: AssemblyTitle("RevoScope")]
+[assembly: AssemblyProduct("RevoScope")]
 
 class Reading { public string Label, Type, Id; public double? Value, Min, Max, Avg; }
 class Hw { public string Name, Type, Id; public List<Reading> Readings = new List<Reading>(); }
@@ -245,8 +245,8 @@ partial class Form1 : Form
     {
         using (Graphics g = Graphics.FromHwnd(IntPtr.Zero)) Skin.Scale = g.DpiX / 96f;
         int look = Math.Max(0, Math.Min(5, Setting("Style", 2))); Skin.Use(look, Setting("Colors" + look, 0)); graphs[0].Tint = Skin.Accent;
-        Text = "PC Sensor Hub"; BackColor = Skin.Back; ForeColor = Skin.Text; Font = new Font("Segoe UI", 9.5f);
-        Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        Text = "RevoScope"; BackColor = Skin.Back; ForeColor = Skin.Text; Font = new Font("Segoe UI", 9.5f);
+        using (Stream s = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("app.ico")) Icon = new Icon(s);
         Rectangle desk = Screen.PrimaryScreen.WorkingArea; ClientSize = new Size(Math.Min(Skin.S(1330), desk.Width - Skin.S(40)), Math.Min(Skin.S(850), desk.Height - Skin.S(60))); MinimumSize = new Size(Skin.S(1090), Skin.S(690)); StartPosition = FormStartPosition.CenterScreen;
 
         bar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = Skin.S(44), Padding = new Padding(Skin.S(6), Skin.S(6), 0, 0), WrapContents = false };
@@ -311,7 +311,7 @@ partial class Form1 : Form
         menu.Items.Add("Open", null, delegate { Reveal(); });
         ToolStripMenuItem auto = new ToolStripMenuItem("Start with Windows"); auto.Click += delegate { SetAutoStart(!AutoStart()); }; menu.Opening += delegate { auto.Checked = AutoStart(); };
         menu.Items.Add(auto); menu.Items.Add(new ToolStripSeparator()); menu.Items.Add("Exit", null, delegate { Quit(); });
-        tray.Icon = Icon; tray.Text = "PC Sensor Hub"; tray.ContextMenuStrip = menu; tray.Visible = true;
+        tray.Icon = new Icon(Icon, SystemInformation.SmallIconSize); tray.Text = "RevoScope"; tray.ContextMenuStrip = menu; tray.Visible = true;
         tray.MouseClick += delegate(object o, MouseEventArgs e) { if (e.Button == MouseButtons.Left) Reveal(); };
 
         mayShow = !startHidden;
@@ -320,7 +320,7 @@ partial class Form1 : Form
         {
             if (e.CloseReason == CloseReason.UserClosing && !quit && TestMode == 0 && Setting("CloseToTray", 1) == 1)
             {
-                e.Cancel = true; Hide(); if (Setting("TrayTold", 0) == 0) { Remember("TrayTold", 1); tray.ShowBalloonTip(8000, "Still running", "PC Sensor Hub is in the tray. Right-click its icon to exit, or change this under Settings.", ToolTipIcon.Info); }
+                e.Cancel = true; Hide(); if (Setting("TrayTold", 0) == 0) { Remember("TrayTold", 1); tray.ShowBalloonTip(8000, "Still running", "RevoScope is in the tray. Right-click its icon to exit, or change this under Settings.", ToolTipIcon.Info); }
                 return;
             }
             closing = true; speed.Stop(); bench.Stop(); if (game != null) EndGame(); SaveSession(); tray.Visible = false; };
@@ -370,7 +370,7 @@ partial class Form1 : Form
         {
             offline.Visible = view == 0 || view == 6; grid.Visible = liveHost.Visible = false; startSvc.Visible = s == null;
             message.Text = s == null ? "The sensor service isn't running." : "The sensor service is starting...";
-            status.Text = ""; tray.Text = "PC Sensor Hub"; foreach (Tile t in tiles) { t.Value = "-"; t.Heat = 0; t.Invalidate(); }
+            status.Text = ""; tray.Text = "RevoScope"; foreach (Tile t in tiles) { t.Value = "-"; t.Heat = 0; t.Invalidate(); }
             return;
         }
         snap = s;

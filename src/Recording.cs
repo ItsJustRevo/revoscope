@@ -1,4 +1,4 @@
-// PC Sensor Hub - every frame of a game session, captures cut from it, and the graph they are picked from.
+// RevoScope - every frame of a game session, captures cut from it, and the graph they are picked from.
 using System;
 using System.Collections.Generic;
 using System.Globalization;

@@ -1,4 +1,4 @@
-// PC Sensor Hub - GPU-drawn graphs (WPF, part of Windows). Lines are built once per reading and then only slid along,
+// RevoScope - GPU-drawn graphs (WPF, part of Windows). Lines are built once per reading and then only slid along,
 // 60 or more times a second, so scrolling is smooth and cheap. Nothing is drawn while the window is hidden.
 using System;
 using System.Collections.Generic;

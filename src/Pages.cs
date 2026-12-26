@@ -67,7 +67,7 @@ partial class Form1
             DataGridViewTextBoxColumn c = new DataGridViewTextBoxColumn { HeaderText = cols[i], SortMode = DataGridViewColumnSortMode.Programmatic, AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill, FillWeight = i == 0 ? 40 : i == 5 ? 20 : 15 };
             if (i > 0) c.DefaultCellStyle.Alignment = c.HeaderCell.Style.Alignment = DataGridViewContentAlignment.MiddleRight; procGrid.Columns.Add(c);
         }
-        BuildTasks(); BuildConns(); BuildManage(); BuildSoftware(); BuildRepair(); BuildTweaks(); BuildCrashes(); BuildUndo(); BuildDrivers(); BuildStale(); BuildUps(); BuildTrials(); procGrid.ColumnHeaderMouseClick += delegate(object o, DataGridViewCellMouseEventArgs e) { sortBy = e.ColumnIndex; ShowProcs(); };
+        BuildTasks(); BuildMove(); BuildConns(); BuildManage(); BuildSoftware(); BuildRepair(); BuildTweaks(); BuildCrashes(); BuildUndo(); BuildDrivers(); BuildStale(); BuildUps(); BuildTrials(); procGrid.ColumnHeaderMouseClick += delegate(object o, DataGridViewCellMouseEventArgs e) { sortBy = e.ColumnIndex; ShowProcs(); };
 
         list.Dock = DockStyle.Left; list.Width = Skin.S(250); list.BackColor = Skin.Panel; list.ForeColor = Skin.Text; list.BorderStyle = BorderStyle.None; list.IntegralHeight = false; list.AccessibleName = "Game sessions";
         report.Dock = DockStyle.Fill; report.Multiline = report.ReadOnly = true; report.ScrollBars = ScrollBars.Vertical; report.BackColor = Skin.Back; report.ForeColor = Skin.Text; report.BorderStyle = BorderStyle.None; report.Font = new Font("Consolas", 10f); report.AccessibleName = "Session report";

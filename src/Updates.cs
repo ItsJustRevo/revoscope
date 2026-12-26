@@ -114,7 +114,7 @@ partial class Form1
 
     void BuildUpdates(ContextMenuStrip menu)
     {
-        versionLabel.Text = "RevoScope " + Updates.Mine; versionLabel.Dock = DockStyle.Right; versionLabel.AutoSize = false; versionLabel.Width = Skin.S(150); versionLabel.TextAlign = ContentAlignment.MiddleRight; versionLabel.Padding = new Padding(0, 0, Skin.S(14), 0); versionLabel.ForeColor = Skin.Muted; status.Controls.Add(versionLabel);
+        bool copy = !Application.StartupPath.Equals(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "RevoScope"), StringComparison.OrdinalIgnoreCase); versionLabel.Text = "RevoScope " + Updates.Mine + (copy ? " TEST" : ""); versionLabel.Dock = DockStyle.Right; versionLabel.AutoSize = false; versionLabel.Width = Skin.S(copy ? 220 : 150); versionLabel.TextAlign = ContentAlignment.MiddleRight; versionLabel.Padding = new Padding(0, 0, Skin.S(14), 0); versionLabel.ForeColor = copy ? Skin.Hot : Skin.Muted; status.Controls.Add(versionLabel);
         updateItem = new ToolStripMenuItem("") { Visible = false }; updateItem.Click += delegate { Reveal(); ShowUpdate(); }; menu.Items.Insert(1, updateItem);
         tray.BalloonTipClicked += delegate { if (updateTip) { updateTip = false; Reveal(); ShowUpdate(); } }; tray.BalloonTipClosed += delegate { updateTip = false; };
         updateTimer.Interval = 15000; updateTimer.Tick += delegate { updateTimer.Interval = 6 * 3600 * 1000; if (Setting("CheckUpdates", 1) == 1) LookForUpdate(false); }; if (TestMode == 0) { updateTimer.Start(); Updates.Tidy(); }

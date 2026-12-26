@@ -93,8 +93,6 @@ static class GameFinder
     [DllImport("user32.dll")] static extern int GetWindowThreadProcessId(IntPtr h, out int pid);
     [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr h, out Box r);
     struct Box { public int L, T, R, B; }
-    static readonly string[] Homes = { @"\steamapps\common\", @"\xboxgames\", @"\epic games\", @"\riot games\", @"\ea games\", @"\gog galaxy\games\", @"\gog games\", @"\ubisoft game launcher\games\", @"\battle.net games\" };
-    static readonly string[] NotGames = { "launcher", "crash", "wallpaper", "anticheat", "steamvr", "webhelper", "redist", "setup", "bootstrap", "blender", "obs64", "lively", "vrserver", "vrmonitor", "aseprite", "updater" };
 
     static IntPtr Front()
     {
@@ -107,11 +105,11 @@ static class GameFinder
     {
         IntPtr w = Front(); int pid; if (w == IntPtr.Zero || GetWindowThreadProcessId(w, out pid) == 0) return null;
         Box b; if (!GetClientRect(w, out b) || b.R < 800 || b.B < 600) return null;
-        string path = Procs.PathOf(pid), low = path.ToLowerInvariant(); if (NotGames.Any(x => low.Contains(x))) return null;
-        foreach (string h in Homes)
+        string path = Procs.PathOf(pid), low = path.ToLowerInvariant();
+        foreach (string h in Pins.Homes)
         {
             int i = low.IndexOf(h, StringComparison.Ordinal); if (i < 0) continue;
-            string rest = path.Substring(i + h.Length); int e = rest.IndexOf('\\'); return new Game { Pid = pid, Window = w, Name = e > 0 ? rest.Substring(0, e) : Path.GetFileNameWithoutExtension(rest) };
+            string rest = path.Substring(i + h.Length); if (Pins.IsTool(rest)) return null; int e = rest.IndexOf('\\'); return new Game { Pid = pid, Window = w, Name = e > 0 ? rest.Substring(0, e) : Path.GetFileNameWithoutExtension(rest) };
         }
         return null;
     }

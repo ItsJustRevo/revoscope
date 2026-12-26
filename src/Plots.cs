@@ -105,7 +105,7 @@ abstract class Plots : FrameworkElement
     double anchor; TimeSpan last; bool live;
     public int Frames, Slow; public double Worst, Seconds; TimeSpan began;   // read by test mode, skips the first 5 seconds
     protected double SpanMs = 60000, DelayMs = 700;
-    static readonly Typeface Regular = new Typeface("Segoe UI"), Semi = new Typeface("Segoe UI Semibold");
+    protected static readonly Typeface Regular = new Typeface("Segoe UI"), Semi = new Typeface("Segoe UI Semibold");
     protected static Brush Panel { get { return Fill(Skin.Panel, 255); } }
     protected static Brush Back { get { return Fill(Skin.Back, 255); } }
     protected static Brush Text { get { return Fill(Skin.Text, 255); } }
@@ -227,6 +227,10 @@ class CpuView : Plots
     CoreInfo At(Point p) { foreach (KeyValuePair<Rect, CoreInfo> c in cards) if (c.Key.Contains(p)) return c.Value; return null; }
     protected override void OnMouseMove(System.Windows.Input.MouseEventArgs e) { Cursor = At(e.GetPosition(this)) != null ? System.Windows.Input.Cursors.Hand : null; }
     protected override void OnMouseLeftButtonUp(System.Windows.Input.MouseButtonEventArgs e) { CoreInfo c = At(e.GetPosition(this)); if (c != null && Clicked != null) Clicked(c); }
+    static void Strip(DrawingContext d, string s, double x, double y, double w, Brush b)   // a name on top of a graph, on its own dark strip
+    {
+        FormattedText t = new FormattedText(s, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, Regular, 11.5, b, null, TextFormattingMode.Display, Skin.Scale); d.DrawRoundedRectangle(Fill(Skin.Panel, 215), null, new Rect(x - 3, y, Math.Min(w, t.Width) + 6, t.Height + 1), 2, 2); Write(d, s, x, y, w, 11.5, b);
+    }
     static string Top(List<Who> l) { return l == null || l.Count == 0 || l[0].Use < 1 ? null : l[0].Name + "  " + l[0].Use.ToString("0") + "%"; }
 
     List<Point> Of(float[] h) { List<Point> p = new List<Point>(); for (int i = CpuModel.Keep - Model.Filled; i < CpuModel.Keep; i++) p.Add(new Point(Model.T[i], h[i])); return p; }
@@ -267,7 +271,7 @@ class CpuView : Plots
             for (int at = 0; at < k.C.Count; at++)
             {
                 CoreInfo c = k.C[at]; int m = c.T.Count; double x = a.X + at % best * (w + gap), cy = y + at / best * (h + gap), low = m < 2 || h < 40 ? 0 : h < 78 ? 7 : Math.Round(h * 0.34); Rect big = new Rect(x, cy, w, h - (low > 0 ? low + 2 : 0));   // a core with one thread is that thread
-                cards.Add(new KeyValuePair<Rect, CoreInfo>(new Rect(x, cy, w, h), c)); Frame(big, 2, true); Curve(big, Of(c.H), 0, 100, tint, 1.4, 55); string app = Top(c.Top); double appY = w > 150 ? 19 : 35; if (app != null && big.Height > appY + 18) labels.Add(d => Write(d, app, big.X + 6, big.Y + appY, w - 12, 11.5, Fill(tint, 255)));
+                cards.Add(new KeyValuePair<Rect, CoreInfo>(new Rect(x, cy, w, h), c)); Frame(big, 2, true); Curve(big, Of(c.H), 0, 100, tint, 1.4, 55); string app = Top(c.Top); double appY = w > 150 ? 19 : 35; if (app != null && big.Height > appY + 18) labels.Add(d => Strip(d, app, big.X + 6, big.Y + appY, w - 12, Text));
                 if (h >= 18) labels.Add(delegate(DrawingContext d) { Write(d, (w > 100 ? "Core " : "") + c.Number, big.X + 6, big.Y + 3, w - 44, 11.5, Muted); Write(d, c.Use.ToString("0") + "%", big.X + 6, big.Y + 3, w - 12, 11.5, Text, true, true); if (c.Clock > 0 && w > 150) Write(d, (c.Clock / 1000).ToString("0.00") + " GHz", big.X + 6, big.Y + 3, w - 50, 11.5, Muted, false, true); else if (c.Clock > 0 && big.Height > 48) Write(d, (c.Clock / 1000).ToString("0.00") + " GHz", big.X + 6, big.Y + 19, w - 12, 11.5, Muted, false, true); });
                 if (low > 0) for (int t = 0; t < m; t++)
                 {
@@ -299,7 +303,7 @@ class CpuView : Plots
                 for (int t = 0; t < (th ? core.T.Count : 1); t++, at++)
                 {
                     CoreInfo c = core; Thr one = c.T[t]; Rect r = new Rect(a.X + at % best * (w + gap), y + at / best * (h + gap), w, h);
-                    cards.Add(new KeyValuePair<Rect, CoreInfo>(r, c)); Frame(r, 2, true); Curve(r, Of(th ? one.H : c.H), 0, 100, tint, 1.4, 55); string app = Top(th ? one.Top : c.Top); double appY = !th && w <= 200 ? 35 : 19; if (app != null && h > appY + 18) labels.Add(d => Write(d, app, r.X + 6, r.Y + appY, w - (th || appY > 19 ? 12 : 76), 11.5, Fill(tint, 255)));
+                    cards.Add(new KeyValuePair<Rect, CoreInfo>(r, c)); Frame(r, 2, true); Curve(r, Of(th ? one.H : c.H), 0, 100, tint, 1.4, 55); string app = Top(th ? one.Top : c.Top); double appY = !th && w <= 200 ? 35 : 19; if (app != null && h > appY + 18) labels.Add(d => Strip(d, app, r.X + 6, r.Y + appY, w - (th || appY > 19 ? 12 : 76), Text));
                     if (h < 18) continue;
                     labels.Add(delegate(DrawingContext d)
                     {

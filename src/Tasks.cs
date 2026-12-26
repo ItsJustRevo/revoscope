@@ -14,22 +14,18 @@ using System.Windows.Forms;
 
 static class Tasks
 {
-    // ending one of these crashes Windows, signs you out or takes the screen away
-    static readonly HashSet<string> Vital = new HashSet<string>(new[] { "system", "registry", "secure system", "memory compression", "smss", "csrss", "wininit", "winlogon", "services", "lsass", "lsaiso", "svchost", "dwm", "fontdrvhost", "logonui", "sihost", "ntoskrnl", "idle" });
-    static readonly string[] Guards = { "easyanticheat", "beservice", "battleye", "vgc", "vgtray", "faceit", "anticheat", "randgrid" };
-
     public static string Plain(string n) { return n.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? n.Substring(0, n.Length - 4) : n; }
-    public static bool IsGuard(string n) { n = n.ToLowerInvariant(); return Guards.Any(g => n.Contains(g)); }
+    public static bool IsGuard(string n) { return Pins.IsGuard(n); }
     public static string Refuse(string name)   // why it can't be ended, or null
     {
-        string n = Plain(name).ToLowerInvariant(); if (Vital.Contains(n)) return "Windows needs " + Plain(name) + " to run. Ending it could crash or lock up your PC, so RevoScope won't.";
+        string n = Plain(name).ToLowerInvariant(); if (Pins.IsVital(n)) return "Windows needs " + Plain(name) + " to run. Ending it could crash or lock up your PC, so RevoScope won't.";
         return n == "revoscope" ? "That's this app. Use Exit under Settings to close it." : n == "revoscope.service" ? "That's the service that reads your sensors. Without it RevoScope has nothing to show." : null;
     }
     public static string Warn(string name, int count, bool isGame)
     {
         string n = Plain(name).ToLowerInvariant(), many = count > 1 ? "This ends all " + count + " of its processes. " : "";
         if (n == "explorer") return "This restarts the taskbar and desktop. Open folder windows close.";
-        if (Guards.Any(g => n.Contains(g))) return many + "This looks like part of an anti-cheat. Ending it can close your game or remove you from a match.";
+        if (Pins.IsGuard(n)) return many + "This looks like part of an anti-cheat. Ending it can close your game or remove you from a match.";
         return many + (isGame ? "The game closes without saving." : "Anything not saved in it is lost.");
     }
 
@@ -122,7 +118,7 @@ partial class Form1
     {
         int at = -1; if (picked != null) for (int i = 0; i < procGrid.RowCount; i++) if ((string)procGrid.Rows[i].Tag == picked) { at = i; break; }
         if (at < 0) { if (picked != null && !procs.Any(p => p.Name == picked)) picked = null; procGrid.ClearSelection(); } else { if (procGrid.Rows[at].Displayed && (procGrid.CurrentCell == null || procGrid.CurrentCell.RowIndex != at)) procGrid.CurrentCell = procGrid.Rows[at].Cells[0]; if (!procGrid.Rows[at].Selected) { procGrid.ClearSelection(); procGrid.Rows[at].Selected = true; } }
-        endTask.ForeColor = at < 0 ? Skin.Muted : Skin.Text;
+        endTask.ForeColor = moveCores.ForeColor = at < 0 ? Skin.Muted : Skin.Text;
     }
     void Tell(string head, string text) { using (AskDialog d = new AskDialog("End Task", head, text, null)) d.ShowDialog(this); }
     void EndPicked()

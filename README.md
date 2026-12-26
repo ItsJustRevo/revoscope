@@ -25,6 +25,8 @@ Formerly called PC Sensor Hub. The setup file updates an older version and moves
 - **Crash History**: blue screens, driver resets and app crashes in plain language, next to the temperatures just before
 - **Drivers**: which drivers and BIOS you have, how old they are and what isn't working, with a check through Windows Update and links to the makers. It installs nothing
 - **Stale Entries**: startup entries, tasks, shortcuts and app entries that point to something that's gone, and old drivers nothing uses. Each one can be undone
+- **Move to Cores**: choose which cores an app may use (a CCD, P-cores or E-cores, one thread per core, or your own pick) and have it remembered
+- **Core Rules**: give every game the V-Cache cores or P-cores and keep background apps on the others, always or only while you play. The service does it, so the window doesn't have to be open. Windows' own programs and anti-cheats are never touched, and you can list games to leave alone. Placing games is at your own risk
 - **Undo Changes**: a list of everything you changed with RevoScope, and the way back
 - **Disk Cleanup** and **Repair**: SFC, DISM, Windows Update reset and network fixes
 - **Connections**: which programs are connected, and to where

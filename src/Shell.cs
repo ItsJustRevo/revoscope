@@ -47,7 +47,7 @@ partial class Form1
         new Place { View = 5, Name = "Gaming", About = "Overlay, captures and reports", Icon = "\uE7FC", Group = "PERFORMANCE" },
         new Place { View = 9, Name = "Benchmark", About = "How fast this PC is", Icon = "\uEC4A" },
         new Place { View = 16, Name = "Tweaks", About = "Windows' gaming, graphics and power settings", Icon = "\uE9E9" },
-        new Place { View = 4, Name = "Processes", About = "What's using your PC right now. End or start programs here", Icon = "\uE9F5", Group = "WINDOWS" },
+        new Place { View = 4, Name = "Processes", About = "What's using your PC right now. End, start or move programs here", Icon = "\uE9F5", Group = "WINDOWS" },
         new Place { View = 11, Name = "Services", About = "What Windows runs in the background", Icon = "\uE912" },
         new Place { View = 12, Name = "Startup Apps", About = "What starts when you sign in. Changes apply from the next sign-in", Icon = "\uE7E8" },
         new Place { View = 13, Name = "Installed Apps", About = "Everything installed on this PC", Icon = "\uE71D" },

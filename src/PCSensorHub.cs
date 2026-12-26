@@ -17,14 +17,14 @@ using System.Threading;
 using LibreHardwareMonitor.Hardware;
 using Microsoft.Win32;
 
-[assembly: AssemblyVersion("1.22.0.0")]
+[assembly: AssemblyVersion("1.23.0.0")]
 [assembly: AssemblyTitle("RevoScope service")]
 
 class Stat { public double Min = double.MaxValue, Max = double.MinValue, Sum, N; }
 
 class Poller
 {
-    public readonly FrameWatch Frames = new FrameWatch(); public readonly CoreWatch Cores = new CoreWatch();
+    public readonly FrameWatch Frames = new FrameWatch(); public readonly CoreWatch Cores = new CoreWatch(); public readonly Placer Rules = new Placer();
     const int BaseMs = 2000, FastestMs = 250, SlowestMs = 5000, LeaseMs = 12000, SpdMs = 5000;
     readonly AutoResetEvent wake = new AutoResetEvent(false);
     volatile int wantedMs = BaseMs; long wantedAt; double weight = 1;
@@ -234,7 +234,7 @@ class PipeHost
                 byte[] ask = new byte[32];   // optional: the update rate the client wants in ms, the id of a game to measure, and 1 to see which program runs on which core. Then the client hangs up.
                 IAsyncResult q = p.BeginRead(ask, 0, ask.Length, null, null);
                 if (q.AsyncWaitHandle.WaitOne(3000)) { int n = p.EndRead(q), ms; string[] w2 = Encoding.ASCII.GetString(ask, 0, Math.Max(0, n)).Trim().Split(' '); int id;
-                    if (int.TryParse(w2[0], out ms)) poller.Request(ms); if (w2.Length > 1 && int.TryParse(w2[1], out id) && id > 0) poller.Frames.Want(id); else id = 0; if (w2.Length > 2 && w2[2] == "1") poller.Cores.Want(id); }
+                    if (int.TryParse(w2[0], out ms)) poller.Request(ms); if (w2.Length > 1 && int.TryParse(w2[1], out id) && id > 0) { poller.Frames.Want(id); poller.Rules.Playing(id); } else id = 0; if (w2.Length > 2 && w2[2] == "1") poller.Cores.Want(id); }
             }
         }
         catch { }
@@ -249,9 +249,9 @@ class Service : ServiceBase
     protected override void OnStart(string[] args)
     {
         poller = new Poller(); pipe = new PipeHost(poller);
-        poller.Start(); pipe.Start();
+        poller.Start(); pipe.Start(); poller.Rules.Start();
     }
-    protected override void OnStop() { pipe.Stop(); poller.Stop(); }
+    protected override void OnStop() { poller.Rules.Stop(); pipe.Stop(); poller.Stop(); }
     protected override void OnShutdown() { OnStop(); }
 }
 

@@ -8,11 +8,11 @@ Formerly called PC Sensor Hub. The setup file updates an older version and moves
 
 **Beta.** Tested so far on a Ryzen 9 9950X3D with a Radeon RX 7900 XTX, a Ryzen 7 9800X3D with a Radeon RX 9070 XT, and a Core i7-14700K with a GeForce RTX 4070 Ti. Intel graphics cards haven't been tried. Reports are welcome in Issues.
 
-![Dashboard, Event Horizon style](docs/live-event-horizon.png)
+![Dashboard, Inside the Chip style](docs/live-inside-the-chip.png)
 
 ## What it does
 
-- **Dashboard** in six styles: Event Horizon, Inside the Chip, Instrument Cluster, Night City, Reactor and Retro Terminal, each with six color schemes
+- **Dashboard** in six styles: Inside the Chip, Event Horizon, Instrument Cluster, Night City, Reactor and Retro Terminal, each with six color schemes
 - **Sensors** with current, lowest, highest and average values, plus graphs that scroll smoothly
 - **CPU usage** overall, per core or per thread, grouped by CCD (AMD) or by P-cores and E-cores (Intel)
 - **GPU page** with usage, power, temperatures, clocks, fan, voltage and video memory
@@ -38,9 +38,9 @@ Formerly called PC Sensor Hub. The setup file updates an older version and moves
 - **Updates** from GitHub with one click, checked against the published SHA-256. Nothing installs by itself
 - **System** page you can copy, without serial numbers or network addresses
 
-| Inside the Chip | Night City |
+| Event Horizon | Night City |
 |---|---|
-| ![Inside the Chip](docs/live-inside-the-chip.png) | ![Night City, Cyber colors](docs/live-night-city.png) |
+| ![Event Horizon](docs/live-event-horizon.png) | ![Night City, Cyber colors](docs/live-night-city.png) |
 
 | Reactor | Retro Terminal |
 |---|---|

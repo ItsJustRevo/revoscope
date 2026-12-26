@@ -1,11 +1,11 @@
-PC SENSOR HUB 1.14.0
+REVOSCOPE 1.15.0 (called PC Sensor Hub before 1.15)
 Shows temperatures, fans, power, clocks and voltages. Read-only: it never changes settings.
 
 REQUIREMENTS
   64-bit Windows 10 or 11. Nothing else to install.
 
 INSTALL
-  Run PCSensorHub-Setup-1.14.0.exe. The setup file is not code-signed, so Windows
+  Run RevoScope-Setup-1.15.0.exe. The setup file is not code-signed, so Windows
   SmartScreen may warn you: choose More info, then Run anyway, only if you got the
   file from someone you trust.
 
@@ -48,7 +48,7 @@ USING IT
   A core's usage is the average of its threads, so one fully busy thread shows as 50% on a 2-thread core.
   Network Speed shows live traffic and has a speed test. The test only runs when you press the button. Pick the site next
   to the button: Cloudflare, LibreSpeed (nearest public server), or speedtest.net and fast.com in your browser. Cloudflare,
-  or whoever hosts the LibreSpeed server, sees your IP address. A test uses up to about 2 GB of data per 1 Gbps of speed (Cloudflare: 2 GB at most). Results are saved in Documents\PC Sensor Hub.
+  or whoever hosts the LibreSpeed server, sees your IP address. A test uses up to about 2 GB of data per 1 Gbps of speed (Cloudflare: 2 GB at most). Results are saved in Documents\RevoScope.
   Cloudflare allows a few gigabytes of testing an hour. On a very fast line that is only two or three tests.
   Network Health checks your router, internet, DNS, cable or Wi-Fi. While that page is open it sends a small ping to your
   router and to 1.1.1.1 every second. It sends nothing when the page is closed.
@@ -64,13 +64,13 @@ NOT INCLUDED
   C-states, WHEA errors. Some boards don't expose every sensor.
 
 UNINSTALL
-  Settings > Apps > PC Sensor Hub. Restart afterwards if you also remove the driver.
+  Settings > Apps > RevoScope. Restart afterwards if you also remove the driver.
 
 SILENT USE (admins)
-  Install:    PCSensorHub-Setup-1.14.0.exe /quiet [/nodriver] [/noshortcut]
-  Uninstall:  "C:\Program Files\PCSensorHub\Setup.exe" /uninstall /quiet [/removedriver]
+  Install:    RevoScope-Setup-1.15.0.exe /quiet [/nodriver] [/noshortcut]
+  Uninstall:  "C:\Program Files\RevoScope\Setup.exe" /uninstall /quiet [/removedriver]
   Exit codes: 0 done, 3010 done but restart needed, 1602 cancelled, 1603 failed
   Detection:  HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\PCSensorHub, DisplayVersion
 
 CLAUDE CONNECTOR (optional)
-  pc-sensors.mcpb in C:\Program Files\PCSensorHub lets the Claude desktop app read your sensors.
+  pc-sensors.mcpb in C:\Program Files\RevoScope lets the Claude desktop app read your sensors.

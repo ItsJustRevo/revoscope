@@ -1,6 +1,10 @@
-# PC Sensor Hub
+# RevoScope
+
+<img src="docs/icon.png" width="96" align="right" alt="RevoScope icon">
 
 A free hardware monitor for Windows: temperatures, fans, power, clocks, per-core CPU usage and in-game frame times. It only reads sensors. It never changes fan speeds, voltages or clocks.
+
+Formerly called PC Sensor Hub. The setup file updates an older version and moves your settings and saved sessions over.
 
 **Beta.** Tested so far on one PC (Ryzen 9 9950X3D, Radeon RX 7900 XTX, ASUS ROG Strix X870E-E). Intel CPUs and NVIDIA cards should work but haven't been tried. Reports are welcome in Issues.
 
@@ -53,11 +57,11 @@ An overlay on the same screen as the game can add response time on some PCs. Eac
 
 | Part | Runs as | Job |
 |---|---|---|
-| `PCSensorHub.Service.exe` | Windows service (SYSTEM) | Reads sensors with LibreHardwareMonitorLib and shares them over a local named pipe |
-| `PC Sensor Hub.exe` | You, no admin rights | The window, overlay, alerts and session reports |
+| `RevoScope.Service.exe` | Windows service (SYSTEM) | Reads sensors with LibreHardwareMonitorLib and shares them over a local named pipe |
+| `RevoScope.exe` | You, no admin rights | The window, overlay, alerts and session reports |
 | `PresentMon.exe` | Started by the service during games | Frame times |
 
-The pipe refuses network connections, and sensor readings never leave your PC. The app contacts the internet in two cases only: a speed test you start yourself (through Cloudflare or a public LibreSpeed server, which sees your IP address), and small pings to 1.1.1.1 plus a DNS lookup while the Network Health page is open. Session reports stay in `Documents\PC Sensor Hub\Sessions`.
+The pipe refuses network connections, and sensor readings never leave your PC. The app contacts the internet in two cases only: a speed test you start yourself (through Cloudflare or a public LibreSpeed server, which sees your IP address), and small pings to 1.1.1.1 plus a DNS lookup while the Network Health page is open. Session reports stay in `Documents\RevoScope\Sessions`.
 
 ## Build it
 
@@ -65,7 +69,7 @@ You don't need Visual Studio. The C# compiler that ships with Windows is enough.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\Get-Dependencies.ps1   # downloads three official releases and checks their SHA-256
-powershell -ExecutionPolicy Bypass -File .\Build.ps1              # writes dist\PCSensorHub-Setup-<version>.exe
+powershell -ExecutionPolicy Bypass -File .\Build.ps1              # writes dist\RevoScope-Setup-<version>.exe
 ```
 
 The code sticks to C# 5 for that reason, so please keep newer syntax out of pull requests.
@@ -73,8 +77,8 @@ The code sticks to C# 5 for that reason, so please keep newer syntax out of pull
 ## Silent install
 
 ```
-PCSensorHub-Setup-<version>.exe /quiet [/nodriver] [/noshortcut]
-"C:\Program Files\PCSensorHub\Setup.exe" /uninstall /quiet [/removedriver]
+RevoScope-Setup-<version>.exe /quiet [/nodriver] [/noshortcut]
+"C:\Program Files\RevoScope\Setup.exe" /uninstall /quiet [/removedriver]
 ```
 
 Exit codes: 0 done, 3010 restart needed, 1602 cancelled, 1603 failed.

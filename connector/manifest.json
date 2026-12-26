@@ -1,0 +1,21 @@
+{
+  "manifest_version": "0.3",
+  "name": "pc-sensors",
+  "display_name": "PC sensors",
+  "version": "1.0.0",
+  "description": "Read-only hardware sensors from the local PCSensorHub. Replaces the HWiNFO connector.",
+  "author": { "name": "PC Sensor Hub" },
+  "server": {
+    "type": "node",
+    "entry_point": "server/index.js",
+    "mcp_config": { "command": "node", "args": ["${__dirname}/server/index.js"], "env": {} }
+  },
+  "tools": [
+    { "name": "sensors_status", "description": "Is the service running and how fresh is the data." },
+    { "name": "list_sensors", "description": "List monitored hardware." },
+    { "name": "get_readings", "description": "Current readings, filtered by sensor, label and type." },
+    { "name": "sample_readings", "description": "Watch readings for up to 30 seconds." },
+    { "name": "thermal_overview", "description": "Temperatures, power and fans at a glance." }
+  ],
+  "compatibility": { "platforms": ["win32"] }
+}

@@ -39,7 +39,7 @@ partial class Form1
     }
     void UndoPicked()
     {
-        if (changing) return; Change c = Changes.All.FirstOrDefault(x => x.Key == undoPicked); if (c == null) { Message("Undo Changes", "Pick a change first", "Click a change in the list, then Undo."); return; } if (c.Undone) { Message("Undo Changes", "Already undone", c.Name + " is back to how it was."); return; } if (c.Old == null) { Message("Undo Changes", "This can't be undone here", c.Kind == "Uninstall" ? "Install the app again to get it back. To look for what it left behind, right-click it and choose Find Leftovers." : "Windows System Restore may help if you made a restore point before it."); return; }
+        if (changing) return; Change c = Changes.All.FirstOrDefault(x => x.Key == undoPicked); if (c == null) { Message("Undo Changes", "Pick a change first", "Click a change in the list, then Undo."); return; } if (c.Undone) { Message("Undo Changes", "Already undone", c.Name + " is back to how it was."); return; } if (c.Old == null) { Message("Undo Changes", c.Kind == "Stale Entry" ? "It's in the Recycle Bin" : "This can't be undone here", c.Kind == "Stale Entry" ? "Restore it from there if you want it back." : c.Kind == "Uninstall" ? "Install the app again to get it back. To look for what it left behind, right-click it and choose Find Leftovers." : "Windows System Restore may help if you made a restore point before it."); return; }
         bool later = Changes.All.TakeWhile(x => x != c).Any(x => x.Kind == c.Kind && x.Id == c.Id && !x.Undone); using (AskDialog d = new AskDialog("Undo Changes", "Undo " + c.Name + "?", (c.Kind == "Leftovers" ? "Puts the registry keys back from the copy RevoScope kept. Folders are in the Recycle Bin, restore them from there." : "Puts it back to how it was before: " + c.What + ".") + (later ? " You changed it again later, and that change is replaced too." : ""), "Undo")) if (d.ShowDialog(this) != DialogResult.Yes) return;
         Action done = delegate { c.Undone = true; Changes.Save(); if (view == 18) ShowUndo(); }; string bad = c.Name + " wasn't changed back"; int rc; string[] p = (c.Id ?? "").Split(new[] { '|' }, 3);
         try
@@ -50,7 +50,7 @@ partial class Form1
                 case "Power Plan": rc = Plans.Use(new Guid(c.Old)); break;
                 case "Startup App": if (p.Length < 3) { rc = 87; break; } if (p[0] == "M") { Admin("Undo Changes", "--startup " + p[1] + " " + (c.Old == "on" ? "on" : "off") + " \"" + p[2] + "\"", bad, done); return; } rc = Boots.Set(false, p[1], p[2], c.Old == "on"); break;
                 case "Service": Admin("Undo Changes", "--service " + c.Old + " \"" + c.Id + "\"", bad, done); return;
-                case "Leftovers": rc = Leftovers.PutBack(c.Old); break;
+                case "Leftovers": rc = Leftovers.PutBack(c.Old); break; case "Stale Entry": rc = Stale.PutBack(c.Old); if (rc == 2) { Message("Undo Changes", bad, "The saved copy isn't there anymore. Copies of old drivers are kept for 30 days."); return; } break;
                 default: rc = 87; break;
             }
         }

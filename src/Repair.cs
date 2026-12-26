@@ -44,7 +44,7 @@ static class Toolbox
         {
             pipe = new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.Asynchronous, TokenImpersonationLevel.Identification); pipe.Connect(10000); byte[] one = new byte[1]; Job job = Jobs.FirstOrDefault(j => j.Id == id);
             if (job != null && job.CanStop) pipe.BeginRead(one, 0, 1, delegate(IAsyncResult r) { try { if (pipe.EndRead(r) == 1 && one[0] == 1) { stop = true; Process c = child; if (c != null) c.Kill(); } } catch (Exception) { } }, null);
-            int rc = id.StartsWith("clean:") ? Cleaner.Clean(id.Substring(6).Split(','), true, Say) : job == null ? 87 : Do(id); try { pipe.WaitForPipeDrain(); } catch (Exception) { } pipe.Dispose(); return stop ? 1223 : rc;
+            int rc = id.StartsWith("clean:") ? Cleaner.Clean(id.Substring(6).Split(','), true, Say) : id.StartsWith("stale:") ? Stale.Remove(id.Substring(6).Split(','), true, Say) : job == null ? 87 : Do(id); try { pipe.WaitForPipeDrain(); } catch (Exception) { } pipe.Dispose(); return stop ? 1223 : rc;
         }
         catch (Exception e) { Say(e.Message); Win32Exception w = e as Win32Exception; return w != null ? w.NativeErrorCode : 1; }
     }

@@ -67,6 +67,7 @@ class Recording
     static readonly string[] Titles = { "Average FPS", "1% low FPS", "0.1% low FPS", "Average frame time", "Longest frame", "Stutters", "Input to screen", "Frame start to screen", "Limited by the GPU" };
     static string[] Cells(Figures f) { return new[] { N(f.Fps, "0"), N(f.Low1, "0"), N(f.Low01, "0"), N(f.Ms, "0.0", " ms"), N(f.Longest, "0.0", " ms"), f.Stutters.ToString(), N(f.Input, "0.0", " ms"), N(f.Lag, "0.0", " ms"), N(f.GpuBound, "0", "% of frames") }; }
     public static string Span(double ms) { TimeSpan t = TimeSpan.FromMilliseconds(ms); return t.TotalHours >= 1 ? (int)t.TotalHours + ":" + t.ToString("mm\\:ss") : t.Minutes + ":" + t.Seconds.ToString("00"); }
+    public double Mean(int i) { float[] v = Column(i).ToArray(); return v.Length == 0 ? double.NaN : v.Average(x => (double)x); }
     IEnumerable<float> Column(int i) { return Samples.Select(s => i < s.V.Length ? s.V[i] : float.NaN).Where(v => !float.IsNaN(v)); }
 
     public string Route = ""; public bool Overlay;   // how Windows put the frames on the screen, and whether the overlay was on that screen

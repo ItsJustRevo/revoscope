@@ -156,7 +156,7 @@ partial class Form1
         Action save = delegate { Directory.CreateDirectory(Session.Folder); string p = Path.Combine(Session.Folder, name); r.SaveCsv(p + ".csv"); File.WriteAllText(p + ".txt", r.Text("Capture " + n), Encoding.UTF8); };
         Action<string> after = bad =>
         {
-            if (bad != null) { tray.ShowBalloonTip(8000, "The capture couldn't be saved", bad, ToolTipIcon.Warning); return; } if (view == 5) ShowSessions(byHand ? name : null); Recording.Figures f = r.Work(0, r.Length); lastCapture = name; if (!byHand && TestMode == 0 && game == null) tray.ShowBalloonTip(6000, "Capture " + n + " saved", f.Fps.ToString("0") + " FPS average, 1% low " + (double.IsNaN(f.Low1) ? "-" : f.Low1.ToString("0")), ToolTipIcon.Info);
+            if (bad != null) { tray.ShowBalloonTip(8000, "The capture couldn't be saved", bad, ToolTipIcon.Warning); return; } if (view == 5) ShowSessions(byHand ? name : null); if (!byHand) TrialCapture(name, r); Recording.Figures f = r.Work(0, r.Length); lastCapture = name; if (!byHand && TestMode == 0 && game == null) tray.ShowBalloonTip(6000, "Capture " + n + " saved", f.Fps.ToString("0") + " FPS average, 1% low " + (double.IsNaN(f.Low1) ? "-" : f.Low1.ToString("0")), ToolTipIcon.Info);
         };
         if (closing || byHand) { try { save(); after(null); } catch (Exception e) { if (!closing) after(e.Message); } return; }
         ThreadPool.QueueUserWorkItem(delegate { string bad = null; try { save(); } catch (Exception e) { bad = e.Message; } try { BeginInvoke((Action)delegate { after(bad); }); } catch { } });   // away from the window, so nothing hitches while you play

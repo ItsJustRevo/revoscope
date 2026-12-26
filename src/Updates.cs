@@ -140,7 +140,7 @@ partial class Form1
     {
         newer = n; updateItem.Visible = updateButton.Visible = n != null; if (n != null) { updateItem.Text = "Update to " + n.V + "..."; updateButton.Text = "Update to " + n.V; } header.PerformLayout();
     }
-    void ShowUpdate() { if (running != null || cleaning) { Message("Update", "Something is still running", "Wait for the repair or cleanup to finish, then update."); return; } if (newer != null) using (UpdateDialog d = new UpdateDialog(newer, () => game != null)) d.ShowDialog(this); }
+    void ShowUpdate() { if (upBusy && ups != null || running != null || cleaning || deadBusy && view == 20 && dead != null) { Message("Update", "Something is still running", "Wait for the repair or cleanup to finish, then update."); return; } if (newer != null) using (UpdateDialog d = new UpdateDialog(newer, () => game != null)) d.ShowDialog(this); }
     public void TestUpdate() { SetNewer(new Release { V = new Version(9, 9, 9), Notes = "**Beta.** Example notes.\n\n## What's new\n\n- One `thing`\n- Another thing\n\n## Install or update\n\nx", Page = "", Url = "", Sha = "" }); }   // test mode
     public Form TestDialog() { UpdateDialog d = new UpdateDialog(newer, () => false); d.Show(this); return d; }
 }

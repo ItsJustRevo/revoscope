@@ -42,6 +42,7 @@ static class Leftovers
 
     static readonly Environment.SpecialFolder[] Menus = { Environment.SpecialFolder.Programs, Environment.SpecialFolder.CommonPrograms, Environment.SpecialFolder.DesktopDirectory, Environment.SpecialFolder.CommonDesktopDirectory };
     public static Dictionary<string, string> Working() { Dictionary<string, string> r = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase); foreach (Environment.SpecialFolder f in Menus) foreach (string s in Links(Dir(f))) { string t = Boots.Target(s); if (t != s && File.Exists(t)) r[s] = t; } return r; }
+    public static IEnumerable<string> AllLinks() { return Menus.SelectMany(f => Links(Dir(f))).Distinct(StringComparer.OrdinalIgnoreCase); }
     static bool HasPrograms(string d) { try { return Directory.EnumerateFiles(d, "*.exe", SearchOption.AllDirectories).Any(f => Path.GetFileName(f).IndexOf("unins", StringComparison.OrdinalIgnoreCase) < 0); } catch (Exception) { return true; } }
 
     public static List<Left> Find(Soft gone, List<Soft> still)

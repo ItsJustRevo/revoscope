@@ -19,7 +19,7 @@ using System.Windows.Forms;
 using System.Windows.Forms.Integration;
 using Microsoft.Win32;
 
-[assembly: AssemblyVersion("1.7.0.0")]
+[assembly: AssemblyVersion("1.12.0.0")]
 [assembly: AssemblyTitle("PC Sensor Hub")]
 [assembly: AssemblyProduct("PC Sensor Hub")]
 
@@ -51,7 +51,8 @@ static class Hub
         r.Driver = Convert.ToString(o["pawnio"]); r.Updated = Convert.ToInt64(o["updated_ms"]);
         object fo; IDictionary<string, object> fr = o.TryGetValue("frames", out fo) ? fo as IDictionary<string, object> : null;
         if (fr != null) r.Frames = new FrameStats { Pid = Convert.ToInt32(fr["pid"]), Fps = Num(fr, "fps"), Ms = Num(fr, "ms"), Low = Num(fr, "low"), Input = Num(fr, "input"), Lag = Num(fr, "lag"), Cpu = Num(fr, "cpu"), Gpu = Num(fr, "gpu"), Mode = Convert.ToString(fr["mode"]), SMode = Convert.ToString(fr["s_mode"]),
-            SFrames = Convert.ToInt64(fr["s_frames"]), SFps = Num(fr, "s_fps"), SLow = Num(fr, "s_low"), SStutters = Convert.ToInt64(fr["s_stutters"]), SInput = Num(fr, "s_input"), SLag = Num(fr, "s_lag") };
+            SFrames = Convert.ToInt64(fr["s_frames"]), SFps = Num(fr, "s_fps"), SLow = Num(fr, "s_low"), SStutters = Convert.ToInt64(fr["s_stutters"]), SInput = Num(fr, "s_input"), SLag = Num(fr, "s_lag"), Graph = fr.ContainsKey("graph") ? ((IEnumerable)fr["graph"]).Cast<object>().Select(v => Convert.ToDouble(v, CultureInfo.InvariantCulture)).ToArray() : new double[0] };
+        object ro; IDictionary<string, object> rec = fr != null && fr.TryGetValue("rec", out ro) ? ro as IDictionary<string, object> : null; if (rec != null) { r.Frames.RecFirst = Convert.ToInt64(rec["first"]); r.Frames.Rec = Convert.FromBase64String(Convert.ToString(rec["data"])); }
         foreach (object x in (IEnumerable)o["hardware"])
         {
             IDictionary<string, object> h = (IDictionary<string, object>)x;
@@ -124,17 +125,47 @@ static class Hub
 
 static class Skin
 {
-    public static Color Back, Panel, Line, Text, Muted, Accent, Pick; public static int Style;
+    public static Color Back, Panel, Line, Text, Muted, Accent, Pick; public static int Style, Scheme;
     public static readonly Color Warm = Color.FromArgb(250, 214, 84), Hot = Color.FromArgb(255, 104, 94);
     static Color C(int r, int g, int b) { return Color.FromArgb(r, g, b); }
-    static Skin() { Use(2); }
-    public static void Use(int style)   // 0 inside the chip, 1 instrument cluster, 2 event horizon. All seven colors of a style must differ: recoloring goes by color.
+    static Skin() { Use(2, 0); }
+
+    // color schemes: background, main color, second color, third color, panels, text, quiet text
+    public static readonly string[] Schemes = { "Original", "Amber CRT", "Cyber cyan and magenta", "Nord frost", "Submarine sonar", "Blood moon" };
+    static readonly Color[][] Sets = { null,
+        new[] { C(13, 10, 6), C(255, 176, 0), C(255, 77, 0), C(255, 224, 160), C(46, 32, 11), C(255, 230, 186), C(199, 154, 78) },
+        new[] { C(8, 12, 20), C(0, 240, 255), C(255, 42, 133), C(157, 123, 255), C(22, 36, 54), C(230, 247, 255), C(143, 169, 196) },
+        new[] { C(22, 25, 32), C(136, 192, 208), C(235, 203, 139), C(180, 142, 173), C(46, 52, 64), C(236, 239, 244), C(167, 177, 196) },
+        new[] { C(4, 13, 16), C(184, 240, 234), C(255, 107, 107), C(95, 184, 214), C(18, 45, 54), C(228, 251, 248), C(134, 174, 180) },
+        new[] { C(10, 8, 8), C(255, 59, 48), C(255, 149, 0), C(255, 196, 180), C(38, 20, 20), C(255, 220, 214), C(192, 138, 132) } };
+    // which color each family of hues becomes, per style: orange and yellow, green, cyan and blue, violet and pink. 1 main, 2 second, 3 third. Reds always become the second.
+    static readonly int[][] Roles = { new[] { 2, 3, 1, 3 }, new[] { 1, 3, 3, 3 }, new[] { 1, 3, 3, 2 }, new[] { 1, 3, 3, 2 }, new[] { 2, 3, 1, 2 }, new[] { 2, 1, 3, 3 } };
+
+    public static void Use(int style, int scheme)   // 0 inside the chip, 1 instrument cluster, 2 event horizon, 3 night city, 4 reactor, 5 retro terminal. All seven colors must differ: recoloring goes by color.
     {
-        Style = style;
+        Style = style; Scheme = Math.Max(0, Math.Min(Sets.Length - 1, scheme)); tones.Clear();
         Color[] c = style == 0 ? new[] { C(18, 20, 27), C(30, 34, 44), C(48, 54, 70), C(236, 239, 245), C(163, 171, 189), C(111, 221, 225), C(38, 62, 70) }
             : style == 1 ? new[] { C(38, 36, 33), C(52, 48, 44), C(78, 72, 65), C(243, 239, 232), C(196, 188, 176), C(255, 138, 79), C(88, 60, 44) }
+            : style == 3 ? new[] { C(9, 13, 28), C(22, 29, 54), C(46, 58, 98), C(238, 243, 255), C(164, 177, 208), C(255, 200, 110), C(48, 58, 94) }
+            : style == 4 ? new[] { C(5, 14, 20), C(13, 31, 41), C(30, 62, 78), C(232, 248, 251), C(148, 184, 194), C(92, 226, 255), C(16, 70, 88) }
+            : style == 5 ? new[] { C(4, 12, 6), C(10, 27, 14), C(28, 68, 36), C(200, 255, 206), C(116, 184, 126), C(118, 255, 140), C(22, 74, 34) }
             : new[] { C(10, 8, 16), C(27, 22, 40), C(56, 47, 80), C(244, 240, 250), C(176, 166, 196), C(255, 180, 92), C(74, 50, 30) };
+        if (Scheme > 0) { Color[] s = Sets[Scheme]; c = new[] { s[0], Blend(s[0], s[4], 0.75), Blend(s[4], s[1], 0.18), s[5], s[6], s[1], Blend(s[4], s[1], 0.25) }; }
         Back = c[0]; Panel = c[1]; Line = c[2]; Text = c[3]; Muted = c[4]; Accent = c[5]; Pick = c[6];
+    }
+    public static Color Key(int n) { return Sets[Scheme][n]; }   // 1 main, 2 second, 3 third
+    static Color Blend(Color a, Color b, double t) { t = Math.Max(0, Math.Min(1, t)); return Color.FromArgb((int)(a.R + (b.R - a.R) * t), (int)(a.G + (b.G - a.G) * t), (int)(a.B + (b.B - a.B) * t)); }
+    static double Ease(double v, double lo, double hi) { double t = Math.Max(0, Math.Min(1, (v - lo) / (hi - lo))); return t * t * (3 - 2 * t); }
+    public static bool Toning; static Dictionary<int, Color> tones = new Dictionary<int, Color>();
+    // a style's own color, translated into the chosen scheme: dark and gray tones follow the scheme's backgrounds, strong colors its main, second or third color
+    public static Color Tone(Color c)
+    {
+        if (!Toning || Scheme == 0) return c; int key = c.R << 16 | c.G << 8 | c.B; Color done; if (tones.TryGetValue(key, out done)) return done; if (tones.Count > 20000) tones.Clear();
+        foreach (Color q in All.Concat(Sets[Scheme])) if (q.R == c.R && q.G == c.G && q.B == c.B) return tones[key] = c;
+        double v = Math.Max(c.R, Math.Max(c.G, c.B)) / 255.0, m = Math.Min(c.R, Math.Min(c.G, c.B)) / 255.0, sat = v <= 0 ? 0 : (v - m) / v; Color[] s = Sets[Scheme];
+        double[] at = { 0, 0.07, 0.2, 0.4, 0.6, 0.78, 1 }; Color[] to = { Color.Black, Back, Panel, Line, Blend(Line, Muted, 0.6), Muted, Text }; int i = 0; while (i < at.Length - 2 && v > at[i + 1]) i++; Color gray = Blend(to[i], to[i + 1], (v - at[i]) / (at[i + 1] - at[i]));
+        double h = c.GetHue(); int role = h < 14 || h >= 346 ? 2 : Roles[Style][h < 72 ? 0 : h < 164 ? 1 : h < 250 ? 2 : 3]; Color strong = Blend(Blend(Color.Black, s[role], Math.Min(1, v * 1.04)), Text, (1 - sat) * 0.55);
+        return tones[key] = Blend(gray, strong, Ease(v, 0.26, 0.55) * Ease(sat, 0.14, 0.36));
     }
     public static Color[] All { get { return new[] { Back, Panel, Line, Text, Muted, Accent, Pick }; } }
     public static float Scale = 1;
@@ -206,13 +237,13 @@ partial class Form1 : Form
     readonly TableLayoutPanel graphPanel = new TableLayoutPanel(); readonly Pick rateBox = new Pick(), spanBox = new Pick(); readonly Hist hist = new Hist();
     readonly System.Windows.Forms.Timer tick = new System.Windows.Forms.Timer(), anim = new System.Windows.Forms.Timer(); volatile int rate = 500; volatile bool showing;
     readonly TextBox find = new TextBox();
-    readonly CheckBox hide = new CheckBox(), top = new CheckBox();
+    readonly CheckBox hide = new CheckBox(); readonly Button options = new Button(); readonly ContextMenuStrip optionMenu = new ContextMenuStrip(); bool quit;
     readonly Label status = new Label(), message = new Label();
     readonly Button startSvc = new Button();
     readonly Panel offline = new Panel();
     readonly Grid specGrid = new Grid();
-    readonly Button[] nav = { new Button(), new Button(), new Button(), new Button(), new Button(), new Button(), new Button() }, modes = { new Button(), new Button(), new Button() };
-    CpuView cpuView; ElementHost cpuHost; int view;   // view: 0 sensors, 1 CPU, 2 specs, 3 GPU, 4 processes, 5 games, 6 live
+    readonly Button[] nav = { new Button(), new Button(), new Button(), new Button(), new Button(), new Button(), new Button(), new Button(), new Button(), new Button() }, modes = { new Button(), new Button(), new Button() };
+    CpuView cpuView; ElementHost cpuHost; int view;   // view: 0 sensors, 1 CPU, 2 specs, 3 GPU, 4 processes, 5 games, 6 live, 7 network, 8 home network, 9 score
     TableLayoutPanel head;
     FlowLayoutPanel bar;
     readonly Button copyButton = new Button(), saveButton = new Button(), reset = new Button();
@@ -232,10 +263,10 @@ partial class Form1 : Form
     public Form1(bool startHidden)
     {
         using (Graphics g = Graphics.FromHwnd(IntPtr.Zero)) Skin.Scale = g.DpiX / 96f;
-        Skin.Use(Math.Max(0, Math.Min(2, Setting("Style", 2)))); graphs[0].Tint = Skin.Accent;
+        int look = Math.Max(0, Math.Min(5, Setting("Style", 2))); Skin.Use(look, Setting("Colors" + look, 0)); graphs[0].Tint = Skin.Accent;
         Text = "PC Sensor Hub"; BackColor = Skin.Back; ForeColor = Skin.Text; Font = new Font("Segoe UI", 9.5f);
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
-        ClientSize = new Size(Skin.S(1160), Skin.S(840)); MinimumSize = new Size(Skin.S(940), Skin.S(600)); StartPosition = FormStartPosition.CenterScreen;
+        ClientSize = new Size(Skin.S(1160), Skin.S(840)); MinimumSize = new Size(Skin.S(1120), Skin.S(640)); StartPosition = FormStartPosition.CenterScreen;
 
         head = new TableLayoutPanel { Dock = DockStyle.Top, Height = Skin.S(84), ColumnCount = 6, RowCount = 1, Padding = new Padding(Skin.S(6), Skin.S(6), Skin.S(6), 0) };
         string[] cap = { "CPU temp", "CPU power", "GPU temp", "GPU hot spot", "GPU power", "Memory used" };
@@ -250,21 +281,21 @@ partial class Form1 : Form
         find.AccessibleName = "Search sensors"; find.HandleCreated += delegate { SendMessage(find.Handle, 0x1501, (IntPtr)1, "Search sensors"); };
         find.TextChanged += delegate { Rebuild(true); };
         hide.Text = "Hide unused"; hide.Checked = true; hide.AutoSize = true; hide.Margin = new Padding(0, Skin.S(6), Skin.S(12), 0); hide.CheckedChanged += delegate { Rebuild(true); };
-        top.Text = "Always on top"; top.AutoSize = true; top.Margin = new Padding(0, Skin.S(6), Skin.S(12), 0); top.CheckedChanged += delegate { TopMost = top.Checked; };
+        options.Text = "Options  \u25BE"; options.AutoSize = true; Flat(options); options.Click += delegate { ShowOptions(); }; optionMenu.ShowImageMargin = false; optionMenu.Renderer = new ToolStripProfessionalRenderer(new MenuColors());
         reset.Text = "Reset min/max"; copyButton.Text = "Copy specs"; saveButton.Text = "Save as text";
         foreach (Button b in nav.Concat(modes).Concat(new[] { reset, copyButton, saveButton })) { b.AutoSize = true; Flat(b); }
         copyButton.Visible = saveButton.Visible = false;
-        string[] navText = { "Sensors", "CPU", "Specs", "GPU", "Processes", "Games", "Live" }, modeText = { "Overall", "Cores", "Threads" };
-        for (int i = 0; i < 7; i++) { int n = i; nav[i].Text = navText[i]; nav[i].Click += delegate { SetView(n); }; if (i < 3) { modes[i].Text = modeText[i]; modes[i].Click += delegate { SetMode(n); }; } }
+        string[] navText = { "Sensors", "CPU", "Specs", "GPU", "Processes", "Games", "Live", "Network", "Home network", "Score" }, modeText = { "Overall", "Cores", "Threads" };
+        for (int i = 0; i < nav.Length; i++) { int n = i; nav[i].Text = navText[i]; nav[i].Click += delegate { SetView(n); }; if (i < 3) { modes[i].Text = modeText[i]; modes[i].Click += delegate { SetMode(n); }; } }
         FlowLayoutPanel tabs = new FlowLayoutPanel { Dock = DockStyle.Top, Height = Skin.S(42), Padding = new Padding(Skin.S(6), Skin.S(6), 0, 0), WrapContents = false };
-        tabs.Controls.AddRange(new[] { nav[6], nav[0], nav[1], nav[3], nav[4], nav[5], nav[2] }); top.Margin = new Padding(Skin.S(12), Skin.S(6), 0, 0); tabs.Controls.Add(top);
-        Drop(rateBox, "Update rate", Rates.Select(q => "Update every " + (q / 1000.0) + " s").ToArray(), Skin.S(150)); rateBox.Margin = new Padding(Skin.S(16), Skin.S(3), 0, 0); tabs.Controls.Add(rateBox);
+        tabs.Controls.AddRange(new[] { nav[6], nav[0], nav[1], nav[3], nav[4], nav[5], nav[7], nav[8], nav[9], nav[2] }); options.Margin = new Padding(Skin.S(16), Skin.S(3), 0, 0); tabs.Controls.Add(options);
+        Drop(rateBox, "Update rate", Rates.Select(q => "Update " + (q / 1000.0) + " s").ToArray(), Skin.S(110)); rateBox.Margin = new Padding(Skin.S(6), Skin.S(3), 0, 0); tabs.Controls.Add(rateBox);
         Drop(spanBox, "Graph length", Spans.Select(q => "Graph " + q + (q == 1 ? " minute" : " minutes")).ToArray(), Skin.S(130)); spanBox.Margin = new Padding(0, Skin.S(3), Skin.S(6), 0);
         rateBox.SelectedIndex = Math.Max(0, Array.IndexOf(Rates, Setting("Rate", 500))); spanBox.SelectedIndex = Math.Max(0, Array.IndexOf(Spans, Setting("GraphMinutes", 1)));
         rateBox.SelectedIndexChanged += delegate { SetRate(Rates[rateBox.SelectedIndex]); Remember("Rate", rate); }; spanBox.SelectedIndexChanged += delegate { SetSpan(); Remember("GraphMinutes", Spans[spanBox.SelectedIndex]); };
         copyButton.Click += delegate { CopySpecs(); }; saveButton.Click += delegate { SaveSpecs(); };
         reset.Click += delegate { local.Clear(); useLocal = true; if (snap != null) Accumulate(snap); grid.Invalidate(); };
-        bar.Controls.AddRange(new Control[] { find, hide, spanBox, reset, modes[0], modes[1], modes[2], copyButton, saveButton, overlayBox, preview, folder, alerts, styleBox });
+        bar.Controls.AddRange(barOrder = new Control[] { find, hide, spanBox, reset, modes[0], modes[1], modes[2], copyButton, saveButton, captureButton, keysButton, overlayBox, dataButton, preview, alerts, folder, styleBox, colorBox, siteBox, runSpeed, toSpeed, runScore, copyScore, runWei });
 
         grid.Dock = DockStyle.Fill; grid.VirtualMode = true; grid.ReadOnly = true; grid.AllowUserToAddRows = false; grid.AllowUserToDeleteRows = false; grid.AllowUserToResizeRows = false;
         grid.RowHeadersVisible = false; grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect; grid.MultiSelect = false; grid.BorderStyle = BorderStyle.None;
@@ -285,10 +316,10 @@ partial class Form1 : Form
         grid.KeyDown += delegate(object o, KeyEventArgs e) { if (e.KeyCode == Keys.Enter && grid.CurrentCell != null) { Toggle(grid.CurrentCell.RowIndex); e.Handled = true; } };
         grid.SelectionChanged += delegate { if (!rebuilding) { Row r = Current(); if (r != null && r.R != null) { selected = r.R.Id; graphs[r.H.Type.StartsWith("Gpu") ? 1 : 0].Id = selected; ShowGraph(); } } };
 
-        BuildPages(); StyleSpecs();
+        BuildPages(); BuildNet(); StyleSpecs();
         graphPanel.Dock = DockStyle.Bottom; graphPanel.Height = Skin.S(172); graphPanel.ColumnCount = 2; graphPanel.RowCount = 1; graphPanel.Padding = new Padding(Skin.S(6), Skin.S(6), Skin.S(6), 0);
         for (int i = 0; i < 2; i++) { graphPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50)); graphs[i].Data = hist; graphPanel.Controls.Add(new ElementHost { Dock = DockStyle.Fill, Margin = new Padding(Skin.S(3)), BackColor = Skin.Panel, AccessibleName = i == 0 ? "Left graph" : "Right graph", Child = graphs[i] }, i, 0); }
-        anim.Interval = 100; anim.Tick += delegate { showing = Visible && WindowState != FormWindowState.Minimized; foreach (Graph q in graphs) q.Live = showing && view == 0; if (cpuView != null) cpuView.Live = showing && view == 1; gpuView.Live = showing && view == 3; if (live.Model != null) for (int i = 0; i < 3; i++) styles[i].Live = showing && view == 6 && i == Skin.Style && snap != null; if (++beat % 4 == 0) OverlayTick(); }; anim.Start();
+        anim.Interval = 100; anim.Tick += delegate { showing = Visible && WindowState != FormWindowState.Minimized; foreach (Graph q in graphs) q.Live = showing && view == 0; if (cpuView != null) cpuView.Live = showing && view == 1; gpuView.Live = showing && view == 3; NetLive(); if (live.Model != null) for (int i = 0; i < styles.Length; i++) styles[i].Live = showing && view == 6 && i == Skin.Style && snap != null; if (++beat % 4 == 0) OverlayTick(); }; anim.Start();
         status.Dock = DockStyle.Bottom; status.Height = Skin.S(26); status.ForeColor = Skin.Muted; status.TextAlign = ContentAlignment.MiddleLeft; status.Padding = new Padding(Skin.S(8), 0, 0, 0);
 
         offline.Dock = DockStyle.Fill; offline.BackColor = Skin.Back;
@@ -298,7 +329,7 @@ partial class Form1 : Form
         offline.Resize += delegate { startSvc.Location = new Point((offline.Width - startSvc.Width) / 2, message.Height + Skin.S(14)); };
 
         try { cpuView = new CpuView(new CpuModel()); live.Model = cpuView.Model; cpuHost = new ElementHost { Dock = DockStyle.Fill, Visible = false, BackColor = Skin.Back, AccessibleName = "CPU usage graphs", Child = cpuView }; Controls.Add(cpuHost); } catch { nav[1].Visible = false; }
-        Controls.Add(liveHost); Controls.Add(gpuHost); Controls.Add(procGrid); Controls.Add(gamesPanel); Controls.Add(specGrid); Controls.Add(grid); Controls.Add(offline); Controls.Add(graphPanel); Controls.Add(status); Controls.Add(bar); Controls.Add(tabs); Controls.Add(head);
+        Controls.Add(liveHost); Controls.Add(gpuHost); Controls.Add(netHost); Controls.Add(healthHost); Controls.Add(scoreHost); Controls.Add(procGrid); Controls.Add(gamesPanel); Controls.Add(specGrid); Controls.Add(grid); Controls.Add(offline); Controls.Add(graphPanel); Controls.Add(status); Controls.Add(bar); Controls.Add(tabs); Controls.Add(head);
         offline.BringToFront(); grid.Visible = false;
 
         SetRate(Rates[rateBox.SelectedIndex]); SetSpan(); SetMode(0); SetView(live.Model == null ? 0 : 6); nav[6].Visible = live.Model != null;
@@ -308,15 +339,22 @@ partial class Form1 : Form
         }
         ContextMenuStrip menu = new ContextMenuStrip();
         menu.Items.Add("Open", null, delegate { Reveal(); });
-        ToolStripMenuItem auto = new ToolStripMenuItem("Open at sign-in"); auto.Checked = AutoStart(); auto.Click += delegate { SetAutoStart(!auto.Checked); auto.Checked = AutoStart(); };
-        menu.Items.Add(auto); menu.Items.Add(new ToolStripSeparator()); menu.Items.Add("Exit", null, delegate { Close(); });
+        ToolStripMenuItem auto = new ToolStripMenuItem("Start with Windows"); auto.Click += delegate { SetAutoStart(!AutoStart()); }; menu.Opening += delegate { auto.Checked = AutoStart(); };
+        menu.Items.Add(auto); menu.Items.Add(new ToolStripSeparator()); menu.Items.Add("Exit", null, delegate { Quit(); });
         tray.Icon = Icon; tray.Text = "PC Sensor Hub"; tray.ContextMenuStrip = menu; tray.Visible = true;
         tray.MouseClick += delegate(object o, MouseEventArgs e) { if (e.Button == MouseButtons.Left) Reveal(); };
 
-        if (startHidden) { WindowState = FormWindowState.Minimized; ShowInTaskbar = false; }
-        Resize += delegate { if (WindowState == FormWindowState.Minimized) { ShowInTaskbar = false; Hide(); } };
-        FormClosing += delegate { closing = true; if (game != null) EndGame(); SaveSession(); tray.Visible = false; };
-        Shown += delegate { if (startHidden) Hide(); };
+        mayShow = !startHidden;
+        Resize += delegate { if (WindowState == FormWindowState.Minimized && Visible && !revealing) Hide(); };
+        FormClosing += delegate(object o, FormClosingEventArgs e)
+        {
+            if (e.CloseReason == CloseReason.UserClosing && !quit && TestMode == 0 && Setting("CloseToTray", 1) == 1)
+            {
+                e.Cancel = true; Hide(); if (Setting("TrayTold", 0) == 0) { Remember("TrayTold", 1); tray.ShowBalloonTip(8000, "Still running", "PC Sensor Hub is in the tray. Right-click its icon to exit, or change this under Options.", ToolTipIcon.Info); }
+                return;
+            }
+            closing = true; speed.Stop(); bench.Stop(); if (game != null) EndGame(); SaveSession(); tray.Visible = false; };
+        
         IntPtr force = Handle;   // needed for BeginInvoke when starting hidden
         int dark = 1; DwmSetWindowAttribute(force, 20, ref dark, 4);
         new Thread(Loop) { IsBackground = true }.Start(); new Thread(Watch) { IsBackground = true }.Start();
@@ -324,13 +362,28 @@ partial class Form1 : Form
 
     static void Flat(Button b) { b.FlatStyle = FlatStyle.Flat; b.FlatAppearance.BorderColor = Skin.Line; b.BackColor = Skin.Panel; b.ForeColor = Skin.Text; b.Padding = new Padding(Skin.S(6), 0, Skin.S(6), 0); }
 
-    public void Reveal() { Show(); ShowInTaskbar = true; WindowState = FormWindowState.Normal; Activate(); }
+    bool mayShow = true, revealing;
+    [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int how);
+    protected override void SetVisibleCore(bool v) { base.SetVisibleCore(v && mayShow); }   // a hidden start stays hidden until the window is asked for
+    public void Reveal() { mayShow = revealing = true; try { Show(); if (WindowState == FormWindowState.Minimized) ShowWindow(Handle, 9); Activate(); } finally { revealing = false; } }
+    void Quit() { quit = true; Close(); }
+
+    public ContextMenuStrip ShowOptions()
+    {
+        optionMenu.Items.Clear(); optionMenu.BackColor = Skin.Panel; bool auto = AutoStart();
+        Option("Always on top", TopMost, true, delegate { TopMost = !TopMost; });
+        Option("Close button hides to the tray", Setting("CloseToTray", 1) == 1, true, delegate { Remember("CloseToTray", 1 - Setting("CloseToTray", 1)); });
+        Option("Start with Windows", auto, true, delegate { SetAutoStart(!auto); });
+        Option("Start hidden in the tray", Setting("StartHidden", 1) == 1, auto, delegate { Remember("StartHidden", 1 - Setting("StartHidden", 1)); SetAutoStart(true); });
+        optionMenu.Items.Add(new ToolStripSeparator()); Option("Exit", false, true, delegate { Quit(); }); optionMenu.Show(options, 0, options.Height); return optionMenu;
+    }
+    void Option(string text, bool on, bool can, Action act) { ToolStripMenuItem i = new ToolStripMenuItem((on ? "\u2713  " : "      ") + text) { ForeColor = on && can ? Skin.Accent : Skin.Text, BackColor = Skin.Panel, Enabled = can, Checked = on, AccessibleName = text + (on ? ", on" : "") }; i.Click += delegate { act(); }; optionMenu.Items.Add(i); }
 
     void Loop()
     {
         while (!closing)
         {
-            Stopwatch took = Stopwatch.StartNew(); bool live = showing; int pid = wantPid, every = live ? rate : pid != 0 && overlayPos > 0 && !overlayOff ? 1000 : 2000;
+            Stopwatch took = Stopwatch.StartNew(); bool live = showing; int pid = wantPid, every = live ? rate : pid != 0 && overlayPos > 0 && !overlayOff ? (Shows(5) ? 500 : 1000) : 2000;
             Snap s = null; try { s = Hub.Read(live || pid != 0 ? every : 0, pid); } catch { }
             if (closing) return;
             try { BeginInvoke((Action)delegate { Apply(s); }); } catch { return; }
@@ -478,7 +531,7 @@ partial class Form1 : Form
         if (cpuView != null && (tick.Interval != cpu || !tick.Enabled)) { cpuView.Model.Filled = 0; cpuView.Model.Seconds = cpu / 1000.0; tick.Interval = cpu; }
     }
 
-    void SetSpan() { gpuView.Span = Spans[spanBox.SelectedIndex] * 60000; foreach (LiveView q in styles) q.Span = Spans[spanBox.SelectedIndex] * 60000; foreach (Graph q in graphs) { q.Span = Spans[spanBox.SelectedIndex] * 60000; if (q.Live) q.Update(); } }
+    void SetSpan() { netView.Span = Spans[spanBox.SelectedIndex] * 60000; gpuView.Span = Spans[spanBox.SelectedIndex] * 60000; foreach (LiveView q in styles) q.Span = Spans[spanBox.SelectedIndex] * 60000; foreach (Graph q in graphs) { q.Span = Spans[spanBox.SelectedIndex] * 60000; if (q.Live) q.Update(); } }
 
     // test mode: windows can't print GPU-drawn graphs, so they are rendered and pasted in
     public void Shoot(string file)
@@ -486,14 +539,14 @@ partial class Form1 : Form
         using (Bitmap b = new Bitmap(Width, Height)) using (Graphics g = Graphics.FromImage(b))
         {
             DrawToBitmap(b, new Rectangle(0, 0, Width, Height));
-            foreach (ElementHost h in new[] { cpuHost, gpuHost, liveHost }.Concat(graphPanel.Controls.OfType<ElementHost>()).Where(h => h != null && h.Visible))
+            foreach (ElementHost h in new[] { cpuHost, gpuHost, liveHost, netHost, healthHost, scoreHost, view == 5 ? cutHost : null }.Concat(graphPanel.Controls.OfType<ElementHost>()).Where(h => h != null && h.Visible))
             {
                 System.Windows.Media.Imaging.RenderTargetBitmap t = new System.Windows.Media.Imaging.RenderTargetBitmap(h.Width, h.Height, 96 * Skin.Scale, 96 * Skin.Scale, System.Windows.Media.PixelFormats.Pbgra32);
                 t.Render(h.Child); System.Windows.Media.Imaging.PngBitmapEncoder e = new System.Windows.Media.Imaging.PngBitmapEncoder(); e.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(t));
                 using (MemoryStream m = new MemoryStream()) { e.Save(m); using (Image i = Image.FromStream(m)) { Point p = h.PointToScreen(Point.Empty); g.DrawImage(i, p.X - Left, p.Y - Top, h.Width, h.Height); } }
             }
-            b.Save(file); if (overlay != null) using (Bitmap c = new Bitmap(overlay.Width, overlay.Height)) { overlay.DrawToBitmap(c, new Rectangle(Point.Empty, c.Size)); c.Save(file + ".overlay.png"); }
-            Plots q = view == 1 ? (Plots)cpuView : view == 3 ? (Plots)gpuView : view == 6 ? (Plots)styles[Skin.Style] : graphs[0]; File.WriteAllText(file + ".txt", (q.Frames / q.Seconds).ToString("0.0") + " fps, longest gap " + q.Worst.ToString("0") + " ms, gaps over 30 ms: " + q.Slow + " of " + q.Frames);
+            b.Save(file); if (optionMenu.Visible) using (Bitmap c = new Bitmap(optionMenu.Width, optionMenu.Height)) { optionMenu.DrawToBitmap(c, new Rectangle(Point.Empty, c.Size)); c.Save(file + ".menu.png"); } if (overlay != null) using (Bitmap c = new Bitmap(overlay.Width, overlay.Height)) { overlay.DrawToBitmap(c, new Rectangle(Point.Empty, c.Size)); c.Save(file + ".overlay.png"); }
+            Plots q = view == 1 ? (Plots)cpuView : view == 3 ? (Plots)gpuView : view == 6 ? (Plots)styles[Skin.Style] : view == 7 ? (Plots)netView : view == 8 ? (Plots)healthView : view == 9 ? (Plots)scoreView : graphs[0]; File.WriteAllText(file + ".txt", (q.Frames / q.Seconds).ToString("0.0") + " fps, longest gap " + q.Worst.ToString("0") + " ms, gaps over 30 ms: " + q.Slow + " of " + q.Frames);
         }
     }
 
@@ -577,11 +630,12 @@ partial class Form1 : Form
     }
 
     static bool AutoStart() { using (RegistryKey k = Registry.CurrentUser.OpenSubKey(RunKey)) return k != null && k.GetValue(RunName) != null; }
-    static void SetAutoStart(bool on) { using (RegistryKey k = Registry.CurrentUser.CreateSubKey(RunKey)) { if (on) k.SetValue(RunName, "\"" + Application.ExecutablePath + "\" --tray"); else k.DeleteValue(RunName, false); } }
+    static void SetAutoStart(bool on) { using (RegistryKey k = Registry.CurrentUser.CreateSubKey(RunKey)) { if (on) k.SetValue(RunName, "\"" + Application.ExecutablePath + "\"" + (Setting("StartHidden", 1) == 1 ? " --tray" : "")); else k.DeleteValue(RunName, false); } }
 }
 
 static class App
 {
+    static void Later(int ms, Action a) { System.Windows.Forms.Timer w = new System.Windows.Forms.Timer { Interval = ms }; w.Tick += delegate { w.Stop(); a(); }; w.Start(); }
     [STAThread]
     static void Main(string[] args)
     {
@@ -589,9 +643,9 @@ static class App
         if (args.Length == 2 && args[0] == "--specs") { File.WriteAllText(args[1], Specs.ToText(Specs.Collect()), Encoding.UTF8); return; }
         if (args.Length >= 2 && args[0] == "--shot")   // test mode: save a picture of the window and exit
         {
-            Form1.TestMode = args.Contains("gametest") ? 2 : 1; Form1 f = new Form1(false); System.Windows.Forms.Timer t = new System.Windows.Forms.Timer { Interval = args.Contains("gametest") ? 55000 : 20000 };
+            Form1.TestMode = args.Contains("gametest") ? 2 : 1; Form1 f = new Form1(false); System.Windows.Forms.Timer t = new System.Windows.Forms.Timer { Interval = args.Contains("gametest") ? 55000 : args.Contains("speed") ? 32000 : args.Contains("wei") ? 140000 : args.Contains("score") ? 48000 : args.Contains("capture") ? 34000 : args.Contains("soak") ? 250000 : 20000 };
             t.Tick += delegate { t.Stop(); f.Shoot(args[1]); f.Close(); };
-            if (args.Length > 2) f.Shown += delegate { if (args[2].StartsWith("live")) { f.SetView(6); f.SetStyle(args[2][4] - '0'); } else if (args[2] == "main") f.SetView(0); else if (args[2] == "specs") f.SetView(2); else if (args[2] == "gpu") f.SetView(3); else if (args[2] == "procs") f.SetView(4); else if (args[2] == "games") f.SetView(5); else { f.SetView(1); f.SetMode(int.Parse(args[2])); } };
+            if (args.Length > 2) f.Shown += delegate { if (args[2].StartsWith("live")) { f.SetView(6); f.SetLook(args[2][4] - '0', args.Length > 3 && args[3][0] == 'c' ? args[3][1] - '0' : 0); if (args.Contains("soak")) f.Soak(args[1] + ".soak.txt"); } else if (args[2] == "main") f.SetView(0); else if (args[2] == "specs") f.SetView(2); else if (args[2] == "gpu") f.SetView(3); else if (args[2] == "procs") f.SetView(4); else if (args[2] == "games") f.SetView(5); else if (args[2] == "capture") f.CaptureTest(int.Parse(args[3])); else if (args[2] == "frames") f.SelfTest(args.Length > 3 ? int.Parse(args[3]) : 0); else if (args[2] == "options") Later(18000, delegate { f.ShowOptions(); }); else if (args[2] == "net") { f.SetView(7); if (args.Contains("libre")) f.UseSite(1); if (args.Contains("speed")) Later(3000, f.RunSpeed); } else if (args[2] == "health") f.SetView(8); else if (args[2] == "score") { f.SetView(9); if (args.Contains("wei")) Later(3000, f.RunWei); else Later(3000, f.RunScore); } else { f.SetView(1); f.SetMode(int.Parse(args[2])); } };
             t.Start(); Application.Run(f); return;
         }
         bool first;

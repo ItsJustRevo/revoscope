@@ -18,6 +18,15 @@ class HorizonView : LiveView
     double s = 1, ox, oy, spin; double[] shown; DrawingVisual back, front;
 
     Point At(double x, double y) { return new Point(ox + x * s, oy + y * s); }
+    readonly Dictionary<string, FormattedText> names = new Dictionary<string, FormattedText>();
+    readonly Dictionary<int, Point> spots = new Dictionary<int, Point>(); readonly Dictionary<int, int> leads = new Dictionary<int, int>();   // where each name is, and which of the core's bars it follows
+    // A bar around the ring. Bars that would sit behind the black hole are bent up over its edge, as gravity bends light.
+    void Bar(double a, double length, out Point from, out Point to)
+    {
+        double x = 318 * Math.Cos(a), y = 318 * Flat * Math.Sin(a) + Cy - 248, far = Math.Sqrt(x * x + y * y);
+        if (Math.Sin(a) >= 0 || far >= 196) { from = Orbit(318, a); to = Orbit(326 + length * 2.6, a); return; }
+        double dx = x / far, dy = y / far, reach = 204 + length * 0.75; from = At(Cx + 196 * dx, 248 + 196 * dy); to = At(Cx + reach * dx, 248 + reach * dy);
+    }
     Point Orbit(double r, double a) { return At(Cx + r * Math.Cos(a), Cy + r * Flat * Math.Sin(a)); }
     void Say(DrawingContext d, string t, double x, double y, double size, Brush b, bool semi, int align)   // y is the baseline, align 0 left, 1 centre, 2 right
     {
@@ -40,7 +49,7 @@ class HorizonView : LiveView
         {
             d.DrawRectangle(Back, null, new Rect(z));
             for (int i = 0; i < 90; i++) d.DrawEllipse(Fill(DC.FromArgb(150, 140, 175), (byte)(60 + i * 37 % 150)), null, new Point(i * 397 % 1213 / 1213.0 * z.Width, i * 211 % 487 / 487.0 * (z.Height - cards)), 0.9, 0.9);
-            RadialGradientBrush glow = new RadialGradientBrush(Color.FromArgb(120, 200, 100, 30), Color.FromArgb(0, 60, 20, 10)); glow.Freeze(); d.DrawEllipse(glow, null, At(Cx, 250), 330 * s, 250 * s);
+            RadialGradientBrush glow = new RadialGradientBrush(Hue(120, 200, 100, 30), Hue(0, 60, 20, 10)); glow.Freeze(); d.DrawEllipse(glow, null, At(Cx, 250), 330 * s, 250 * s);
             Pen guide = Stroke(DC.FromArgb(48, 39, 70), 1.5, false); d.DrawEllipse(null, guide, At(Cx, Cy), 586 * s, 586 * Flat * s); d.DrawEllipse(null, guide, At(Cx, Cy), 456 * s, 456 * Flat * s);
         }
         using (DrawingContext d = Layer()) { } back = Last;
@@ -65,10 +74,11 @@ class HorizonView : LiveView
                 Say(d, (k[i].Temp.HasValue ? k[i].Temp.Value.ToString("0") + " °C, " : "") + k[i].Detail, x, 486, 15, Soft, false, al);
             }
         }
-        if (cards > 0 && Cards.Count > 0) Deck(z, cards);
+        names.Clear(); spots.Clear(); if (cards > 0 && Cards.Count > 0) Deck(z, cards);
         Paint(0);
     }
-    static readonly Brush Soft = Fill(DC.FromArgb(217, 209, 230), 255), Gold = Fill(DC.FromArgb(255, 200, 130), 255), Quiet = Fill(DC.FromArgb(192, 183, 208), 255);
+    static Brush Shade { get { return Fill(DC.FromArgb(10, 8, 16), 190); } }
+    static Brush Soft { get { return Fill(DC.FromArgb(217, 209, 230), 255); } } static Brush Gold { get { return Fill(DC.FromArgb(255, 200, 130), 255); } } static Brush Quiet { get { return Fill(DC.FromArgb(192, 183, 208), 255); } }
 
 
     // four slabs leaning back, each with its own live graph
@@ -99,18 +109,32 @@ class HorizonView : LiveView
         using (DrawingContext b = back.RenderOpen()) using (DrawingContext f = front.RenderOpen())
         {
             b.DrawGeometry(null, Stroke(DC.FromArgb(150, 78, 24), 22 * s, false), Arc(262, false));
-            Pen flow = new Pen(Fill(DC.FromArgb(255, 214, 150), 170), 3 * s) { DashStyle = new DashStyle(new double[] { 9, 14, 3, 11 }, -spin * 3) }; flow.Freeze();
+            if (spin > 1e5) spin = 0; Pen flow = new Pen(Fill(DC.FromArgb(255, 214, 150), 170), 3 * s) { DashStyle = new DashStyle(new double[] { 9, 14, 3, 11 }, -spin * 3) }; flow.Freeze();
             Pen flowBack = new Pen(Fill(DC.FromArgb(230, 150, 70), 140), 3 * s) { DashStyle = new DashStyle(new double[] { 9, 14, 3, 11 }, spin * 3) }; flowBack.Freeze();
             b.DrawGeometry(null, flowBack, Arc(264, false)); f.DrawGeometry(null, flow, Arc(266, true));
             for (int k = 0; k < Model.Clusters.Count; k++)
             {
                 DC tint = Near[k % Near.Length];
-                foreach (Thr t in Model.Clusters[k].C.SelectMany(c => c.T))
+                foreach (CoreInfo core in Model.Clusters[k].C)
+                {
+                double most = -1; int lead, nth = 0; leads.TryGetValue(core.Number, out lead); if (lead >= core.T.Count) lead = 0; int from = i;
+                for (int w = 0; w < core.T.Count; w++) if (shown[from + w] > shown[from + lead] + 5) lead = w; leads[core.Number] = lead;   // changes bars only for a clearly busier one
+                Point q0 = new Point(), q1 = new Point(); double mid = 0;
+                foreach (Thr t in core.T)
                 {
                     double go = double.IsNaN(t.Use) ? 0 : t.Use; shown[i] += (go - shown[i]) * ease; double v = shown[i], a = (90 + 180.0 / n + i * 360.0 / n) * Math.PI / 180, depth = (Math.Sin(a) + 1) / 2;
                     DC c = Mix(Mix(tint, Dark, (1 - depth) * 0.45 + (1 - Math.Min(1, v / 25)) * 0.35), White, Math.Max(0, (v - 55) / 45) * 0.8);
                     double wide = Math.Min(17, 544.0 / n) * (0.72 + 0.28 * depth) * s;
-                    (Math.Sin(a) < 0 ? b : f).DrawLine(Stroke(c, wide, true), Orbit(318, a), Orbit(326 + v * 2.6, a)); i++;
+                    Point p0, p1; Bar(a, v, out p0, out p1); (Math.Sin(a) < 0 ? b : f).DrawLine(Stroke(c, wide, true), p0, p1); if (nth++ == lead) { q0 = p0; q1 = p1; mid = a; most = v; } i++;
+                }
+                if (n > 72 && core.Number % 2 == 1) continue;   // too crowded to name every core
+                // the name rides just past the tip of the core's busiest bar, and brightens with it
+                string label = CoreName(Model.Clusters[k], core) + (core.Clock > 0 && n <= 40 ? "  " + Clock1(core, false) + "G" : ""); FormattedText name; if (!names.TryGetValue(k + label, out name)) names[k + label] = name = Make(label, Math.Max(10, 14 * s), Fill(Mix(tint, White, 0.55), 255), true);
+                double ux = q1.X - q0.X, uy = q1.Y - q0.Y, ul = Math.Max(0.01, Math.Sqrt(ux * ux + uy * uy)), off = Math.Min(17, 544.0 / n) * s * 0.5 + 5; ux /= ul; uy /= ul;
+                Point goal = new Point(q1.X + ux * (off + name.Width / 2 + 3), q1.Y + uy * (off + name.Height / 2)), at; if (!spots.TryGetValue(core.Number, out at)) at = goal; double glide = dt <= 0 ? 0 : 1 - Math.Exp(-dt * 9);
+                at = new Point(at.X + (goal.X - at.X) * glide, at.Y + (goal.Y - at.Y) * glide); spots[core.Number] = at;
+                DrawingContext on = Math.Sin(mid) < 0 ? b : f; on.PushOpacity(0.62 + 0.13 * (Math.Sin(mid) + 1) / 2 + 0.25 * Math.Min(1, most / 25));
+                on.DrawRoundedRectangle(Shade, null, new Rect(at.X - name.Width / 2 - 4, at.Y - name.Height / 2, name.Width + 8, name.Height), 5, 5); on.DrawText(name, new Point(at.X - name.Width / 2, at.Y - name.Height / 2)); on.Pop();
                 }
             }
         }

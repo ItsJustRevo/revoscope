@@ -10,7 +10,7 @@ using System.Text;
 
 class FrameWatch
 {
-    struct Frame { public double At, Ms, Lag, Input, Cpu, Gpu; }
+    struct Frame { public double T, At, Ms, Lag, Input, Cpu, Gpu; }
     const string Session = "PCSensorHubFrames";
     readonly object gate = new object(); readonly Queue<Frame> recent = new Queue<Frame>();
     readonly int[] hist = new int[5001];   // whole session, 0.1 ms steps
@@ -64,7 +64,7 @@ class FrameWatch
             string chain = Text(c, "SwapChainAddress"); int n; chains.TryGetValue(chain, out n); chains[chain] = n + 1;
             if (chains.Values.Max() > n + 1) return;   // follow the busiest swap chain only
             double ms = Num(c, "MsBetweenPresents"); if (double.IsNaN(ms) || ms <= 0) return;
-            Frame f = new Frame { At = clock.Elapsed.TotalSeconds, Ms = ms, Input = Num(c, "MsAllInputToPhotonLatency"), Cpu = Num(c, "MsCPUBusy"), Gpu = Num(c, "MsGPUBusy") };
+            Frame f = new Frame { T = Num(c, "TimeInMs"), At = clock.Elapsed.TotalSeconds, Ms = ms, Input = Num(c, "MsAllInputToPhotonLatency"), Cpu = Num(c, "MsCPUBusy"), Gpu = Num(c, "MsGPUBusy") };
             f.Lag = Num(c, "TimeInMs") - Num(c, "CPUStartTimeInMs") + Num(c, "MsUntilDisplayed");
             recent.Enqueue(f); while (recent.Count > 20000 || recent.Peek().At < f.At - 30) recent.Dequeue();
             string m = Text(c, "PresentMode"); int k; modes.TryGetValue(m, out k); modes[m] = k + 1; mode = m;
@@ -80,6 +80,28 @@ class FrameWatch
     static string V(double d) { return double.IsNaN(d) || double.IsInfinity(d) ? "null" : Math.Round(d, 2).ToString(CultureInfo.InvariantCulture); }
     static double Mean(IEnumerable<double> x) { double s = 0; int n = 0; foreach (double v in x) if (!double.IsNaN(v) && v < 1000) { s += v; n++; } return n == 0 ? double.NaN : s / n; }
 
+    // the last 10 seconds in 50 ms steps, oldest first: shortest and longest frame of each step, so no spike gets lost. 0 = no frame.
+    const int Steps = 200; const double Step = 50;
+    static string Graph(Frame[] a)
+    {
+        double end = double.NaN; for (int i = a.Length - 1; i >= 0 && double.IsNaN(end); i--) end = a[i].T; if (double.IsNaN(end)) return "[]";
+        long first = (long)Math.Floor(end / Step) - Steps; double[] lo = new double[Steps], hi = new double[Steps];
+        for (int i = a.Length - 1; i >= 0; i--)
+        {
+            if (double.IsNaN(a[i].T)) continue; long k = (long)Math.Floor(a[i].T / Step) - first; if (k < 0) break; if (k >= Steps) continue;
+            if (hi[k] == 0 || a[i].Ms < lo[k]) lo[k] = a[i].Ms; if (a[i].Ms > hi[k]) hi[k] = a[i].Ms;
+        }
+        StringBuilder b = new StringBuilder("["); for (int i = 0; i < Steps; i++) { if (i > 0) b.Append(','); b.Append(lo[i].ToString("0.#", CultureInfo.InvariantCulture)).Append(',').Append(hi[i].ToString("0.#", CultureInfo.InvariantCulture)); } return b.Append(']').ToString();
+    }
+
+    // every frame of the last 8 seconds, so a client that asks at least that often can keep them all. 14 bytes a frame.
+    string Raw(double now)
+    {
+        Frame[] a = recent.Where(f => f.At > now - 8).ToArray(); MemoryStream m = new MemoryStream(a.Length * 14); BinaryWriter w = new BinaryWriter(m);
+        foreach (Frame f in a) { w.Write((uint)(double.IsNaN(f.T) ? 0 : f.T * 10)); foreach (double v in new[] { f.Ms, f.Input, f.Lag, f.Gpu, f.Cpu }) w.Write(double.IsNaN(v) || v < 0 ? ushort.MaxValue : (ushort)Math.Min(65534, v * 100)); }
+        return "{\"first\":" + (count - a.Length) + ",\"data\":\"" + Convert.ToBase64String(m.ToArray()) + "\"}";
+    }
+
     public string Json()
     {
         lock (gate)
@@ -92,7 +114,7 @@ class FrameWatch
             string main = modes.Count == 0 ? "" : modes.OrderByDescending(m => m.Value).First().Key;
             return "{\"pid\":" + pid + ",\"fps\":" + V(1000 / ms) + ",\"ms\":" + V(ms) + ",\"low\":" + V(low) + ",\"input\":" + V(Mean(a.Where(f => f.At > now - 3).Select(f => f.Input))) + ",\"lag\":" + V(Mean(last.Select(f => f.Lag)))
                 + ",\"cpu\":" + V(Mean(last.Select(f => f.Cpu))) + ",\"gpu\":" + V(Mean(last.Select(f => f.Gpu))) + ",\"mode\":\"" + mode.Replace("\"", "") + "\",\"s_mode\":\"" + main.Replace("\"", "") + "\",\"s_frames\":" + count
-                + ",\"s_fps\":" + V(count == 0 ? double.NaN : 1000 * count / sum) + ",\"s_low\":" + V(sessionLow) + ",\"s_stutters\":" + stutters + ",\"s_input\":" + V(inputs == 0 ? double.NaN : inputSum / inputs) + ",\"s_lag\":" + V(lags == 0 ? double.NaN : lagSum / lags) + "}";
+                + ",\"s_fps\":" + V(count == 0 ? double.NaN : 1000 * count / sum) + ",\"s_low\":" + V(sessionLow) + ",\"s_stutters\":" + stutters + ",\"s_input\":" + V(inputs == 0 ? double.NaN : inputSum / inputs) + ",\"s_lag\":" + V(lags == 0 ? double.NaN : lagSum / lags) + ",\"graph\":" + Graph(a) + ",\"rec\":" + Raw(now) + "}";
         }
     }
 }

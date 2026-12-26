@@ -119,7 +119,7 @@ static class GameFinder
 
 class FrameStats
 {
-    public int Pid; public double? Fps, Ms, Low, Input, Lag, Cpu, Gpu, SFps, SLow, SInput, SLag; public string Mode = "", SMode = ""; public long SFrames, SStutters;
+    public int Pid; public double? Fps, Ms, Low, Input, Lag, Cpu, Gpu, SFps, SLow, SInput, SLag; public string Mode = "", SMode = ""; public long SFrames, SStutters; public long RecFirst; public byte[] Rec = new byte[0]; public double[] Graph = new double[0];   // shortest and longest frame of every 50 ms
     public string Limit { get { return !Ms.HasValue || !Gpu.HasValue ? "" : Gpu.Value > Ms.Value * 0.88 ? "GPU" : "CPU or cap"; } }
 }
 
@@ -128,7 +128,7 @@ class Session
     class Agg { public double Max = double.MinValue, Sum; public int N; }
     readonly Dictionary<string, Agg> data = new Dictionary<string, Agg>(); readonly List<string> order = new List<string>();
     public Game Game; public DateTime End; public FrameStats Last; public double? MemBefore, MemAfter; public bool Overlay;
-    public static readonly string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "PC Sensor Hub", "Sessions");
+    public readonly Recording Rec = new Recording(); public static string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "PC Sensor Hub", "Sessions");
 
     public void Add(string name, string type, double? v)
     {
@@ -143,7 +143,7 @@ class Session
     {
         TimeSpan t = End - Game.Start; StringBuilder b = new StringBuilder();
         b.AppendLine(Game.Name); b.AppendLine(Game.Start.ToString("d MMM yyyy, h:mm tt") + " to " + End.ToString("h:mm tt") + " (" + (t.TotalHours >= 1 ? (int)t.TotalHours + " h " : "") + t.Minutes + " min)"); b.AppendLine();
-        b.AppendLine("PERFORMANCE (includes menus and loading)");
+        b.AppendLine("PERFORMANCE (whole session, includes menus and loading)");
         if (Last == null || Last.SFrames < 100) b.AppendLine("  No frame data was captured.");
         else
         {
@@ -161,9 +161,10 @@ class Session
     }
     static void Row(StringBuilder b, string a, string c, string d, string pad = "  ") { b.AppendLine((pad + a).PadRight(28) + c.PadRight(16) + d); }
 
+    public string FileName { get { return Game.Start.ToString("yyyy-MM-dd HHmm") + " " + string.Concat(Game.Name.Where(c => char.IsLetterOrDigit(c) || c == ' ' || c == '-')); } }
     public string Save()
     {
-        Directory.CreateDirectory(Folder); string n = Game.Start.ToString("yyyy-MM-dd HHmm") + " " + string.Concat(Game.Name.Where(c => char.IsLetterOrDigit(c) || c == ' ' || c == '-')) + ".txt";
+        Directory.CreateDirectory(Folder); string n = FileName + ".txt"; if (Rec.Count > 100) { Rec.Name = Game.Name; Rec.SaveFrames(Path.Combine(Folder, FileName + ".frames")); }
         string f = Path.Combine(Folder, n); File.WriteAllText(f, Text(), Encoding.UTF8); return f;
     }
 }
@@ -171,7 +172,7 @@ class Session
 class Overlay : Form
 {
     public class Line { public string Name, Value; public int Heat; }
-    List<Line> lines = new List<Line>(); readonly Font name = new Font("Segoe UI", 9f), value = new Font("Segoe UI Semibold", 11f);
+    List<Line> lines = new List<Line>(); double[] graph; int Extra { get { return graph == null ? 0 : Skin.S(66); } } readonly Font name = new Font("Segoe UI", 9f), value = new Font("Segoe UI Semibold", 11f);
     [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int t, uint f);
     public Overlay() { FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual; BackColor = Color.FromArgb(12, 14, 18); Opacity = 0.82; DoubleBuffered = true; Text = "PC Sensor Hub overlay"; }
     [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
@@ -195,7 +196,7 @@ class Overlay : Form
     protected override bool ShowWithoutActivation { get { return true; } }
     protected override CreateParams CreateParams { get { CreateParams c = base.CreateParams; c.ExStyle |= 0x80000 | 0x20 | 0x80 | 0x08000000 | 8; return c; } }   // layered, click-through, tool window, never takes focus, on top
 
-    public void Set(List<Line> l) { lines = l; Size s = new Size(Skin.S(236), Skin.S(12) + l.Count * Skin.S(22)); if (Size != s) Size = s; Invalidate(); }
+    public void Set(List<Line> l, double[] g) { lines = l; graph = g; Size s = new Size(Skin.S(236), Skin.S(12) + l.Count * Skin.S(22) + Extra); if (Size != s) Size = s; Invalidate(); }
     public void Place(IntPtr game, int where, Point custom)   // 1 top left, 2 top right, 3 bottom left, 4 bottom right, 5 other screen, 6 custom
     {
         if (Dragging) return;
@@ -216,6 +217,26 @@ class Overlay : Form
         {
             TextRenderer.DrawText(e.Graphics, l.Name, name, new Rectangle(Skin.S(10), y, Width / 2, h), Color.FromArgb(178, 186, 200), f);
             TextRenderer.DrawText(e.Graphics, l.Value, value, new Rectangle(Skin.S(80), y, Width - Skin.S(90), h), Skin.ForHeat(l.Heat), f | TextFormatFlags.Right); y += h;
+        }
+        if (graph != null) Frames(e.Graphics, new Rectangle(Skin.S(10), y + Skin.S(4), Width - Skin.S(20), Skin.S(56)));
+    }
+    void Frames(Graphics g, Rectangle r)
+    {
+        TextFormatFlags f = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix; Color dim = Color.FromArgb(178, 186, 200); int n = graph.Length / 2;
+        using (Pen p = new Pen(Color.FromArgb(58, 64, 76))) { g.DrawLine(p, r.Left, r.Top, r.Right, r.Top); g.DrawLine(p, r.Left, r.Bottom, r.Right, r.Bottom); }
+        double[] tops = Enumerable.Range(0, n).Select(i => graph[i * 2 + 1]).Where(v => v > 0).OrderBy(v => v).ToArray();
+        using (Font small = new Font("Segoe UI", 7.5f))
+        {
+            if (tops.Length < 2) { TextRenderer.DrawText(g, "Frame times show here in a game", small, new Rectangle(r.X, r.Y, r.Width, r.Height), dim, f | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter); return; }
+            float pa = 0, pb = 0; bool seen = false; double mid = tops[tops.Length / 2], hi = Math.Max(mid * 2, Math.Min(tops[tops.Length - 1] * 1.1, mid * 5)); hi = hi <= 10 ? 10 : hi <= 20 ? 20 : hi <= 34 ? 34 : hi <= 50 ? 50 : hi <= 100 ? 100 : Math.Ceiling(hi / 100) * 100;
+            using (Pen ok = new Pen(Color.FromArgb(111, 221, 225), Math.Max(1f, r.Width / (float)n))) using (Pen bad = new Pen(Skin.Hot, Math.Max(1.5f, r.Width / (float)n)))
+                for (int i = 0; i < n; i++)
+                {
+                    double lo = graph[i * 2], top = graph[i * 2 + 1]; if (top <= 0) continue; float x = r.Left + (i + 0.5f) * r.Width / n, a = (float)(r.Bottom - Math.Min(1, top / hi) * r.Height), b = (float)(r.Bottom - Math.Min(1, lo / hi) * r.Height);
+                    float a0 = a, b0 = b; if (seen) { if (b < pa) b = pa; if (a > pb) a = pb; } pa = a0; pb = b0; seen = true;   // reach the previous step, so it reads as one line
+                    g.DrawLine(top > 20 && top > mid * 2.2 ? bad : ok, x, a, x, Math.Max(b, a + 1.5f));
+                }
+            TextRenderer.DrawText(g, hi.ToString("0") + " ms", small, new Point(r.Left, r.Top + 1), dim, f); TextRenderer.DrawText(g, "last 10 s", small, new Rectangle(r.X, r.Top + 1, r.Width, Skin.S(14)), dim, f | TextFormatFlags.Right);
         }
     }
 }

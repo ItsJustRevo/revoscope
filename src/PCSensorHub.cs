@@ -17,8 +17,8 @@ using System.Threading;
 using LibreHardwareMonitor.Hardware;
 using Microsoft.Win32;
 
-[assembly: AssemblyVersion("1.7.0.0")]
-[assembly: AssemblyTitle("PCSensorHub")]
+[assembly: AssemblyVersion("1.12.0.0")]
+[assembly: AssemblyTitle("PC Sensor Hub service")]
 
 class Stat { public double Min = double.MaxValue, Max = double.MinValue, Sum, N; }
 
@@ -109,7 +109,7 @@ class Poller
     string Build(List<IHardware> all, double pollCost)
     {
         StringBuilder b = new StringBuilder(65536);
-        b.Append("{\"ready\":true,\"version\":\"1.7.0\",\"library\":").Append(Q("LibreHardwareMonitorLib " + typeof(Computer).Assembly.GetName().Version));
+        b.Append("{\"ready\":true,\"version\":\"1.12.0\",\"library\":").Append(Q("LibreHardwareMonitorLib " + typeof(Computer).Assembly.GetName().Version));
         b.Append(",\"pawnio\":").Append(Q(PawnIoVersion()));
         b.Append(",\"started_ms\":").Append(Ms(started)).Append(",\"updated_ms\":").Append(Ms(DateTime.UtcNow));
         b.Append(",\"polling_ms\":").Append(PollMs).Append(",\"poll_cost_ms\":").Append(Num(pollCost));

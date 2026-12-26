@@ -48,7 +48,7 @@ class Hist
 
 abstract class Plots : FrameworkElement
 {
-    readonly List<Visual> kids = new List<Visual>(); readonly TranslateTransform shift = new TranslateTransform();
+    readonly List<Visual> kids = new List<Visual>(); TranslateTransform shift = new TranslateTransform();
     double anchor, width = 1; TimeSpan last; bool live;
     public int Frames, Slow; public double Worst, Seconds; TimeSpan began;   // read by test mode, skips the first 5 seconds
     protected double SpanMs = 60000, DelayMs = 700;
@@ -61,7 +61,13 @@ abstract class Plots : FrameworkElement
     protected DrawingVisual Last;   // the layer opened most recently
     protected virtual void Tick(double seconds) { }   // called every frame
 
-    protected static Brush Fill(DC c, byte alpha) { SolidColorBrush b = new SolidColorBrush(Color.FromArgb(alpha, c.R, c.G, c.B)); b.Freeze(); return b; }
+    protected virtual bool Tones { get { return false; } }   // true where the chosen color scheme recolors the drawing
+    static readonly Dictionary<int, Brush> brushes = new Dictionary<int, Brush>();
+    protected static Brush Fill(DC c, byte alpha)
+    {
+        c = Skin.Tone(c); int key = alpha << 24 | c.R << 16 | c.G << 8 | c.B; Brush had; if (brushes.TryGetValue(key, out had)) return had; if (brushes.Count > 6000) brushes.Clear();
+        SolidColorBrush b = new SolidColorBrush(Color.FromArgb(alpha, c.R, c.G, c.B)); b.Freeze(); return brushes[key] = b;
+    }
     static Pen Line(DC c, double w) { Pen p = new Pen(Fill(c, 255), w) { LineJoin = PenLineJoin.Round }; p.Freeze(); return p; }
 
     protected override int VisualChildrenCount { get { return kids.Count; } }
@@ -76,16 +82,18 @@ abstract class Plots : FrameworkElement
     void Frame(object o, EventArgs e)
     {
         TimeSpan t = ((RenderingEventArgs)e).RenderingTime; if ((t - last).TotalMilliseconds < 10) return;   // 60 fps on a 60 Hz screen, about 70 to 85 on faster ones
-        double gap = (t - last).TotalMilliseconds; if (began == TimeSpan.Zero) began = t; Seconds = (t - began).TotalSeconds - 5; if (Seconds > 0) { Frames++; Worst = Math.Max(Worst, gap); if (gap > 30) Slow++; } last = t; Slide(); Tick(Math.Max(0.001, Math.Min(0.1, gap / 1000)));
+        double gap = (t - last).TotalMilliseconds; if (began == TimeSpan.Zero) began = t; Seconds = (t - began).TotalSeconds - 5; if (Seconds > 0) { Frames++; Worst = Math.Max(Worst, gap); if (gap > 30) Slow++; } last = t; Slide(); Skin.Toning = Tones; try { Tick(Math.Max(0.001, Math.Min(0.1, gap / 1000))); } finally { Skin.Toning = false; }
     }
     // shown slightly in the past, so the next reading is already known and the line glides instead of jumping
     void Slide() { shift.X = width * (1 - (Clock.Now - DelayMs - anchor) / SpanMs); }
 
     public void Update()
     {
-        foreach (Visual v in kids) RemoveVisualChild(v); kids.Clear();
+        foreach (Visual v in kids)   // let go of the scrolling too, or every old line keeps being moved for as long as the app runs
+        { RemoveVisualChild(v); ContainerVisual box = v as ContainerVisual; if (box != null && !(v is DrawingVisual)) { foreach (Visual k in box.Children) { DrawingVisual line = k as DrawingVisual; if (line != null) line.Transform = null; } box.Children.Clear(); } }
+        kids.Clear(); shift = new TranslateTransform();
         if (ActualWidth < 40 || ActualHeight < 40) return;
-        anchor = Clock.Now; Draw(new Size(ActualWidth, ActualHeight)); Slide();
+        anchor = Clock.Now; Skin.Toning = Tones; try { Draw(new Size(ActualWidth, ActualHeight)); } finally { Skin.Toning = false; } Slide();
     }
     protected abstract void Draw(Size s);
 

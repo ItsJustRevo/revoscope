@@ -13,15 +13,16 @@ using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-[assembly: AssemblyVersion("1.7.0.0")]
+[assembly: AssemblyVersion("1.12.0.0")]
 [assembly: AssemblyTitle("PC Sensor Hub Setup")]
 [assembly: AssemblyProduct("PC Sensor Hub")]
 
 static class Core
 {
-    public const string Version = "1.7.0", Svc = "PCSensorHub", App = "PC Sensor Hub";
+    public const string Version = "1.12.0", Svc = "PCSensorHub", App = "PC Sensor Hub";
     const string Arp = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\PCSensorHub", Own = @"SOFTWARE\PCSensorHub";
     public static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "PCSensorHub");
+    static readonly string SvcExe = Path.Combine(Dir, "PCSensorHub.Service.exe"), OldExe = Path.Combine(Dir, "PCSensorHub.exe");   // named PCSensorHub.exe before 1.12
     static string Exe { get { return Path.Combine(Dir, App + ".exe"); } }
     static string Lnk(Environment.SpecialFolder f) { return Path.Combine(Environment.GetFolderPath(f), App + ".lnk"); }
     static RegistryKey Hklm() { return RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64); }
@@ -52,7 +53,8 @@ static class Core
         using (RegistryKey r = Hklm()) using (RegistryKey k = r.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\" + Svc))
         {
             if (k == null) return false;
-            if (Convert.ToString(k.GetValue("ImagePath")).IndexOf(Path.Combine(Dir, "PCSensorHub.exe"), StringComparison.OrdinalIgnoreCase) < 0)
+            string path = Convert.ToString(k.GetValue("ImagePath"));
+            if (path.IndexOf(SvcExe, StringComparison.OrdinalIgnoreCase) < 0 && path.IndexOf(OldExe, StringComparison.OrdinalIgnoreCase) < 0)
                 throw new Exception("A different service named " + Svc + " already exists. Nothing was changed.");
             return true;
         }
@@ -90,8 +92,9 @@ static class Core
         }
 
         say("Setting up the service...");
-        if (!ServiceExists()) Sc("create " + Svc + " binPath= \"\\\"" + Path.Combine(Dir, "PCSensorHub.exe") + "\\\"\" start= auto DisplayName= \"" + App + "\"");
-        else Sc("config " + Svc + " start= auto");
+        if (!ServiceExists()) Sc("create " + Svc + " binPath= \"\\\"" + SvcExe + "\\\"\" start= auto DisplayName= \"" + App + "\"");
+        else Sc("config " + Svc + " binPath= \"\\\"" + SvcExe + "\\\"\" start= auto");
+        foreach (string f in new[] { OldExe, OldExe + ".config" }) for (int i = 0; i < 10 && File.Exists(f); i++) try { File.Delete(f); } catch (IOException) { Thread.Sleep(500); } catch (UnauthorizedAccessException) { Thread.Sleep(500); }
         Sc("description " + Svc + " \"Reads hardware sensors for PC Sensor Hub. Read-only.\"");
         Sc("failure " + Svc + " reset= 86400 actions= restart/5000/restart/30000//0");
         Sc("start " + Svc);

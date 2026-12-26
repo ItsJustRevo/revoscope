@@ -1,4 +1,4 @@
-// PC Sensor Hub - what every Live page style shares, plus two of the three styles: Inside the chip and Instrument cluster.
+// PC Sensor Hub - what every Live page style shares, plus the Instrument cluster style.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -10,7 +10,7 @@ using DC = System.Drawing.Color;
 class LiveData
 {
     public CpuModel Model; public Hist Data; public List<LiveCard> Cards = new List<LiveCard>(); public string Head = "", MidId = "use", MidType = "Load";
-    public string[] Cpu = { "-", "", "" }, Gpu = { "-", "", "" }, Middle = { "", "", "" }; public double CpuT = double.NaN, GpuT = double.NaN, HotT = double.NaN, MemT = double.NaN; public string CpuId, GpuId, HotId;
+    public string[] Cpu = { "-", "", "" }, Gpu = { "-", "", "" }, Middle = { "", "", "" }; public double CpuT = double.NaN, GpuT = double.NaN, HotT = double.NaN, MemT = double.NaN, GpuUse = double.NaN, GpuClock = double.NaN; public string CpuId, GpuId, HotId;
 }
 
 abstract class LiveView : Plots
@@ -27,13 +27,43 @@ abstract class LiveView : Plots
     public int Delay { set { DelayMs = value; } }
     protected static DC Mix(DC a, DC b, double t) { return DC.FromArgb((int)(a.R + (b.R - a.R) * t), (int)(a.G + (b.G - a.G) * t), (int)(a.B + (b.B - a.B) * t)); }
     protected static Brush Solid(int r, int g, int b) { return Fill(DC.FromArgb(r, g, b), 255); }
-    protected static Pen Stroke(DC c, double w, bool round) { Pen p = new Pen(Fill(c, 255), w); if (round) p.StartLineCap = p.EndLineCap = PenLineCap.Round; p.Freeze(); return p; }
+    protected override bool Tones { get { return Skin.Scheme > 0; } }
+    protected static Color Hue(int a, int r, int g, int b) { DC c = Skin.Tone(DC.FromArgb(r, g, b)); return Color.FromArgb((byte)Math.Max(0, Math.Min(255, a)), c.R, c.G, c.B); }
+    protected static Color Hue(int r, int g, int b) { return Hue(255, r, g, b); }
+    protected static string Clock1(CoreInfo c, bool unit) { return c.Clock <= 0 ? "" : (c.Clock / 1000).ToString("0.0") + (unit ? " GHz" : ""); }
+    protected string GpuMhz { get { return double.IsNaN(D.GpuClock) ? "" : D.GpuClock.ToString("#,0") + " MHz"; } }
+    static readonly Dictionary<long, Pen> pens = new Dictionary<long, Pen>();
+    protected static Pen Stroke(DC c, double w, bool round)
+    {
+        c = DC.FromArgb(c.A, Skin.Tone(c)); long key = (long)(uint)c.ToArgb() | (long)(Math.Min(511, w) * 32) << 32 | (round ? 1L << 50 : 0); Pen had; if (pens.TryGetValue(key, out had)) return had; if (pens.Count > 6000) pens.Clear(); bool tone = Skin.Toning; Skin.Toning = false; try { return pens[key] = NewPen(c, w, round); } finally { Skin.Toning = tone; }
+    }
+    static Pen NewPen(DC c, double w, bool round) { Pen p = new Pen(Fill(c, c.A), w); if (round) p.StartLineCap = p.EndLineCap = PenLineCap.Round; p.Freeze(); return p; }
     protected static Geometry Poly(params double[] p) { StreamGeometry g = new StreamGeometry(); using (StreamGeometryContext c = g.Open()) { c.BeginFigure(new Point(p[0], p[1]), true, true); for (int i = 2; i < p.Length; i += 2) c.LineTo(new Point(p[i], p[i + 1]), true, false); } g.Freeze(); return g; }
-    protected static FormattedText Make(string t, double size, Brush b, bool semi) { return new FormattedText(t ?? "", CultureInfo.CurrentCulture, FlowDirection.LeftToRight, new Typeface(semi ? "Segoe UI Semibold" : "Segoe UI"), size, b, null, TextFormattingMode.Display, Skin.Scale); }
+    protected static string Family;   // set while a style draws in another font
+    static readonly Typeface Plain = new Typeface("Segoe UI"), Semi1 = new Typeface("Segoe UI Semibold");
+    protected static string Deg(double v) { return double.IsNaN(v) ? "-" : v.ToString("0") + "°"; }
+    protected static FormattedText Make(string t, double size, Brush b, bool semi) { return new FormattedText(t ?? "", CultureInfo.CurrentCulture, FlowDirection.LeftToRight, Family == null ? semi ? Semi1 : Plain : new Typeface(new FontFamily(Family), FontStyles.Normal, semi ? FontWeights.Bold : FontWeights.Normal, FontStretches.Normal), size, b, null, TextFormattingMode.Display, Skin.Scale); }
     protected static void Put(DrawingContext d, string t, double x, double y, double size, Brush b, bool semi, int align)   // y is the baseline, align 0 left, 1 centre, 2 right
     {
         FormattedText f = Make(t, size, b, semi); d.DrawText(f, new Point(Math.Round(x - (align == 1 ? f.Width / 2 : align == 2 ? f.Width : 0)), Math.Round(y - f.Baseline)));
     }
+    // C0, C1... or P0 and E0 on chips with two kinds of core
+    protected static string CoreName(Cluster k, CoreInfo c) { return k.Name.StartsWith("P-") ? "P" + k.C.IndexOf(c) : k.Name.StartsWith("E-") ? "E" + k.C.IndexOf(c) : k.Name.StartsWith("Low") ? "L" + k.C.IndexOf(c) : "C" + c.Number; }
+
+    // CPU, GPU and hot spot temperatures on one shared scale, so a higher line always means hotter
+    protected void Temps(Rect a, DC cpu, DC gpu, DC hot, DC grid, Brush soft)
+    {
+        string[] ids = { D.CpuId, D.GpuId, D.HotId }, names = { "CPU", "GPU", "Hot spot" }; double[] now = { D.CpuT, D.GpuT, D.HotT }; DC[] c = { cpu, gpu, hot }; if (Skin.Scheme > 0) { bool second = Skin.Style == 3 || Skin.Style == 4; c = new[] { Skin.Key(1), Skin.Key(second ? 2 : 3), Skin.Key(second ? 3 : 2) }; }   // always three different colors
+        Rect r = new Rect(a.X + 34, a.Y + 10, Math.Max(40, a.Width - 34 - 104), Math.Max(20, a.Height - 20));
+        List<Point>[] p = ids.Select(i => Data.Points(i, Clock.Now - DelayMs - SpanMs, SpanMs / r.Width * 1.5)).ToArray(); double[] y = p.SelectMany(q => q).Select(q => q.Y).Concat(now.Where(v => !double.IsNaN(v))).ToArray(); if (y.Length == 0) return;
+        double lo = Math.Floor((y.Min() - 2) / 10) * 10, hi = Math.Ceiling((y.Max() + 2) / 10) * 10; if (hi - lo < 20) hi = lo + 20; double step = hi - lo > 50 ? 20 : 10;
+        using (DrawingContext d = Layer()) for (double v = lo; v <= hi + 0.1; v += step) { double at = r.Bottom - (v - lo) / (hi - lo) * r.Height; d.DrawLine(Stroke(grid, 1, false), new Point(r.X, Math.Round(at) + 0.5), new Point(r.Right, Math.Round(at) + 0.5)); Put(d, v.ToString("0") + "°", r.X - 8, at + 4, 11.5, soft, false, 2); }
+        for (int i = 0; i < 3; i++) Curve(r, p[i], lo, hi, c[i], 2, 0);
+        int[] order = Enumerable.Range(0, 3).Where(i => !double.IsNaN(now[i])).OrderByDescending(i => now[i]).ToArray(); double[] spot = order.Select(i => r.Bottom - (now[i] - lo) / (hi - lo) * r.Height + 4).ToArray();
+        for (int i = 1; i < spot.Length; i++) spot[i] = Math.Max(spot[i], spot[i - 1] + 17); double over = spot.Length == 0 ? 0 : spot[spot.Length - 1] - (r.Bottom + 8); for (int i = spot.Length - 1; i >= 0 && over > 0; i--) { double limit = i == spot.Length - 1 ? r.Bottom + 8 : spot[i + 1] - 17; if (spot[i] > limit) spot[i] = limit; }
+        using (DrawingContext d = Layer()) for (int i = 0; i < order.Length; i++) Put(d, names[order[i]] + " " + Deg(now[order[i]]), r.Right + 10, spot[i], 13, Fill(c[order[i]], 255), true, 0);
+    }
+
     protected static bool Follow(ref double[] shown, double[] goal, double dt, double speed)   // eases shown values towards the latest ones, true while something moves
     {
         if (shown == null || shown.Length != goal.Length) { shown = new double[goal.Length]; }
@@ -43,98 +73,11 @@ abstract class LiveView : Plots
     }
 }
 
-// the processor as a 3D model: one block per core, as tall as it is busy
-class ChipView : LiveView
-{
-    static readonly DC[] Tints = { DC.FromArgb(127, 230, 234), DC.FromArgb(201, 177, 255), DC.FromArgb(140, 180, 255), DC.FromArgb(255, 170, 190), DC.FromArgb(160, 226, 180), DC.FromArgb(246, 214, 140), DC.FromArgb(170, 210, 240), DC.FromArgb(230, 180, 230) };
-    static readonly DC Dark = DC.FromArgb(12, 16, 24); static readonly Brush Ink = Solid(11, 13, 18);
-    class Cell { public CoreInfo Core; public double X, Y; public Brush[] Faces; public int At; }
-    double u, ox, oy; double[] shown; List<Cell> cells; DrawingVisual live; readonly Dictionary<int, FormattedText> digits = new Dictionary<int, FormattedText>();
-
-    Point P(double x, double y, double z) { return new Point(ox + (x - y) * u * 0.866, oy + (x + y) * u * 0.5 - z * u); }
-    static Geometry Face(Point a, Point b, Point c, Point d) { return Poly(a.X, a.Y, b.X, b.Y, c.X, c.Y, d.X, d.Y); }
-    void Box(DrawingContext d, double x0, double y0, double x1, double y1, double z0, double z1, Brush top, Brush left, Brush right)
-    {
-        d.DrawGeometry(left, null, Face(P(x0, y1, z1), P(x1, y1, z1), P(x1, y1, z0), P(x0, y1, z0))); d.DrawGeometry(right, null, Face(P(x1, y0, z1), P(x1, y1, z1), P(x1, y1, z0), P(x1, y0, z0)));
-        d.DrawGeometry(top, null, Face(P(x0, y0, z1), P(x1, y0, z1), P(x1, y1, z1), P(x0, y1, z1)));
-    }
-
-    protected override void Draw(Size z)
-    {
-        double ridge = z.Height > 460 ? Math.Min(150, z.Height * 0.2) : 0, m = 26, tall = z.Height - ridge - 16, wide = z.Width * 0.70;
-        List<Cluster> k = Model.Clusters; int across = k.Count > 2 ? 2 : 1, most = k.Max(c => c.C.Count), cols = (int)Math.Ceiling(Math.Sqrt(most * 2.0)), rows = (most + cols - 1) / cols; const double gap = 0.7;
-        double sx = across * (cols + gap) - gap, sy = ((k.Count + across - 1) / across) * (rows + gap) - gap, sum = sx + sy + 1.1;
-        u = Math.Min((wide - m) / (sum * 0.866), (tall - 8) / (sum * 0.5 + 2.2)); ox = m / 2 + (sy + 0.55) * u * 0.866 + Math.Max(0, (wide - m - sum * 0.866 * u) / 2); oy = 4 + 1.75 * u + 0.28 * u + Math.Max(0, (tall - 8 - (sum * 0.5 + 2.2) * u) / 2);
-        using (DrawingContext d = Layer())
-        {
-            d.DrawRectangle(Back, null, new Rect(z)); Point mid = P(sx / 2, sy / 2, -0.9); d.DrawEllipse(Fill(DC.FromArgb(0, 0, 0), 90), null, mid, sum * u * 0.45, sum * u * 0.22);
-            Box(d, -0.5, -0.5, sx + 0.5, sy + 0.5, -0.38, -0.17, Solid(29, 64, 50), Solid(18, 41, 31), Solid(13, 31, 24));
-            cells = new List<Cell>(); int at = 0;
-            for (int i = 0; i < k.Count; i++)
-            {
-                double x = i % across * (cols + gap), y = i / across * (rows + gap); DC t = Tints[i % Tints.Length]; Brush[] f = { Fill(t, 255), Fill(Mix(t, Dark, 0.38), 255), Fill(Mix(t, Dark, 0.58), 255) };
-                Box(d, x - 0.12, y - 0.12, x + cols + 0.06, y + rows + 0.06, -0.17, 0, Solid(82, 91, 112), Solid(58, 65, 82), Solid(43, 48, 64));
-                for (int c = 0; c < k[i].C.Count; c++) cells.Add(new Cell { Core = k[i].C[c], X = x + c % cols, Y = y + c / cols, Faces = f, At = at++ });
-            }
-            cells = cells.OrderBy(c => c.X + c.Y).ToList();
-        }
-        using (DrawingContext d = Layer()) { } live = Last; digits.Clear();
-        double q = Math.Max(0.62, Math.Min(1.05, z.Width / 1180)), rx = z.Width * 0.72, rw = z.Width - rx - m;
-        using (DrawingContext d = Layer())
-        {
-            Put(d, Cpu[1], m, 26, 14 * q + 1, Muted, true, 0); Put(d, Cpu[0], m, 26 + 60 * q, 58 * q, Text, true, 0); Put(d, Cpu[2], m, 26 + 84 * q, 14 * q + 1, Muted, false, 0);
-            if (k.Count == 2)
-            {
-                Put(d, k[0].Name + ", " + k[0].Use.ToString("0") + "% busy", wide, 26, 15 * q + 1, Fill(Tints[0], 255), true, 2); Put(d, Under(k[0]), wide, 26 + 21 * q, 13 * q + 1, Muted, false, 2);
-                Put(d, k[1].Name + ", " + k[1].Use.ToString("0") + "% busy", m, tall - 24 * q, 15 * q + 1, Fill(Tints[1], 255), true, 0); Put(d, Under(k[1]), m, tall - 3, 13 * q + 1, Muted, false, 0);
-            }
-            Put(d, Gpu[1], rx, 26, 14 * q + 1, Muted, true, 0); Put(d, Gpu[0], rx, 26 + 60 * q, 58 * q, Text, true, 0); Put(d, Gpu[2], rx, 26 + 84 * q, 14 * q + 1, Muted, false, 0);
-            double sy0 = 26 + 104 * q; Stack(d, new Rect(rx, sy0, rw, Math.Max(60, tall - sy0 - 62)));
-            Put(d, Middle[0], rx, tall - 22, 30 * q, Text, true, 0); double after = Make(Middle[0], 30 * q, Text, true).Width + 10; Put(d, Middle[1], rx + after, tall - 22, 13 * q + 1, Muted, false, 0); Put(d, Middle[2], rx, tall - 2, 13 * q + 1, Muted, false, 0);
-        }
-        if (ridge > 0)
-        {
-            string[] ids = { D.HotId, D.GpuId, D.CpuId }; DC[] c = { DC.FromArgb(255, 138, 92), DC.FromArgb(125, 163, 242), DC.FromArgb(111, 221, 225) }; double top = z.Height - ridge + 4, h = ridge - 60;
-            for (int i = 0; i < 3; i++) { Rect r = new Rect(m, top + i * 14, z.Width - 2 * m, h); List<Point> p = Data.Points(ids[i], Clock.Now - DelayMs - SpanMs, SpanMs / r.Width * 1.5); Curve(r, p, 20, 100, c[i], 1.8, 95); }
-            using (DrawingContext d = Layer()) { double x = m; string[] n = { "CPU " + Deg(D.CpuT), "GPU " + Deg(D.GpuT), "Hot spot " + Deg(D.HotT) }; for (int i = 0; i < 3; i++) { Brush b = Fill(c[2 - i], 255); Put(d, n[i], x, z.Height - 8, 13, b, true, 0); x += Make(n[i], 13, b, true).Width + 26; } }
-        }
-        Paint(1);
-    }
-    static string Under(Cluster k) { return (k.Temp.HasValue ? k.Temp.Value.ToString("0") + " °C, " : "") + k.Detail; }
-    static string Deg(double v) { return double.IsNaN(v) ? "-" : v.ToString("0") + "°"; }
-
-    void Stack(DrawingContext d, Rect r)   // the graphics card as three heat layers, thicker when hotter
-    {
-        string[] n = { "Core", "Memory", "Hot spot" }; double[] v = { D.GpuT, D.MemT, D.HotT }; DC[] c = { DC.FromArgb(79, 127, 224), DC.FromArgb(192, 127, 208), DC.FromArgb(255, 138, 92) };
-        int have = v.Count(x => !double.IsNaN(x)); if (have == 0) return; double w = Math.Min(r.Width, r.Height * 1.25), hw = w / 2, hh = hw * 0.42, cx = r.X + hw, step = Math.Max(16, (r.Height - 2 * hh - 26) / Math.Max(1, have - 1)); if (have == 1) step = 0; step = Math.Min(step, hh * 1.25); int i = 0;
-        double bottom = Math.Min(r.Bottom - hh - 22, r.Y + hh + step * (have - 1) + 8); d.DrawEllipse(Fill(DC.FromArgb(0, 0, 0), 90), null, new Point(cx, bottom + 22), hw, hh * 0.7);
-        for (int j = 0; j < 3; j++)
-        {
-            if (double.IsNaN(v[j])) continue; double y = bottom - i++ * step, t = 6 + Math.Max(0, Math.Min(14, (v[j] - 25) * 0.2));
-            d.DrawGeometry(Fill(Mix(c[j], Dark, 0.42), 255), null, Poly(cx - hw, y, cx, y + hh, cx, y + hh + t, cx - hw, y + t)); d.DrawGeometry(Fill(Mix(c[j], Dark, 0.6), 255), null, Poly(cx, y + hh, cx + hw, y, cx + hw, y + t, cx, y + hh + t));
-            d.DrawGeometry(Fill(c[j], 255), null, Poly(cx - hw, y, cx, y - hh, cx + hw, y, cx, y + hh)); Put(d, n[j] + " " + Deg(v[j]), cx, y + hh * 0.62, Math.Max(11, Math.Min(15, w / 17)), Ink, true, 1);
-        }
-    }
-
-    protected override void Tick(double dt) { Paint(dt); }
-    void Paint(double dt)
-    {
-        if (live == null || cells == null) return; if (!Follow(ref shown, Model.Cores.Select(c => c.Use).ToArray(), dt, 6) && dt < 1) return;
-        using (DrawingContext d = live.RenderOpen())
-            foreach (Cell c in cells)
-            {
-                double v = shown[Math.Min(c.Core.Number, shown.Length - 1)], h = 0.1 + v / 100 * 1.65; Box(d, c.X + 0.07, c.Y + 0.07, c.X + 0.87, c.Y + 0.87, 0, h, c.Faces[0], c.Faces[1], c.Faces[2]);
-                if (u < 38) continue; int n = (int)Math.Round(v); FormattedText t; if (!digits.TryGetValue(n, out t)) digits[n] = t = Make(n.ToString(), u * 0.2, Ink, true);
-                Point p = P(c.X + 0.47, c.Y + 0.47, h); d.DrawText(t, new Point(Math.Round(p.X - t.Width / 2), Math.Round(p.Y - t.Height / 2)));
-            }
-    }
-}
-
 // two car-style dials, a sunken frame rate display and a level meter for every core
 class ClusterView : LiveView
 {
     static readonly DC[] Tints = { DC.FromArgb(255, 138, 79), DC.FromArgb(233, 220, 196), DC.FromArgb(150, 200, 230), DC.FromArgb(240, 190, 90) };
-    static readonly Brush Ivory = Solid(243, 239, 232), Sand = Solid(207, 200, 188), Lcd = Solid(185, 245, 207);
+    static Brush Ivory { get { return Solid(243, 239, 232); } } static Brush Sand { get { return Solid(207, 200, 188); } } static Brush Lcd { get { return Solid(185, 245, 207); } }
     DrawingVisual needles; double[] shown; Point[] mid = new Point[2]; double q;
 
     static double Angle(double t) { return (150 + (Math.Max(20, Math.Min(112, t)) - 20) / 90 * 240) * Math.PI / 180; }
@@ -154,7 +97,7 @@ class ClusterView : LiveView
             {
                 Point c = mid[i]; d.DrawEllipse(Solid(5, 4, 4), null, new Point(c.X, c.Y + 7 * q), 32 * q, 32 * q); d.DrawEllipse(Solid(103, 95, 85), null, c, 32 * q, 32 * q); d.DrawEllipse(Solid(55, 51, 46), null, new Point(c.X, c.Y + 1.6), 30 * q, 30 * q);
                 string[] s = i == 0 ? Cpu : Gpu; double v = i == 0 ? D.CpuT : hot ? D.HotT : D.GpuT; Put(d, double.IsNaN(v) ? "-" : v.ToString("0") + "°", c.X, c.Y + 98 * q, 46 * q, Ivory, true, 1);
-                Put(d, s[1] + (i == 1 && hot ? " hot spot" : ""), c.X, c.Y + 122 * q, Math.Max(10.5, 16 * q), Sand, false, 1); Put(d, s[2].Split(',')[0], c.X, c.Y + 143 * q, Math.Max(10.5, 16 * q), Sand, false, 1);
+                Put(d, s[1] + (i == 1 && hot ? " hot spot" : ""), c.X, c.Y + 122 * q, Math.Max(10.5, 16 * q), Sand, false, 1); Put(d, s[2].Split(',')[0] + (i == 1 && GpuMhz.Length > 0 ? ", " + GpuMhz : ""), c.X, c.Y + 143 * q, Math.Max(10.5, 16 * q), Sand, false, 1);
             }
             double lx = x0 + dial + 22, lh = Math.Min(high - 90, lw * 0.98), ly = cy - (lh + 84) / 2; Rect p = new Rect(lx, ly, lw, lh);
             d.DrawRoundedRectangle(Solid(84, 78, 70), null, new Rect(p.X, p.Y + 1.5, p.Width, p.Height), 18, 18); d.DrawRoundedRectangle(Solid(0, 0, 0), null, p, 18, 18); d.DrawRoundedRectangle(Solid(12, 20, 16), null, new Rect(p.X + 1, p.Y + 5, p.Width - 2, p.Height - 6), 17, 17);
@@ -170,11 +113,12 @@ class ClusterView : LiveView
             {
                 int per = Math.Min(2, k.Count); double w = (z.Width - 2 * m - 18 * (per - 1)) / per; Rect b = new Rect(m + i % 2 * (w + 18), z.Height - low + i / 2 * (bank + 14), w, bank); Raised(d, b, 16);
                 Put(d, k[i].Name + (k[i].Detail.Length > 0 ? "  " + k[i].Detail : ""), b.X + 18, b.Y + 23, 13.5, Ivory, true, 0); Put(d, (k[i].Temp.HasValue ? k[i].Temp.Value.ToString("0") + "°   " : "") + k[i].Use.ToString("0") + "% busy", b.Right - 18, b.Y + 23, 13.5, Sand, false, 2);
-                int n = k[i].C.Count; double gap = n > 12 ? 5 : 10, cw = (w - 36 - gap * (n - 1)) / n, top = b.Y + 34, ch = bank - 34 - 30, seg = ch / 12; Brush on = Fill(Tints[i % Tints.Length], 255), off = Solid(43, 40, 36), well = Solid(12, 11, 10);
+                int n = k[i].C.Count; double gap = n > 12 ? 5 : 10, cw = (w - 36 - gap * (n - 1)) / n, top = b.Y + 34, ch = bank - 34 - 58, seg = ch / 12; Brush on = Fill(Tints[i % Tints.Length], 255), off = Solid(43, 40, 36), well = Solid(12, 11, 10);
                 for (int c = 0; c < n; c++)
                 {
                     double x = b.X + 18 + c * (cw + gap), v = k[i].C[c].Use; int lit = Math.Max(1, (int)Math.Round(v / 100 * 12)); d.DrawRoundedRectangle(well, null, new Rect(x, top, cw, ch), 4, 4);
-                    for (int s = 0; s < 12; s++) d.DrawRectangle(s < lit ? on : off, null, new Rect(x + cw * 0.14, top + ch - (s + 1) * seg + seg * 0.2, cw * 0.72, seg * 0.62)); if (cw > 20) Put(d, v.ToString("0") + (cw > 30 ? "%" : ""), x + cw / 2, b.Bottom - 11, 12.5, Ivory, true, 1);
+                    for (int s = 0; s < 12; s++) d.DrawRectangle(s < lit ? on : off, null, new Rect(x + cw * 0.14, top + ch - (s + 1) * seg + seg * 0.2, cw * 0.72, seg * 0.62)); if (cw > 13) Put(d, CoreName(k[i], k[i].C[c]), x + cw / 2, b.Bottom - 41, 11.5, Fill(Mix(DC.FromArgb(196, 188, 176), Tints[i % Tints.Length], Math.Min(1, v / 20)), 255), true, 1);   // lights up with load
+                    if (cw > 20) Put(d, v.ToString("0") + (cw > 30 ? "%" : ""), x + cw / 2, b.Bottom - 26, 12.5, Ivory, true, 1); if (cw > 20) Put(d, Clock1(k[i].C[c], cw > 40), x + cw / 2, b.Bottom - 10, 11, Sand, false, 1);
                 }
             }
         Paint(0.0001);

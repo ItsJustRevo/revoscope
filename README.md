@@ -1,0 +1,84 @@
+# PC Sensor Hub
+
+A free hardware monitor for Windows: temperatures, fans, power, clocks, per-core CPU usage and in-game frame times. It only reads sensors. It never changes fan speeds, voltages or clocks.
+
+**Beta.** Tested so far on one PC (Ryzen 9 9950X3D, Radeon RX 7900 XTX, ASUS ROG Strix X870E-E). Intel CPUs and NVIDIA cards should work but haven't been tried. Reports are welcome in Issues.
+
+![Live page, Event horizon style](docs/live-event-horizon.png)
+
+## What it does
+
+- **Live page** in three styles: Event horizon, Inside the chip, and Instrument cluster
+- **Sensors** with current, lowest, highest and average values, plus graphs that scroll smoothly
+- **CPU usage** overall, per core or per thread, grouped by CCD (AMD) or by P-cores and E-cores (Intel)
+- **GPU page** with usage, power, temperatures, clocks, fan, voltage and video memory
+- **Processes** using your CPU, GPU and memory
+- **In-game overlay** with FPS, 1% low, frame time and response time
+- **Session reports** saved after each game
+- **Alerts** when something overheats, a fan or pump stops, or a program is stuck while you are away
+- **Spec sheet** you can copy, without serial numbers or network addresses
+
+| Inside the chip | Instrument cluster |
+|---|---|
+| ![Inside the chip](docs/live-inside-the-chip.png) | ![Instrument cluster](docs/live-instrument-cluster.png) |
+
+![Sensors page](docs/sensors.png)
+
+## Install
+
+Download the setup file from [Releases](../../releases). You need 64-bit Windows 10 or 11 and nothing else.
+
+The setup file isn't code-signed yet, so Windows SmartScreen will probably warn you. Compare the file's SHA-256 with the one on the release page, or build it yourself.
+
+### Read this first if you play online games
+
+CPU temperatures and motherboard fans can't be read without a kernel driver. Setup offers to install [PawnIO](https://pawnio.eu/) for that.
+
+- **FACEIT blocks PawnIO.** Untick the driver during setup if you play there.
+- No other anti-cheat has published a position on PawnIO or reviewed this app. Use it at your own risk.
+- The app doesn't inject into games, hook them, or open a handle to them. Frame data comes from Intel PresentMon, which reads Windows' own event tracing. The overlay is an ordinary click-through window.
+- Without the driver you still get GPU readings, CPU usage, memory, network and frame times.
+
+An overlay on the same screen as the game can add response time on some PCs. Each session report shows the display path that was used. Putting the overlay on a second screen avoids it.
+
+## How it works
+
+| Part | Runs as | Job |
+|---|---|---|
+| `PCSensorHub.exe` | Windows service (SYSTEM) | Reads sensors with LibreHardwareMonitorLib and shares them over a local named pipe |
+| `PC Sensor Hub.exe` | You, no admin rights | The window, overlay, alerts and session reports |
+| `PresentMon.exe` | Started by the service during games | Frame times |
+
+The pipe refuses network connections, and the app itself makes no internet connections. Session reports stay in `Documents\PC Sensor Hub\Sessions`.
+
+## Build it
+
+You don't need Visual Studio. The C# compiler that ships with Windows is enough.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\Get-Dependencies.ps1   # downloads three official releases and checks their SHA-256
+powershell -ExecutionPolicy Bypass -File .\Build.ps1              # writes dist\PCSensorHub-Setup-<version>.exe
+```
+
+The code sticks to C# 5 for that reason, so please keep newer syntax out of pull requests.
+
+## Silent install
+
+```
+PCSensorHub-Setup-<version>.exe /quiet [/nodriver] [/noshortcut]
+"C:\Program Files\PCSensorHub\Setup.exe" /uninstall /quiet [/removedriver]
+```
+
+Exit codes: 0 done, 3010 restart needed, 1602 cancelled, 1603 failed.
+
+## Not included
+
+C-states and WHEA errors. VRM and chipset temperatures only show on boards that LibreHardwareMonitor supports.
+
+## Claude connector (optional)
+
+`connector` holds a small read-only MCP server, so the Claude desktop app can answer questions about your temperatures. It is installed as `pc-sensors.mcpb` next to the app and does nothing unless you add it to Claude yourself.
+
+## License
+
+MIT, see [LICENSE](LICENSE). It bundles other open source projects under their own licenses, listed in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt). This project isn't affiliated with any of them.

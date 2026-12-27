@@ -10,7 +10,7 @@ Formerly called PC Sensor Hub. The setup file updates an older version and moves
 
 ![Dashboard, Inside the Chip style](docs/live-inside-the-chip.png)
 
-RevoScope is free. If it helped you, you can [support it on Ko-fi](https://ko-fi.com/itsjustrevo). Tips go toward code signing.
+RevoScope is free. If it helped you, you can [support it on Ko-fi](https://ko-fi.com/itsjustrevo). Tips help keep it going.
 
 ## What it does
 

@@ -152,7 +152,7 @@ partial class Form1
 
     void Write(Cut c, bool byHand)
     {
-        Recording r = c.From.Slice(c.A, c.B); r.Route = c.Path ?? ""; r.Overlay = c.Over; Unlag(r, c); r.Places = Ran(Chip, c.Counts, out r.Share); if (r.Count < 60) { tray.ShowBalloonTip(5000, "Capture too short", "It has almost no frames, so it wasn't saved.", ToolTipIcon.Info); return; }
+        Recording r = c.From.Slice(c.A, c.B); r.Route = c.Path ?? ""; r.Overlay = c.Over; Unlag(r, c); if (c.Exe != null) r.Places = RanWhere(c.Counts, out r.Share); if (r.Count < 60) { tray.ShowBalloonTip(5000, "Capture too short", "It has almost no frames, so it wasn't saved.", ToolTipIcon.Info); return; }
         int n = 1; while (taken.Contains(c.Base + Tail + n) || File.Exists(Path.Combine(Session.Folder, c.Base + Tail + n + ".txt"))) n++; string name = c.Base + Tail + n; taken.Add(name); if (!byHand) c.From.Marks.Add(new[] { c.A, c.B }); if (Nth(r.Name) > 0 || r.Name.StartsWith("20")) r.Name = Root(r.Name).Length > 16 ? Root(r.Name).Substring(16) : r.Name;
         Action save = delegate { Directory.CreateDirectory(Session.Folder); string p = Path.Combine(Session.Folder, name); r.SaveCsv(p + ".csv"); File.WriteAllText(p + ".txt", r.Text("Capture " + n), Encoding.UTF8); };
         Action<string> after = bad =>

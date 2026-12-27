@@ -183,7 +183,7 @@ partial class Form1
         Hw cpu = s.Hardware.FirstOrDefault(h => h.Type == "Cpu"), gpu = s.Hardware.FirstOrDefault(h => h.Type.StartsWith("Gpu")), mem = s.Hardware.FirstOrDefault(h => h.Type == "Memory" && h.Name.Contains("Total"));
         Reading ct = Pick(cpu, "Temperature", "Tctl", "Package", "Core Max", "Core"), cp = Pick(cpu, "Power", "Package"), gt = Pick(gpu, "Temperature", "GPU Core", "GPU"), hs = Pick(gpu, "Temperature", "Hot Spot"), mt = Pick(gpu, "Temperature", "GPU Memory"),
             gp = Pick(gpu, "Power", "Package", "Board", "GPU"), gl = Pick(gpu, "Load", "GPU Core", "D3D 3D"), gc = Pick(gpu, "Clock", "GPU Core"), mc = Pick(gpu, "Clock", "GPU Memory"), vu = Pick(gpu, "SmallData", "GPU Memory Used", "Dedicated Memory Used"), ml = Pick(mem, "Load", "Memory"), gf = Pick(gpu, "Fan", "Fan");
-        CpuModel m = cpuView == null ? null : cpuView.Model; TakeCores(s.Cores); if (session != null && GameCounts() != null) { double part; session.Places = Ran(m, GameCounts(), out part); }
+        CpuModel m = cpuView == null ? null : cpuView.Model; TakeCores(s.Cores); if (session != null) { double part; List<string> l = RanWhere(GameCounts(), out part); if (session.Places.Count == 0 || session.Places[0].StartsWith(Missing) || !l[0].StartsWith(Missing)) session.Places = l; }
         if (gpuView.Items == null && gpu != null) { gpuView.GpuName = gpu.Name; gpuView.Items = new List<GpuPlot>(); Plot("Usage", gl); Plot("Power", gp); Plot("Temperature", gt, hs, mt); Plot("Fan", gf); Plot("Core Clock", gc); Plot("Memory Clock", mc); Plot("VRAM Used", vu); Plot("Voltage", Pick(gpu, "Voltage", "GPU Core", "GPU")); }
         if (gpuView.Items != null) foreach (GpuPlot p in gpuView.Items) p.Refresh(gpu);
         if (gpuView.Live) gpuView.Update();

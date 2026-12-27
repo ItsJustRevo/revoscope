@@ -30,7 +30,8 @@ class CoreWatch
     readonly int cpus = Environment.ProcessorCount; long[] gameCounts; int gamePid; long wantedAt; volatile bool running, ending; volatile string json = "null"; ulong session, reader = ulong.MaxValue; OnEvent hook; Thread boss; double rate = 1000; long seq; string error; DateTime failed = DateTime.MinValue; long stamp; static int size = 1 << 20;
 
     // Windows can stop reporting some processors in a running trace. Only a complete restart brings them back
-    readonly long[] alive = new long[Environment.ProcessorCount]; readonly Queue<long[][]> looks = new Queue<long[][]>(); readonly Queue<long[]> held = new Queue<long[]>(); bool blind, fresh; int tries, restarts; DateTime begun; public int Restarts { get { return restarts; } }
+    // mute: silent right now. quiet: missing from this game's counts, because restarting didn't help
+    readonly long[] alive = new long[Environment.ProcessorCount]; readonly Queue<long[][]> looks = new Queue<long[][]>(); readonly Queue<long[]> held = new Queue<long[]>(); bool blind, fresh; List<int> mute = new List<int>(); readonly SortedSet<int> quiet = new SortedSet<int>(); int tries, restarts; DateTime begun; public int Restarts { get { return restarts; } }
     public string Json() { return running || error != null ? json : "null"; }
     public void Want(int game)
     {
@@ -88,21 +89,21 @@ class CoreWatch
         IntPtr b = Marshal.AllocHGlobal(48 * cpus); try
         {
             int got; if (NtQuerySystemInformation(8, b, 48 * cpus, out got) != 0) return false; long[] i = new long[cpus], w = new long[cpus], n = new long[cpus]; for (int c = 0; c < cpus && c * 48 < got; c++) { i[c] = Marshal.ReadInt64(b, c * 48); w[c] = Marshal.ReadInt64(b, c * 48 + 8) + Marshal.ReadInt64(b, c * 48 + 16); n[c] = Interlocked.Exchange(ref alive[c], 0); }
-            looks.Enqueue(new[] { i, w, n }); if (looks.Count < 5) return false; while (looks.Count > 5) looks.Dequeue(); long[][] old = looks.Peek();
-            for (int c = 0; c < cpus; c++) { double all = w[c] - old[1][c]; if (all <= 0) continue; double busy = 1 - (i[c] - old[0][c]) / all; long seen = looks.Skip(1).Sum(x => x[2][c]); if (busy > 0.08 && seen < busy * all / 1e7 * rate * 0.1) return true; } return false;
+            looks.Enqueue(new[] { i, w, n }); mute = new List<int>(); if (looks.Count < 5) return false; while (looks.Count > 5) looks.Dequeue(); long[][] old = looks.Peek();
+            for (int c = 0; c < cpus; c++) { double all = w[c] - old[1][c]; if (all <= 0) continue; double busy = 1 - (i[c] - old[0][c]) / all; long seen = looks.Skip(1).Sum(x => x[2][c]); if (busy > 0.08 && seen < busy * all / 1e7 * rate * 0.1) mute.Add(c); } return mute.Count > 0;
         }
         finally { Marshal.FreeHGlobal(b); }
     }
 
     void Turn()
     {
-        long t = System.Diagnostics.Stopwatch.GetTimestamp(); Second s = new Second { Ms = (t - stamp) * 1000.0 / System.Diagnostics.Stopwatch.Frequency }; stamp = t; blind = Blind(s.Ms / 1000); if (fresh) { fresh = false; held.Clear(); } long[] mine = new long[gameCounts == null ? 64 : gameCounts.Length]; Dictionary<long, int> raw; lock (gate) { raw = now; now = new Dictionary<long, int>(raw.Count + 64); }
+        long t = System.Diagnostics.Stopwatch.GetTimestamp(); Second s = new Second { Ms = (t - stamp) * 1000.0 / System.Diagnostics.Stopwatch.Frequency }; stamp = t; blind = Blind(s.Ms / 1000); if (fresh) { fresh = false; held.Clear(); quiet.Clear(); } long[] mine = new long[gameCounts == null ? 64 : gameCounts.Length]; Dictionary<long, int> raw; lock (gate) { raw = now; now = new Dictionary<long, int>(raw.Count + 64); }
         lock (gate) foreach (KeyValuePair<long, int> k in raw) { int pid; if (!owner.TryGetValue((int)(uint)k.Key, out pid)) pid = -1; int cpu = (int)(k.Key >> 32); long key = (long)cpu << 32 | (uint)pid; int n; s.C.TryGetValue(key, out n); s.C[key] = n + k.Value; if (pid == gamePid && pid != 0 && cpu < mine.Length) mine[cpu] += k.Value; }
-        if (blind) held.Clear(); else { held.Enqueue(mine); if (held.Count > 4) { long[] ok = held.Dequeue(); lock (gate) if (gameCounts != null && gameCounts.Length == ok.Length) for (int c = 0; c < ok.Length; c++) gameCounts[c] += ok[c]; } }   // counted only once it's clear that no processor was silent
+        if (blind && tries < 3) held.Clear(); else { if (blind) quiet.UnionWith(mute); held.Enqueue(mine); if (held.Count > 4) { long[] ok = held.Dequeue(); lock (gate) if (gameCounts != null && gameCounts.Length == ok.Length) for (int c = 0; c < ok.Length; c++) gameCounts[c] += ok[c]; } }   // counted only once it's clear that no processor was silent, or that restarting doesn't bring one back. Then it's named in the report
         past.Enqueue(s); while (past.Count > Window) past.Dequeue(); Dictionary<long, int> sum = new Dictionary<long, int>(); foreach (Second x in past) foreach (KeyValuePair<long, int> k in x.C) { int n; sum.TryGetValue(k.Key, out n); sum[k.Key] = n + k.Value; }
         double full = past.Sum(x => x.Ms) / 1000 * rate; seq++; StringBuilder b = new StringBuilder("{\"seq\":").Append(seq).Append(",\"seconds\":").Append((past.Sum(x => x.Ms) / 1000).ToString("0.##", CultureInfo.InvariantCulture)).Append(",\"use\":["); bool first = true;
         foreach (KeyValuePair<long, int> k in sum.OrderBy(x => x.Key >> 32).ThenByDescending(x => x.Value)) { double use = Math.Min(100, 100 * k.Value / full); if (use < 0.15) continue; if (!first) b.Append(','); first = false; b.Append(k.Key >> 32).Append(',').Append((int)(uint)k.Key).Append(',').Append(use.ToString("0.#", CultureInfo.InvariantCulture)); }   // processor, process, percent of that processor
-        b.Append("],\"game\":"); lock (gate) { if (gamePid <= 0) b.Append("null"); else b.Append("{\"pid\":").Append(gamePid).Append(",\"counts\":[").Append(string.Join(",", gameCounts.Take(cpus))).Append("]}"); } json = b.Append(",\"restarts\":").Append(restarts).Append('}').ToString();
+        b.Append("],\"game\":"); lock (gate) { if (gamePid <= 0) b.Append("null"); else b.Append("{\"pid\":").Append(gamePid).Append(",\"counts\":[").Append(string.Join(",", gameCounts.Take(cpus))).Append("]}"); } json = b.Append(",\"restarts\":").Append(restarts).Append(",\"silent\":[").Append(string.Join(",", quiet)).Append("]}").ToString();
     }
 }
 

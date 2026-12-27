@@ -55,6 +55,9 @@ static class Pins
     [DllImport("kernel32.dll", SetLastError = true)] static extern bool GetProcessAffinityMask(IntPtr p, out UIntPtr m, out UIntPtr all);
     [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)] static extern bool QueryFullProcessImageName(IntPtr p, int flags, StringBuilder s, ref int n);
     public const int Look = 0x1000, Prefer = 0x2000, Limit = 0x200; static readonly Dictionary<int, uint> ids = new Dictionary<int, uint>(); public static readonly ulong Full; public static readonly bool Able;
+    // Intel chips with P-cores and E-cores: Windows chooses between the two kinds itself there and can ignore a normal move. Seen on a Core i7-14700K, where only the lock held.
+    public static bool Mixed; public static ulong Quick;   // Quick: the threads of the P-cores
+    public static bool OneKind(ulong mask) { mask &= Full; return mask != 0 && ((mask & Quick) == 0 || (mask & ~Quick) == 0); }
 
     // ending or moving one of these can crash or lock up Windows
     static readonly HashSet<string> Vital = new HashSet<string>(new[] { "system", "registry", "secure system", "memory compression", "smss", "csrss", "wininit", "winlogon", "services", "lsass", "lsaiso", "svchost", "dwm", "fontdrvhost", "logonui", "sihost", "ntoskrnl", "idle" });
@@ -66,8 +69,9 @@ static class Pins
     {
         try
         {
-            int need; GetSystemCpuSetInformation(IntPtr.Zero, 0, out need, IntPtr.Zero, 0); if (need <= 0) return; IntPtr b = Marshal.AllocHGlobal(need);
-            try { if (!GetSystemCpuSetInformation(b, need, out need, IntPtr.Zero, 0)) return; for (int at = 0; at < need; at += Math.Max(16, Marshal.ReadInt32(b, at))) { if (Marshal.ReadInt16(b, at + 12) != 0) return; int n = Marshal.ReadByte(b, at + 14); ids[n] = (uint)Marshal.ReadInt32(b, at + 8); Full |= 1UL << n; } } finally { Marshal.FreeHGlobal(b); }
+            Dictionary<int, int> kind = new Dictionary<int, int>(); int need; GetSystemCpuSetInformation(IntPtr.Zero, 0, out need, IntPtr.Zero, 0); if (need <= 0) return; IntPtr b = Marshal.AllocHGlobal(need);
+            try { if (!GetSystemCpuSetInformation(b, need, out need, IntPtr.Zero, 0)) return; for (int at = 0; at < need; at += Math.Max(16, Marshal.ReadInt32(b, at))) { if (Marshal.ReadInt16(b, at + 12) != 0) return; int n = Marshal.ReadByte(b, at + 14); ids[n] = (uint)Marshal.ReadInt32(b, at + 8); kind[n] = Marshal.ReadByte(b, at + 18); Full |= 1UL << n; } } finally { Marshal.FreeHGlobal(b); }
+            if ((Environment.GetEnvironmentVariable("PROCESSOR_IDENTIFIER") ?? "").Contains("GenuineIntel") && kind.Values.Distinct().Count() > 1) { Mixed = true; int top = kind.Values.Max(); foreach (KeyValuePair<int, int> k in kind) if (k.Value == top) Quick |= 1UL << k.Key; }
             Able = ids.Count > 1;   // more than 64 threads means several processor groups, which this doesn't handle
         }
         catch (EntryPointNotFoundException) { }

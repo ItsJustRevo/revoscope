@@ -6,7 +6,7 @@ using System.Linq;
 using System.Text;
 using System.Windows.Forms;
 
-class CoreUse { public long Seq; public string Error; public List<double[]> Use = new List<double[]>(); public int GamePid; public long[] Counts; }   // Use: thread, process, percent of that thread
+class CoreUse { public long Seq; public string Error; public List<double[]> Use = new List<double[]>(); public int GamePid; public long[] Counts; public int[] Silent = new int[0]; }   // Use: thread, process, percent of that thread
 class Who { public string Name; public double Use; }
 
 partial class Form1
@@ -40,6 +40,12 @@ partial class Form1
     // ---- where a game ran, for the reports
     static int FastGroup(CpuModel m) { if (m == null || m.Clusters.Count < 2) return -1; int v = m.Clusters.FindIndex(k => k.Detail.Contains("V-Cache")); return v >= 0 ? v : m.Clusters.FindIndex(k => k.Name == "P-cores"); }
     static string FastName(CpuModel m) { int f = FastGroup(m); return f < 0 ? null : m.Clusters[f].Name == "P-cores" ? "On P-cores" : "On V-Cache cores"; }
+    const string Missing = "  Not measured: ";
+    List<string> RanWhere(long[] n, out double share)   // what a report says about it. It never leaves the part out without saying why
+    {
+        List<string> l = Ran(Chip, n, out share); int[] s = coreUse == null ? new int[0] : coreUse.Silent; if (l.Count == 0) { l.Add(Missing + (Chip == null ? "Windows doesn't describe this CPU." : !coreOn ? "Show Which Apps Use Each Core is off in Settings." : coreUse != null && coreUse.Error != null ? coreUse.Error + "." : "Windows sent too little data about this game.")); return l; }
+        if (s.Length > 0) { share = double.NaN; l.Add("  Incomplete: Windows sent no data for thread" + (s.Length == 1 ? " " : "s ") + string.Join(", ", s) + "."); } return l;
+    }
     static List<string> Ran(CpuModel m, long[] n, out double share)
     {
         List<string> l = new List<string>(); share = double.NaN; if (m == null || n == null) return l; Func<Thr, long> of = t => t.Number < n.Length ? n[t.Number] : 0; double all = m.Threads.Sum(t => (double)of(t)); if (all < 2000) return l; Func<double, string> pc = v => (100 * v / all).ToString("0") + " %"; int fast = FastGroup(m);

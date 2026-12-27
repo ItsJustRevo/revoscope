@@ -1,5 +1,6 @@
-// RevoScope service - which program runs on which processor thread. Windows' own event tracing looks at every processor about
-// 1000 times a second and notes the thread running there. No program is opened, paused or changed, and it runs only while the app asks.
+// RevoScope service - which program runs on which processor thread. Windows' own event tracing notes every time a processor switches
+// from one thread to another, which gives the exact time each one ran. No program is opened, paused or changed, and it runs only while the app asks.
+// Until 1.29 this used samples taken 1000 times a second, but Windows stopped sampling some processors on some PCs.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -15,7 +16,6 @@ class CoreWatch
     [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern ulong OpenTraceW(IntPtr file);
     [DllImport("advapi32.dll")] static extern uint ProcessTrace(ulong[] h, uint n, IntPtr from, IntPtr to);
     [DllImport("advapi32.dll")] static extern uint CloseTrace(ulong h);
-    [DllImport("advapi32.dll")] static extern uint TraceQueryInformation(ulong h, int cls, IntPtr buf, int len, out int ret);
     [DllImport("advapi32.dll", SetLastError = true)] static extern bool OpenProcessToken(IntPtr p, int access, out IntPtr t);
     [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool LookupPrivilegeValueW(string pc, string name, out long id);
     [DllImport("advapi32.dll", SetLastError = true)] static extern bool AdjustTokenPrivileges(IntPtr t, bool off, IntPtr now, int len, IntPtr old, IntPtr ret);
@@ -24,10 +24,11 @@ class CoreWatch
     [DllImport("ntdll.dll")] static extern int NtQuerySystemInformation(int cls, IntPtr buf, int len, out int ret);
     delegate void OnEvent(IntPtr record);
 
-    const string Name = "RevoScope Cores"; const int Window = 5; static readonly byte[] Perf = new Guid("ce1dbfb4-137e-4da6-87b0-3f59aa102cbc").ToByteArray(); static readonly long PerfA = BitConverter.ToInt64(Perf, 0), PerfB = BitConverter.ToInt64(Perf, 8);
-    class Second { public double Ms; public Dictionary<long, int> C = new Dictionary<long, int>(); }   // key: processor << 32 | process
-    readonly object gate = new object(); Dictionary<long, int> now = new Dictionary<long, int>(); readonly Queue<Second> past = new Queue<Second>(); readonly Dictionary<int, int> owner = new Dictionary<int, int>();   // owner: thread to process
-    readonly int cpus = Environment.ProcessorCount; long[] gameCounts; int gamePid; long wantedAt; volatile bool running, ending; volatile string json = "null"; ulong session, reader = ulong.MaxValue; OnEvent hook; Thread boss; double rate = 1000; long seq; string error; DateTime failed = DateTime.MinValue; long stamp; static int size = 1 << 20;
+    const string Name = "RevoScope Cores"; const int Window = 5; static readonly byte[] Perf = new Guid("3d6fa8d1-fe05-11d0-9dda-00c04fd7ba7c").ToByteArray(); static readonly long PerfA = BitConverter.ToInt64(Perf, 0), PerfB = BitConverter.ToInt64(Perf, 8);
+    class Second { public double Ms; public Dictionary<long, long> C = new Dictionary<long, long>(); }   // key: processor << 32 | process. Times are in units of 100 ns
+    readonly int[] on = new int[Environment.ProcessorCount]; readonly long[] since = new long[Environment.ProcessorCount]; long latest; static int lost; public int Lost { get { return lost; } }   // the thread on each processor (-1: not known yet) and since when
+    readonly object gate = new object(); Dictionary<long, long> now = new Dictionary<long, long>(); readonly Queue<Second> past = new Queue<Second>(); readonly Dictionary<int, int> owner = new Dictionary<int, int>();   // owner: thread to process
+    readonly int cpus = Environment.ProcessorCount; long[] gameCounts; int gamePid; long wantedAt; volatile bool running, ending; volatile string json = "null"; ulong session, reader = ulong.MaxValue; OnEvent hook; Thread boss; long seq; string error; DateTime failed = DateTime.MinValue; long stamp; static int size = 1 << 20;
 
     // Windows can stop reporting some processors in a running trace. Only a complete restart brings them back
     // mute: silent right now. quiet: missing from this game's counts, because restarting didn't help
@@ -41,8 +42,8 @@ class CoreWatch
     public void Stop() { ending = true; Thread b = boss; if (b != null) b.Join(4000); }
 
     static void Allow() { IntPtr t; if (!OpenProcessToken(GetCurrentProcess(), 0x28, out t)) return; try { long id; if (!LookupPrivilegeValueW(null, "SeSystemProfilePrivilege", out id)) return; IntPtr b = Marshal.AllocHGlobal(16); try { Marshal.WriteInt32(b, 1); Marshal.WriteInt64(b, 4, id); Marshal.WriteInt32(b, 12, 2); AdjustTokenPrivileges(t, false, b, 0, IntPtr.Zero, IntPtr.Zero); } finally { Marshal.FreeHGlobal(b); } } finally { CloseHandle(t); } }
-    static IntPtr Props() { const int all = 120 + 128; IntPtr p = Marshal.AllocHGlobal(all); for (int i = 0; i < all; i += 8) Marshal.WriteInt64(p, i, 0); Marshal.WriteInt32(p, 0, all); Marshal.WriteInt32(p, 40, 1); Marshal.WriteInt32(p, 44, 0x20000); Marshal.WriteInt32(p, 48, 64); Marshal.WriteInt32(p, 52, 64); Marshal.WriteInt32(p, 56, 128); Marshal.WriteInt32(p, 64, 0x100 | 0x02000000); Marshal.WriteInt32(p, 68, 1); Marshal.WriteInt32(p, 72, 0x01000000); Marshal.WriteInt32(p, 116, 120); return p; }   // real time, system logger, sampled profile only
-    static void Kill() { IntPtr p = Props(); try { ControlTraceW(0, Name, p, 1); } finally { Marshal.FreeHGlobal(p); } }
+    static IntPtr Props() { const int all = 120 + 128; IntPtr p = Marshal.AllocHGlobal(all); for (int i = 0; i < all; i += 8) Marshal.WriteInt64(p, i, 0); Marshal.WriteInt32(p, 0, all); Marshal.WriteInt32(p, 40, 1); Marshal.WriteInt32(p, 44, 0x20000); Marshal.WriteInt32(p, 48, 128); Marshal.WriteInt32(p, 52, 64); Marshal.WriteInt32(p, 56, 256); Marshal.WriteInt32(p, 64, 0x100 | 0x02000000); Marshal.WriteInt32(p, 68, 1); Marshal.WriteInt32(p, 72, 0x10); Marshal.WriteInt32(p, 116, 120); return p; }   // real time, system logger, thread switches only
+    static void Kill() { IntPtr p = Props(); try { if (ControlTraceW(0, Name, p, 1) == 0) lost += Marshal.ReadInt32(p, 88) + Marshal.ReadInt32(p, 100); } finally { Marshal.FreeHGlobal(p); } }
 
     void Run()
     {
@@ -55,9 +56,8 @@ class CoreWatch
         try
         {
             error = null; Allow(); Kill(); IntPtr p = Props(); uint rc; try { rc = StartTraceW(out session, Name, p); } finally { Marshal.FreeHGlobal(p); } if (rc != 0) { Fail("Windows didn't start the trace (" + rc + ")"); return false; }
-            IntPtr q = Marshal.AllocHGlobal(8); try { Marshal.WriteInt64(q, 0); int got; if (TraceQueryInformation(0, 5, q, 8, out got) == 0 && Marshal.ReadInt32(q, 4) > 0) rate = 1e7 / Marshal.ReadInt32(q, 4); } finally { Marshal.FreeHGlobal(q); }
             hook = Take; file = Marshal.AllocHGlobal(448); for (int i = 0; i < 448; i += 8) Marshal.WriteInt64(file, i, 0); name = Marshal.StringToHGlobalUni(Name); Marshal.WriteIntPtr(file, 8, name); Marshal.WriteInt32(file, 28, 0x100 | 0x10000000); Marshal.WriteIntPtr(file, 424, Marshal.GetFunctionPointerForDelegate(hook));
-            reader = OpenTraceW(file); if (reader == ulong.MaxValue) { Fail("Windows didn't open the trace (" + Marshal.GetLastWin32Error() + ")"); return false; } Owners(); stamp = System.Diagnostics.Stopwatch.GetTimestamp(); lock (gate) { now = new Dictionary<long, int>(); Array.Clear(alive, 0, alive.Length); past.Clear(); }
+            reader = OpenTraceW(file); if (reader == ulong.MaxValue) { Fail("Windows didn't open the trace (" + Marshal.GetLastWin32Error() + ")"); return false; } Owners(); stamp = System.Diagnostics.Stopwatch.GetTimestamp(); lock (gate) { now = new Dictionary<long, long>(); Array.Clear(alive, 0, alive.Length); past.Clear(); latest = 0; for (int i = 0; i < on.Length; i++) { on[i] = -1; since[i] = DateTime.UtcNow.ToFileTimeUtc(); } }
             pump = new Thread(delegate() { try { ProcessTrace(new[] { reader }, 1, IntPtr.Zero, IntPtr.Zero); } catch (Exception) { } }) { IsBackground = true, Name = "core samples", Priority = ThreadPriority.BelowNormal }; pump.Start();
             while (!ending && unchecked(Environment.TickCount - (int)Interlocked.Read(ref wantedAt)) < 12000) { Thread.Sleep(1000); Owners(); Turn(); if (!pump.IsAlive) { Fail("The trace ended early"); break; } double age = (DateTime.UtcNow - begun).TotalSeconds; if (age > 120) tries = 0; if (blind && age > (tries < 3 ? 4 : 60)) { tries++; lost = true; break; } }
         }
@@ -67,12 +67,16 @@ class CoreWatch
     }
     void Fail(string s) { error = s; failed = DateTime.UtcNow; json = "{\"error\":\"" + s.Replace('"', '\'').Replace('\\', '/') + "\"}"; }
 
-    void Take(IntPtr r)   // one sample: the thread that was running on a processor
+    void Take(IntPtr r)   // one switch: the thread that leaves a processor and the one that takes over
     {
-        if (Marshal.ReadByte(r, 45) != 46 || Marshal.ReadInt64(r, 24) != PerfA || Marshal.ReadInt64(r, 32) != PerfB || (ushort)Marshal.ReadInt16(r, 86) < 14) return; int at = (ushort)Marshal.ReadInt16(r, 80); if (at < alive.Length) Interlocked.Increment(ref alive[at]); int tid = Marshal.ReadInt32(Marshal.ReadIntPtr(r, 96), 8); if (tid == 0) return;   // 0 is the idle thread
-        long key = (long)(ushort)Marshal.ReadInt16(r, 80) << 32 | (uint)tid; lock (gate) { int n; now.TryGetValue(key, out n); now[key] = n + 1; }
+        if (Marshal.ReadByte(r, 45) != 36 || Marshal.ReadInt64(r, 24) != PerfA || Marshal.ReadInt64(r, 32) != PerfB || (ushort)Marshal.ReadInt16(r, 86) < 8) return; int cpu = (ushort)Marshal.ReadInt16(r, 80); if (cpu >= on.Length) return;
+        IntPtr d = Marshal.ReadIntPtr(r, 96); int next = Marshal.ReadInt32(d), left = Marshal.ReadInt32(d, 4); long t = Marshal.ReadInt64(r, 16);
+        lock (gate) { alive[cpu]++; if (on[cpu] == left || on[cpu] == -1 && t > since[cpu]) Credit(cpu, left, t - since[cpu]); on[cpu] = next; since[cpu] = t; if (t > latest) latest = t; }   // before the first switch the same thread ran since the start. If another thread was expected, Windows left something out, and that piece isn't counted
     }
-
+    void Credit(int cpu, int tid, long time)   // can be negative: Turn counts a running thread up to the latest event, and a switch from before that may still arrive
+    {
+        if (tid == 0) return; long key = (long)cpu << 32 | (uint)tid, n; now.TryGetValue(key, out n); now[key] = n + time;   // thread 0 is the idle thread
+    }
     void Owners()   // which process every thread belongs to, from Windows' process list
     {
         IntPtr b = Marshal.AllocHGlobal(size); try
@@ -84,26 +88,29 @@ class CoreWatch
         finally { Marshal.FreeHGlobal(b); }
     }
 
-    bool Blind(double seconds)   // over the last 4 seconds: a processor that Windows calls busy but that sent no samples. Shorter gaps are normal, because samples arrive in batches
+    bool Blind(double seconds)   // over the last 4 seconds: a processor that Windows calls busy but that sent no switches. Shorter gaps are normal, because they arrive in batches
     {
         IntPtr b = Marshal.AllocHGlobal(48 * cpus); try
         {
-            int got; if (NtQuerySystemInformation(8, b, 48 * cpus, out got) != 0) return false; long[] i = new long[cpus], w = new long[cpus], n = new long[cpus]; for (int c = 0; c < cpus && c * 48 < got; c++) { i[c] = Marshal.ReadInt64(b, c * 48); w[c] = Marshal.ReadInt64(b, c * 48 + 8) + Marshal.ReadInt64(b, c * 48 + 16); n[c] = Interlocked.Exchange(ref alive[c], 0); }
+            int got; if (NtQuerySystemInformation(8, b, 48 * cpus, out got) != 0) return false; long[] i = new long[cpus], w = new long[cpus], n = new long[cpus]; for (int c = 0; c < cpus && c * 48 < got; c++) { i[c] = Marshal.ReadInt64(b, c * 48); w[c] = Marshal.ReadInt64(b, c * 48 + 8) + Marshal.ReadInt64(b, c * 48 + 16); lock (gate) { n[c] = alive[c]; alive[c] = 0; } }
             looks.Enqueue(new[] { i, w, n }); mute = new List<int>(); if (looks.Count < 5) return false; while (looks.Count > 5) looks.Dequeue(); long[][] old = looks.Peek();
-            for (int c = 0; c < cpus; c++) { double all = w[c] - old[1][c]; if (all <= 0) continue; double busy = 1 - (i[c] - old[0][c]) / all; long seen = looks.Skip(1).Sum(x => x[2][c]); if (busy > 0.08 && seen < busy * all / 1e7 * rate * 0.1) mute.Add(c); } return mute.Count > 0;
+            for (int c = 0; c < cpus; c++) { double all = w[c] - old[1][c]; if (all <= 0) continue; double busy = 1 - (i[c] - old[0][c]) / all; long seen = looks.Skip(1).Sum(x => x[2][c]); if (busy > 0.08 && busy < 0.95 && seen == 0) mute.Add(c);   // one thread that never lets go causes no switches either, so a full processor isn't called silent
+            } return mute.Count > 0;
         }
         finally { Marshal.FreeHGlobal(b); }
     }
 
     void Turn()
     {
-        long t = System.Diagnostics.Stopwatch.GetTimestamp(); Second s = new Second { Ms = (t - stamp) * 1000.0 / System.Diagnostics.Stopwatch.Frequency }; stamp = t; blind = Blind(s.Ms / 1000); if (fresh) { fresh = false; held.Clear(); quiet.Clear(); } long[] mine = new long[gameCounts == null ? 64 : gameCounts.Length]; Dictionary<long, int> raw; lock (gate) { raw = now; now = new Dictionary<long, int>(raw.Count + 64); }
-        lock (gate) foreach (KeyValuePair<long, int> k in raw) { int pid; if (!owner.TryGetValue((int)(uint)k.Key, out pid)) pid = -1; int cpu = (int)(k.Key >> 32); long key = (long)cpu << 32 | (uint)pid; int n; s.C.TryGetValue(key, out n); s.C[key] = n + k.Value; if (pid == gamePid && pid != 0 && cpu < mine.Length) mine[cpu] += k.Value; }
-        if (blind && tries < 3) held.Clear(); else { if (blind) quiet.UnionWith(mute); held.Enqueue(mine); if (held.Count > 4) { long[] ok = held.Dequeue(); lock (gate) if (gameCounts != null && gameCounts.Length == ok.Length) for (int c = 0; c < ok.Length; c++) gameCounts[c] += ok[c]; } }   // counted only once it's clear that no processor was silent, or that restarting doesn't bring one back. Then it's named in the report
-        past.Enqueue(s); while (past.Count > Window) past.Dequeue(); Dictionary<long, int> sum = new Dictionary<long, int>(); foreach (Second x in past) foreach (KeyValuePair<long, int> k in x.C) { int n; sum.TryGetValue(k.Key, out n); sum[k.Key] = n + k.Value; }
-        double full = past.Sum(x => x.Ms) / 1000 * rate; seq++; StringBuilder b = new StringBuilder("{\"seq\":").Append(seq).Append(",\"seconds\":").Append((past.Sum(x => x.Ms) / 1000).ToString("0.##", CultureInfo.InvariantCulture)).Append(",\"use\":["); bool first = true;
-        foreach (KeyValuePair<long, int> k in sum.OrderBy(x => x.Key >> 32).ThenByDescending(x => x.Value)) { double use = Math.Min(100, 100 * k.Value / full); if (use < 0.15) continue; if (!first) b.Append(','); first = false; b.Append(k.Key >> 32).Append(',').Append((int)(uint)k.Key).Append(',').Append(use.ToString("0.#", CultureInfo.InvariantCulture)); }   // processor, process, percent of that processor
-        b.Append("],\"game\":"); lock (gate) { if (gamePid <= 0) b.Append("null"); else b.Append("{\"pid\":").Append(gamePid).Append(",\"counts\":[").Append(string.Join(",", gameCounts.Take(cpus))).Append("]}"); } json = b.Append(",\"restarts\":").Append(restarts).Append(",\"silent\":[").Append(string.Join(",", quiet)).Append("]}").ToString();
+        long t = System.Diagnostics.Stopwatch.GetTimestamp(); Second s = new Second { Ms = (t - stamp) * 1000.0 / System.Diagnostics.Stopwatch.Frequency }; stamp = t; lock (gate) for (int c = 0; c < on.Length; c++) if (on[c] > 0 && latest > since[c]) { Credit(c, on[c], latest - since[c]); since[c] = latest; } blind = Blind(s.Ms / 1000);   // a thread that keeps running causes no switches
+        if (fresh) { fresh = false; held.Clear(); quiet.Clear(); } long[] mine = new long[gameCounts == null ? 64 : gameCounts.Length]; Dictionary<long, long> raw; lock (gate) { raw = now; now = new Dictionary<long, long>(raw.Count + 64); }
+        lock (gate) foreach (KeyValuePair<long, long> k in raw) { int pid; if (!owner.TryGetValue((int)(uint)k.Key, out pid)) pid = -1; int cpu = (int)(k.Key >> 32); long key = (long)cpu << 32 | (uint)pid, n; s.C.TryGetValue(key, out n); s.C[key] = n + k.Value; if (pid == gamePid && pid != 0 && cpu < mine.Length) mine[cpu] += k.Value; }
+        if (blind && tries < 3) held.Clear(); else { if (blind) quiet.UnionWith(mute); held.Enqueue(mine); if (held.Count > 4) { long[] ok = held.Dequeue(); lock (gate) if (gameCounts != null && gameCounts.Length == ok.Length) for (int c = 0; c < ok.Length; c++) gameCounts[c] += ok[c]; } }   // in 100 ns, given to the app in ms
+          // counted only once it's clear that no processor was silent, or that restarting doesn't bring one back. Then it's named in the report
+        past.Enqueue(s); while (past.Count > Window) past.Dequeue(); Dictionary<long, long> sum = new Dictionary<long, long>(); foreach (Second x in past) foreach (KeyValuePair<long, long> k in x.C) { long n; sum.TryGetValue(k.Key, out n); sum[k.Key] = n + k.Value; }
+        double full = past.Sum(x => x.Ms) * 10000; seq++; StringBuilder b = new StringBuilder("{\"seq\":").Append(seq).Append(",\"seconds\":").Append((past.Sum(x => x.Ms) / 1000).ToString("0.##", CultureInfo.InvariantCulture)).Append(",\"use\":["); bool first = true;
+        foreach (KeyValuePair<long, long> k in sum.OrderBy(x => x.Key >> 32).ThenByDescending(x => x.Value)) { double use = Math.Min(100, 100 * k.Value / full); if (use < 0.15) continue; if (!first) b.Append(','); first = false; b.Append(k.Key >> 32).Append(',').Append((int)(uint)k.Key).Append(',').Append(use.ToString("0.#", CultureInfo.InvariantCulture)); }   // processor, process, percent of that processor
+        b.Append("],\"game\":"); lock (gate) { if (gamePid <= 0) b.Append("null"); else b.Append("{\"pid\":").Append(gamePid).Append(",\"counts\":[").Append(string.Join(",", gameCounts.Take(cpus).Select(x => Math.Max(0, x / 10000)))).Append("]}"); } json = b.Append(",\"restarts\":").Append(restarts).Append(",\"silent\":[").Append(string.Join(",", quiet)).Append("]}").ToString();
     }
 }
 

@@ -139,7 +139,7 @@ Session reports are kept in `Documents\RevoScope\Sessions`. A log of temperature
 
 ## Code signing policy
 
-**RevoScope isn't code-signed yet.** We plan to apply to the [SignPath Foundation](https://signpath.org), which signs open source projects for free. This section will say so if that changes.
+**RevoScope isn't code-signed yet.** We plan to sign it with [Microsoft Artifact Signing](https://azure.microsoft.com/products/artifact-signing), under the developer's own name. This section will say so if that changes.
 
 - **Where releases come from:** every release after 1.32.0 is built by [GitHub Actions](.github/workflows/build.yml) from the source in this repository, not on a developer's PC. 1.32.0 and older were built on the developer's PC.
 - **Check it yourself:** GitHub keeps a signed record of the commit each of those files was built from. With [GitHub CLI](https://cli.github.com): `gh attestation verify RevoScope-Setup-<version>.exe --repo ItsJustRevo/revoscope`

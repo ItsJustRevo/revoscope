@@ -10,6 +10,8 @@ Formerly called PC Sensor Hub. The setup file updates an older version and moves
 
 ![Dashboard, Inside the Chip style](docs/live-inside-the-chip.png)
 
+RevoScope is free. If it helped you, you can [support it on Ko-fi](https://ko-fi.com/itsjustrevo). Tips go toward code signing.
+
 ## What it does
 
 - **Dashboard** in six styles: Inside the Chip, Event Horizon, Instrument Cluster, Night City, Reactor and Retro Terminal, each with six color schemes

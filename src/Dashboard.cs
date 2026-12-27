@@ -19,7 +19,7 @@ using System.Windows.Forms;
 using System.Windows.Forms.Integration;
 using Microsoft.Win32;
 
-[assembly: AssemblyVersion("1.34.0.0")]
+[assembly: AssemblyVersion("1.34.1.0")]
 [assembly: AssemblyTitle("RevoScope")]
 [assembly: AssemblyProduct("RevoScope")]
 
@@ -358,7 +358,7 @@ partial class Form1 : Form
         optionMenu.Items.Add(new ToolStripSeparator());
         Option("Check for Updates Automatically", Setting("CheckUpdates", 1) == 1, true, delegate { Remember("CheckUpdates", 1 - Setting("CheckUpdates", 1)); if (Setting("CheckUpdates", 1) == 1) LookForUpdate(false); });
         Option(newer != null ? "Update to " + newer.V : "Check for Updates Now (You Have " + Updates.Mine + ")", false, true, delegate { if (newer != null) ShowUpdate(); else LookForUpdate(true); });
-        optionMenu.Items.Add(new ToolStripSeparator()); Option("Exit", false, true, delegate { Quit(); }); optionMenu.Show(options, new Point(Skin.S(12), 0), ToolStripDropDownDirection.AboveRight); return optionMenu;
+        Option("Support RevoScope on Ko-fi", false, true, delegate { try { Process.Start("https://ko-fi.com/itsjustrevo"); } catch { } }); optionMenu.Items.Add(new ToolStripSeparator()); Option("Exit", false, true, delegate { Quit(); }); optionMenu.Show(options, new Point(Skin.S(12), 0), ToolStripDropDownDirection.AboveRight); return optionMenu;
     }
     void Option(string text, bool on, bool can, Action act) { ToolStripMenuItem i = new ToolStripMenuItem((on ? "\u2713  " : "      ") + text) { ForeColor = on && can ? Skin.Accent : Skin.Text, BackColor = Skin.Panel, Enabled = can, Checked = on, AccessibleName = text + (on ? ", on" : "") }; i.Click += delegate { act(); }; optionMenu.Items.Add(i); }
 

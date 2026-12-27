@@ -58,7 +58,7 @@ Formerly called PC Sensor Hub. The setup file updates an older version and moves
 
 Download the setup file from [Releases](../../releases). You need 64-bit Windows 10 or 11 and nothing else.
 
-The setup file isn't code-signed yet, so Windows SmartScreen will probably warn you. Compare the file's SHA-256 with the one on the release page, or build it yourself.
+The setup file isn't code-signed yet, so Windows SmartScreen will probably warn you. Compare the file's SHA-256 with the one on the release page, or build it yourself. See the [code signing policy](#code-signing-policy).
 
 ### Read this first if you play online games
 
@@ -80,7 +80,7 @@ An overlay on the same screen as the game can add a few milliseconds of response
 | `RevoScope.exe`, second copy | Administrator, after Windows asks you | One change you clicked, such as a repair or a service restart. It accepts only a fixed list of jobs, then closes |
 | `PresentMon.exe` | Started by the service during games | Frame times |
 
-The pipe refuses network connections, and sensor readings never leave your PC. The app contacts the internet in these cases only: a check for new versions on GitHub shortly after it starts and every 6 hours (you can turn it off under Settings), a speed test you start yourself (through Cloudflare or a public LibreSpeed server), and small pings to 1.1.1.1 plus a DNS lookup while the Network Health page is open, and DNS lookups for the names of connected addresses while the Connections page is open. Some repairs, and the driver check when you click it, make Windows itself contact Windows Update, and checking for app updates makes winget contact Microsoft and the makers of the apps you update. Each of these services sees your IP address, like any website you visit. Session reports stay in `Documents\RevoScope\Sessions`, and a log of temperatures, power, idle time and the game you play, used by Crash History, stays in `Documents\RevoScope\Readings` for 60 days.
+The pipe refuses network connections. What goes online, and when, is under [Privacy](#privacy).
 
 ## Build it
 
@@ -110,6 +110,37 @@ C-states and WHEA errors. VRM and chipset temperatures only show on boards that 
 
 `connector` holds a small read-only MCP server, so the Claude desktop app can answer questions about your temperatures. It is installed as `pc-sensors.mcpb` next to the app and does nothing unless you add it to Claude yourself.
 
+## Privacy
+
+RevoScope has no accounts, ads or usage tracking, and its developer receives nothing from it. Your sensor readings, reports and settings stay on your PC, unless you add the optional Claude connector (last row).
+
+It goes online only in these cases:
+
+| When | What it contacts |
+|---|---|
+| Shortly after it starts, then every 6 hours. You can turn this off in Settings | GitHub, to look for a new version. It sends the RevoScope version you have |
+| You click Update | GitHub, to download the new version |
+| You start a speed test | Cloudflare or public LibreSpeed servers, with test data only |
+| The Network Health page is open | Small pings to your router and 1.1.1.1 (Cloudflare), and a lookup through your DNS server |
+| The Connections page is open | Your DNS server, to look up the names of the addresses your programs are connected to |
+| You check for or install app updates | winget contacts Microsoft and the makers of the apps you update |
+| You check drivers or run some repairs | Windows contacts Windows Update |
+| You add the Claude connector and ask Claude about your PC | The readings Claude looks up go to Anthropic as part of your chat |
+
+Each service sees your IP address, like any website you visit, and has its own privacy policy: [GitHub](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement), [Cloudflare](https://www.cloudflare.com/privacypolicy/), [LibreSpeed](https://librespeed.org), [Microsoft](https://www.microsoft.com/privacy/privacystatement), [Anthropic](https://www.anthropic.com/legal/privacy).
+
+Session reports are kept in `Documents\RevoScope\Sessions`. A log of temperatures, power, idle time and the game you play, used by Crash History, is kept in `Documents\RevoScope\Readings` for 60 days. They are ordinary files that you can delete at any time.
+
+## Code signing policy
+
+**RevoScope isn't code-signed yet.** We plan to apply to the [SignPath Foundation](https://signpath.org), which signs open source projects for free. This section will say so if that changes.
+
+- **Where releases come from:** every release after 1.32.0 is built by [GitHub Actions](.github/workflows/build.yml) from the source in this repository, not on a developer's PC. 1.32.0 and older were built on the developer's PC.
+- **Check it yourself:** GitHub keeps a signed record of the commit each of those files was built from. With [GitHub CLI](https://cli.github.com): `gh attestation verify RevoScope-Setup-<version>.exe --repo ItsJustRevo/revoscope`
+- **Author, reviewer and approver:** [ItsJustRevo](https://github.com/ItsJustRevo). Every release is approved by hand, and changes from anyone else are reviewed before they go in.
+- **Bundled projects** come unmodified from their official releases and are checked against a known SHA-256. They keep their own signature, if they have one.
+- **Changes to your PC:** setup installs a Windows service and, only if you leave it ticked, the PawnIO driver. RevoScope changes Windows settings only when you click something. You can uninstall it from Windows Settings.
+- **Privacy:** see [Privacy](#privacy).
 ## License
 
 MIT, see [LICENSE](LICENSE). It bundles other open source projects under their own licenses, listed in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt). This project isn't affiliated with any of them.

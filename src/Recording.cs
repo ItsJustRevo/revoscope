@@ -46,12 +46,25 @@ class Recording
     static float Get(byte[] b, int i) { ushort v = BitConverter.ToUInt16(b, i); return v == 65535 ? float.NaN : v / 100f; }
     public void Sense(long id, params double?[] v) { if (T.Count == 0 || id == seen) return; seen = id; Samples.Add(new Sample { T = Length, V = v.Select(x => x.HasValue ? (float)x.Value : float.NaN).ToArray() }); }
 
+    // ---- frames that took far too long, with what the service saw. Each one comes several times
+    public readonly List<Hitch> Hitches = new List<Hitch>(); public double Video; readonly HashSet<long> had = new HashSet<long>();   // Video: MB of video memory in total
+    public void Hit(List<IDictionary<string, object>> l, bool away)
+    {
+        foreach (IDictionary<string, object> x in l) { long at = Convert.ToInt64(x["at"]), back = next - Convert.ToInt64(x["n"]); if (next < 0 || back < 1 || back > T.Count || !had.Add(at)) continue; if (Hitches.Count < 2000) Hitches.Add(new Hitch(new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(x), T[(int)(T.Count - back)], away)); }
+    }
+    double Typical(int i) { float[] v = Column(i).OrderBy(x => x).ToArray(); return v.Length < 20 ? double.NaN : v[v.Length / 2]; }
+    public string Around(double t, bool gpu)   // readings come about once a second, so this only adds to a cause
+    {
+        Sample s = Samples.OrderBy(x => Math.Abs(x.T - t)).FirstOrDefault(); if (s == null || Math.Abs(s.T - t) > 3000) return ""; Func<int, double> v = i => i < s.V.Length ? s.V[i] : double.NaN; string b = "";
+        if (gpu && Video > 0 && v(9) > Video * 0.95) b += " Video memory was " + (100 * v(9) / Video).ToString("0") + "% full."; if (gpu && v(8) < Typical(8) * 0.7) b += " Its clock was down to " + v(8).ToString("0") + " MHz."; if (!gpu && v(11) < Typical(11) * 0.75) b += " The CPU clock was down to " + v(11).ToString("0") + " MHz."; if (v(0) >= 94) b += " The CPU was at " + v(0).ToString("0") + " \u00B0C."; if (gpu && v(4) >= 105) b += " The GPU hot spot was at " + v(4).ToString("0") + " \u00B0C."; return b;
+    }
+
     public int Find(double t) { int i = T.BinarySearch(t); return i < 0 ? ~i : i; }
     public Recording Slice(double a, double b)
     {
         int i = Find(a), n = Math.Max(0, Math.Min(T.Count, Find(b)) - i); Recording r = new Recording { Name = Name, Start = Start.AddMilliseconds(a) }; if (n == 0) return r; double zero = T[i];
         r.T.AddRange(T.GetRange(i, n).Select(x => x - zero)); r.Ms.AddRange(Ms.GetRange(i, n)); r.Input.AddRange(Input.GetRange(i, n)); r.Lag.AddRange(Lag.GetRange(i, n)); r.Gpu.AddRange(Gpu.GetRange(i, n)); r.Cpu.AddRange(Cpu.GetRange(i, n));
-        r.Samples.AddRange(Samples.Where(s => s.T >= a && s.T <= b).Select(s => new Sample { T = Math.Max(0, s.T - zero), V = s.V })); return r;
+        r.Samples.AddRange(Samples.Where(s => s.T >= a && s.T <= b).Select(s => new Sample { T = Math.Max(0, s.T - zero), V = s.V })); r.Video = Video; r.Hitches.AddRange(Hitches.Where(h => h.T >= a && h.T <= b).Select(h => new Hitch(h.Raw, Math.Max(0, h.T - zero), h.Away))); return r;
     }
 
     // ---- figures
@@ -87,6 +100,7 @@ class Recording
         StringBuilder b = new StringBuilder(); b.AppendLine(Name); b.AppendLine(title + ", " + Start.ToString("d MMM yyyy, h:mm:ss tt") + " (" + Span(Length) + ")"); b.AppendLine(); b.AppendLine("PERFORMANCE (this capture only)"); Figures f = Work(0, Length);
         if (f == null) b.AppendLine("  No frame data."); else { string[] c = Cells(f); for (int i = 0; i < c.Length; i++) b.AppendLine(("  " + Titles[i]).PadRight(28) + c[i]); if (Route.Length > 0) b.AppendLine("  Display path".PadRight(28) + Route); }
         b.AppendLine(); b.AppendLine("HARDWARE".PadRight(28) + "Average".PadRight(16) + "Highest"); foreach (int i in Order) { float[] v = Column(i).ToArray(); if (v.Length > 0) b.AppendLine(("  " + Sensors[i]).PadRight(28) + Hub.Format(Kinds[i], v.Average(x => (double)x)).PadRight(16) + Hub.Format(Kinds[i], v.Max())); }
+        string why = Hitch.Report(this, f == null ? -1 : f.Stutters); if (why.Length > 0) { b.AppendLine(); b.Append(why); }
         if (Places.Count > 0) { b.AppendLine(); b.AppendLine("WHERE THE GAME RAN"); foreach (string x in Places) b.AppendLine(x); }
         if (Lost > 0) { b.AppendLine(); b.AppendLine("  " + Lost + " frames weren't recorded because the PC was too busy."); } string note = PathNote(Route, Overlay); float[] clock = Column(11).ToArray(); string slow = clock.Length == 0 ? null : BoostNote(clock.Max(), Mean(2), clock.Length); if (note != null || Held != null || slow != null) { b.AppendLine(); b.AppendLine("NOTES"); if (note != null) b.AppendLine("  " + note); if (Held != null) b.AppendLine("  " + Held); if (slow != null) b.AppendLine("  " + slow); } return b.ToString();
     }
@@ -122,7 +136,9 @@ class Recording
                 {
                     if (r.ReadString() != "PCSF1") return null; Recording q = new Recording { Name = r.ReadString(), Start = new DateTime(r.ReadInt64()), Lost = r.ReadInt64() }; int n = r.ReadInt32();
                     for (int i = 0; i < n; i++) { q.T.Add(r.ReadDouble()); q.Ms.Add(r.ReadSingle()); q.Input.Add(r.ReadSingle()); q.Lag.Add(r.ReadSingle()); q.Gpu.Add(r.ReadSingle()); q.Cpu.Add(r.ReadSingle()); }
-                    n = r.ReadInt32(); for (int i = 0; i < n; i++) { Sample s = new Sample { T = r.ReadDouble(), V = new float[r.ReadInt32()] }; for (int k = 0; k < s.V.Length; k++) s.V[k] = r.ReadSingle(); q.Samples.Add(s); } n = r.ReadInt32(); for (int i = 0; i < n; i++) q.Marks.Add(new[] { r.ReadDouble(), r.ReadDouble() }); return q;
+                    n = r.ReadInt32(); for (int i = 0; i < n; i++) { Sample s = new Sample { T = r.ReadDouble(), V = new float[r.ReadInt32()] }; for (int k = 0; k < s.V.Length; k++) s.V[k] = r.ReadSingle(); q.Samples.Add(s); } n = r.ReadInt32(); for (int i = 0; i < n; i++) q.Marks.Add(new[] { r.ReadDouble(), r.ReadDouble() });
+                    try { if (r.ReadString() == "HIT1") { q.Video = r.ReadDouble(); n = r.ReadInt32(); for (int i = 0; i < n; i++) { double t = r.ReadDouble(); bool away = r.ReadBoolean(); q.Hitches.Add(new Hitch(r.ReadString(), t, away)); } foreach (Hitch h in q.Hitches) h.Judge(q); } } catch (EndOfStreamException) { }   // sessions from before 1.33 end here
+                    return q;
                 }
             if (!File.Exists(path + ".csv")) return null; Recording c = new Recording { Name = Path.GetFileName(path) }; bool first = true;
             foreach (string l in File.ReadLines(path + ".csv"))
@@ -139,7 +155,7 @@ class Recording
         using (BinaryWriter w = new BinaryWriter(new BufferedStream(new GZipStream(File.Create(file), CompressionLevel.Fastest), 1 << 16)))
         {
             w.Write("PCSF1"); w.Write(Name); w.Write(Start.Ticks); w.Write(Lost); w.Write(T.Count); for (int i = 0; i < T.Count; i++) { w.Write(T[i]); w.Write(Ms[i]); w.Write(Input[i]); w.Write(Lag[i]); w.Write(Gpu[i]); w.Write(Cpu[i]); }
-            w.Write(Samples.Count); foreach (Sample s in Samples) { w.Write(s.T); w.Write(s.V.Length); foreach (float v in s.V) w.Write(v); } w.Write(Marks.Count); foreach (double[] m in Marks) { w.Write(m[0]); w.Write(m[1]); }
+            w.Write(Samples.Count); foreach (Sample s in Samples) { w.Write(s.T); w.Write(s.V.Length); foreach (float v in s.V) w.Write(v); } w.Write(Marks.Count); foreach (double[] m in Marks) { w.Write(m[0]); w.Write(m[1]); } w.Write("HIT1"); w.Write(Video); w.Write(Hitches.Count); foreach (Hitch h in Hitches) { w.Write(h.T); w.Write(h.Away); w.Write(h.Raw); }
         }
     }
 }
@@ -199,7 +215,7 @@ class CaptureView : Plots
         if (tip == null || R == null || R.Count < 2) return; using (DrawingContext d = tip.RenderOpen())
         {
             string t; if (Has) { Recording.Figures f = R.Work(A, B); t = f == null ? "" : "Selected " + Recording.Span(A) + " to " + Recording.Span(B) + ":  " + f.Fps.ToString("0") + " FPS" + (double.IsNaN(f.Low1) ? "" : ", 1% low " + f.Low1.ToString("0")) + ", " + f.Stutters + (f.Stutters == 1 ? " stutter" : " stutters"); }
-            else if (x >= top.X && x <= top.Right) { double at = At(x); int i = Math.Min(R.Count - 1, R.Find(at)); d.DrawLine(new Pen(Fill(Skin.Muted, 150), 1), new Point(x, top.Y), new Point(x, low.Bottom)); t = Recording.Span(at) + "   " + R.Ms[i].ToString("0.0") + " ms"; } else t = "Drag across the graph to pick a part";
+            else if (x >= top.X && x <= top.Right) { double at = At(x); int i = Math.Min(R.Count - 1, R.Find(at)); d.DrawLine(new Pen(Fill(Skin.Muted, 150), 1), new Point(x, top.Y), new Point(x, low.Bottom)); Hitch h = R.Hitches.OrderBy(q => Math.Abs(X(q.T) - x)).FirstOrDefault(); t = h != null && Math.Abs(X(h.T) - x) <= 5 ? Recording.Span(h.T) + "   " + h.Ms.ToString("0") + " ms: " + h.Title : Recording.Span(at) + "   " + R.Ms[i].ToString("0.0") + " ms"; } else t = "Drag across the graph to pick a part";
             Write(d, t, 370, 2, ActualWidth - 382, 12, Text, true, true);
         }
     }

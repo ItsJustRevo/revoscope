@@ -67,6 +67,7 @@ static class Beat
     static readonly List<Plots> on = new List<Plots>(); static readonly Stopwatch clock = Stopwatch.StartNew(); static readonly AutoResetEvent wake = new AutoResetEvent(false);
     static System.Windows.Threading.Dispatcher ui; static Thread loop; static volatile bool running; static volatile string screen = ""; static int busy; static double looked = -10;
 
+    public static volatile bool Calm;   // a game is in front: one frame a second, so the graphics card is left to the game
     public static void Add(Plots p)
     {
         on.Add(p); running = true; Look(); if (loop == null) { ui = p.Dispatcher; loop = new Thread(Loop) { IsBackground = true, Name = "Animation clock", Priority = ThreadPriority.AboveNormal }; loop.Start(); } wake.Set();
@@ -88,6 +89,7 @@ static class Beat
                 if (b.Adapter != 0) { Shut c = new Shut { Adapter = b.Adapter }; D3DKMTCloseAdapter(ref c); b = new Blank(); } at = screen; IntPtr dc = CreateDC(null, at, null, IntPtr.Zero); hz = 60;
                 if (dc != IntPtr.Zero) { int v = GetDeviceCaps(dc, 116); if (v > 1) hz = v; OpenDc o = new OpenDc { Dc = dc }; if (D3DKMTOpenAdapterFromHdc(ref o) == 0) { b.Adapter = o.Adapter; b.Source = o.Source; } DeleteDC(dc); } every = Math.Max(1, (int)Math.Round(hz / 80 + 0.01));
             }
+            if (Calm) { for (int i = 0; i < 10 && Calm; i++) Thread.Sleep(100); n = every - 1; }
             double t0 = clock.Elapsed.TotalMilliseconds; if (b.Adapter == 0 || D3DKMTWaitForVerticalBlankEvent(ref b) != 0) Thread.Sleep(15); else if (clock.Elapsed.TotalMilliseconds - t0 > 200) { }   // no signal, for example while the screen is off
             if (++n % every != 0 || Interlocked.CompareExchange(ref busy, 1, 0) != 0) continue;
             try { ui.BeginInvoke(System.Windows.Threading.DispatcherPriority.Send, (Action)Run); } catch { busy = 0; }
@@ -135,7 +137,7 @@ abstract class Plots : FrameworkElement
     }
     public void Step(TimeSpan t)   // one frame, called by Beat
     {
-        double gap = (t - last).TotalMilliseconds; if (began == TimeSpan.Zero) began = t; Seconds = (t - began).TotalSeconds - 5; if (Seconds > 0) { Frames++; Worst = Math.Max(Worst, gap); if (gap > 30) Slow++; } if (Form1.TestMode != 0 && Seconds > 0 && Source != null) { double off = Clock.Now - DelayMs - Source.Latest; if (off > 0) { Late++; Missing = Math.Max(Missing, off); } } last = t; Slide(); Skin.Toning = Tones; try { Tick(Math.Max(0.001, Math.Min(0.1, gap / 1000))); } finally { Skin.Toning = false; }
+        double gap = (t - last).TotalMilliseconds; if (began == TimeSpan.Zero) began = t; Seconds = (t - began).TotalSeconds - 5; if (Seconds > 0) { Frames++; Worst = Math.Max(Worst, gap); if (gap > 30) Slow++; } if (Form1.TestMode != 0 && Seconds > 0 && Source != null) { double off = Clock.Now - DelayMs - Source.Latest; if (off > 0) { Late++; Missing = Math.Max(Missing, off); } } last = t; Slide(); Skin.Toning = Tones; try { Tick(Math.Max(0.001, Math.Min(Beat.Calm ? 0.9 : 0.1, gap / 1000))); } finally { Skin.Toning = false; }
     }
     // shown slightly in the past, so the next reading is already known and the line glides instead of jumping
     void Slide() { double part = 1 - (Clock.Now - DelayMs - anchor) / SpanMs; foreach (KeyValuePair<double, TranslateTransform> s in shifts) s.Value.X = s.Key * part; }
@@ -151,7 +153,9 @@ abstract class Plots : FrameworkElement
     protected abstract void Draw(Size s);
 
     protected DrawingContext Layer() { DrawingVisual v = new DrawingVisual(); Last = v; Add(v); return v.RenderOpen(); }
-    void Add(Visual v) { kids.Add(v); AddVisualChild(v); }
+    protected void Add(Visual v) { kids.Add(v); AddVisualChild(v); }
+    // a part that never moves: drawn once and then used as a picture, so the graphics card does not draw it again with every frame
+    protected static void Still(DrawingVisual v) { v.CacheMode = new BitmapCache { RenderAtScale = Skin.Scale }; }
 
     protected static double Write(DrawingContext d, string s, double x, double y, double w, double size, Brush b, bool semi = false, bool right = false)
     {

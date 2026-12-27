@@ -17,8 +17,9 @@ using System.Threading;
 using LibreHardwareMonitor.Hardware;
 using Microsoft.Win32;
 
-[assembly: AssemblyVersion("1.32.0.0")]
+[assembly: AssemblyVersion("1.33.0.0")]
 [assembly: AssemblyTitle("RevoScope service")]
+[assembly: AssemblyProduct("RevoScope")]
 
 class Stat { public double Min = double.MaxValue, Max = double.MinValue, Sum, N; }
 
@@ -234,7 +235,7 @@ class PipeHost
                 byte[] ask = new byte[32];   // optional: the update rate the client wants in ms, the id of a game to measure, and 1 to see which program runs on which core. Then the client hangs up.
                 IAsyncResult q = p.BeginRead(ask, 0, ask.Length, null, null);
                 if (q.AsyncWaitHandle.WaitOne(3000)) { int n = p.EndRead(q), ms; string[] w2 = Encoding.ASCII.GetString(ask, 0, Math.Max(0, n)).Trim().Split(' '); int id;
-                    if (int.TryParse(w2[0], out ms)) poller.Request(ms); if (w2.Length > 1 && int.TryParse(w2[1], out id) && id > 0) { poller.Frames.Want(id); poller.Rules.Playing(id); } else id = 0; if (w2.Length > 2 && w2[2] == "1") poller.Cores.Want(id); }
+                    if (poller.Frames.Look == null) poller.Frames.Look = poller.Cores.Look; if (int.TryParse(w2[0], out ms)) poller.Request(ms); if (w2.Length > 1 && int.TryParse(w2[1], out id) && id > 0) { poller.Frames.Want(id); poller.Rules.Playing(id); } else id = 0; if (w2.Length > 2 && w2[2] == "1") poller.Cores.Want(id); }
             }
         }
         catch { }

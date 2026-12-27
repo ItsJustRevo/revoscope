@@ -11,7 +11,8 @@ class ChipView : LiveView
 {
     static readonly DC[] Tints = { DC.FromArgb(96, 214, 222), DC.FromArgb(184, 152, 255), DC.FromArgb(120, 168, 255), DC.FromArgb(255, 150, 180), DC.FromArgb(140, 220, 168), DC.FromArgb(246, 208, 120), DC.FromArgb(150, 200, 240), DC.FromArgb(226, 164, 226) };
     static readonly DC Dark = DC.FromArgb(10, 13, 20), Warm = DC.FromArgb(255, 146, 58), White = DC.FromArgb(255, 255, 255), Violet = DC.FromArgb(150, 132, 255);
-    static Brush Ink { get { return Solid(9, 11, 16); } } static Pen Rim { get { return Stroke(DC.FromArgb(255, 255, 255), 1, false); } } double[] flow;
+    static Brush Ink { get { return Solid(9, 11, 16); } } static Pen Faint(double o) { return Stroke(DC.FromArgb((int)Math.Round(255 * o), 255, 255, 255), 1, false); }   // see-through pens. PushOpacity around several lines makes the graphics card draw them in a layer of their own, 60 times a frame
+     double[] flow;
     const int Heats = 20;   // brushes are made once for every step from idle to flat out
 
     class Iso   // turns board positions into places on the screen
@@ -29,9 +30,10 @@ class ChipView : LiveView
     Iso cpu = new Iso(), gpu = new Iso(); double[] aim, shown, gpuAim, gpuShown; List<Cell> cells; List<Pipe> pipes = new List<Pipe>(); Heat[][] heats; Brush[] tiles; int[] tileOrder; DrawingVisual live, chip; double time; const int Tiles = 6;
     readonly Dictionary<int, FormattedText> digits = new Dictionary<int, FormattedText>(), clocks = new Dictionary<int, FormattedText>();
 
+    DrawingVisual board, face; Size boardAt; List<Cluster> boardOf; string shape = "";
     static Brush Fade(DC a, DC b, double angle) { LinearGradientBrush g = new LinearGradientBrush(Hue(a.A, a.R, a.G, a.B), Hue(b.A, b.R, b.G, b.B), angle); g.Freeze(); return g; }
     static void Box(DrawingContext d, Iso i, double x0, double y0, double x1, double y1, double z0, double z1, Brush top, Brush left, Brush right) { d.DrawGeometry(left, null, i.Left(x0, x1, y1, z0, z1)); d.DrawGeometry(right, null, i.Right(x1, y0, y1, z0, z1)); d.DrawGeometry(top, null, i.Top(x0, y0, x1, y1, z1)); }
-    static void Edge(DrawingContext d, Iso i, double x0, double y0, double x1, double y1, double z, double strength) { d.PushOpacity(strength); d.DrawLine(Rim, i.P(x0, y1, z), i.P(x1, y1, z)); d.DrawLine(Rim, i.P(x1, y0, z), i.P(x1, y1, z)); d.Pop(); }
+    static void Edge(DrawingContext d, Iso i, double x0, double y0, double x1, double y1, double z, double strength) { Pen p = Faint(strength); d.DrawLine(p, i.P(x0, y1, z), i.P(x1, y1, z)); d.DrawLine(p, i.P(x1, y0, z), i.P(x1, y1, z)); }
 
     // a circuit board with gold contacts along the front, copper traces and small parts
     static void Board(DrawingContext d, Iso i, double x0, double y0, double x1, double y1, double keepX0, double keepY0, double keepX1, double keepY1)
@@ -63,9 +65,10 @@ class ChipView : LiveView
         double sx = across * (cols + gap) - gap, sy = ((k.Count + across - 1) / across) * (rows + gap) - gap, full = hub ? sx + 2.5 : sx, pad = 0.75, sum = full + sy + 4 * pad, high = (full + sy) * 0.5 + pad + 1.9;
         cpu.U = Math.Min((wide - m) / (sum * 0.866), (tall - 8) / high); double u = cpu.U; cpu.X = m / 2 + (sy + 2 * pad) * u * 0.866 + Math.Max(0, (wide - m - sum * 0.866 * u) / 2); cpu.Y = 6 + 1.45 * u + Math.Max(0, (tall - 8 - high * u) / 2);
         if (heats == null || heats.Length != k.Count) heats = Enumerable.Range(0, k.Count).Select(i => Make(Tints[i % Tints.Length])).ToArray();
-        using (DrawingContext d = Layer())
+        string form = string.Join(",", k.Select(c => c.Name + c.C.Count)); bool same = board != null && boardAt == z && ReferenceEquals(boardOf, k) && shape == form; boardAt = z; boardOf = k; shape = form;
+        if (same) Add(board); else using (DrawingContext d = Layer())
         {
-            d.DrawRectangle(Back, null, new Rect(z)); RadialGradientBrush air = new RadialGradientBrush(Hue(70, 60, 120, 150), Hue(0, 20, 40, 60)); air.Freeze(); d.DrawEllipse(air, null, cpu.P(full / 2, sy / 2, 0), wide * 0.55, tall * 0.55);
+            board = Last; Still(board); d.DrawRectangle(Back, null, new Rect(z)); RadialGradientBrush air = new RadialGradientBrush(Hue(70, 60, 120, 150), Hue(0, 20, 40, 60)); air.Freeze(); d.DrawEllipse(air, null, cpu.P(full / 2, sy / 2, 0), wide * 0.55, tall * 0.55);
             Board(d, cpu, -pad, -pad, full + pad, sy + pad, 0, 0, full, sy); cells = new List<Cell>(); pipes.Clear(); int at = 0; Pen etch = Stroke(DC.FromArgb(104, 116, 146), 1, false);
             if (hub)   // desktop Ryzen: a separate chip handles memory and I/O, and every CCD talks to it
             {
@@ -84,7 +87,7 @@ class ChipView : LiveView
         }
         using (DrawingContext d = Layer()) { } live = Last; digits.Clear(); clocks.Clear();
         double t = Math.Max(0.62, Math.Min(1.05, z.Width / 1180)), rx = z.Width * 0.70, rw = z.Width - rx - m, top = 26 + 100 * t; Rect card = new Rect(rx, top, rw, Math.Max(60, tall - top - 84));
-        using (DrawingContext d = Layer()) Card(d, card); using (DrawingContext d = Layer()) { } chip = Last;
+        if (same) Add(face); else { using (DrawingContext d = Layer()) Card(d, card); face = Last; Still(face); } using (DrawingContext d = Layer()) { } chip = Last;
         using (DrawingContext d = Layer())
         {
             Put(d, Cpu[1], m, 26, 14 * t + 1, Muted, true, 0); Put(d, Cpu[0], m, 26 + 60 * t, 58 * t, Text, true, 0); Put(d, Cpu[2], m, 26 + 84 * t, 14 * t + 1, Muted, false, 0);
@@ -138,12 +141,13 @@ class ChipView : LiveView
                 double use = Model.Clusters[p.Group].Use, l1 = p.P[2] - p.P[0], l2 = Math.Abs(p.P[5] - p.P[3]), l3 = p.P[6] - p.P[4], all = l1 + l2 + l3; Brush b = Fill(Mix(Tints[p.Group], White, 0.5), 255); if (dt < 1) flow[each] = (flow[each] + dt * (0.22 + use / 64)) % 1; double go = flow[each++] * all;   // moved step by step, so a change in load changes the speed and never the place
                 double x, y; if (go < l1) { x = p.P[0] + go; y = p.P[1]; } else if (go < l1 + l2) { x = p.P[2]; y = p.P[3] + (p.P[5] - p.P[3]) * (go - l1) / l2; } else { x = p.P[4] + go - l1 - l2; y = p.P[5]; } d.DrawEllipse(b, null, cpu.P(x, y, -0.18), Math.Max(1.6, u * 0.035), Math.Max(1.2, u * 0.026));
             }
+            Pen low = Faint(0.2), mid = Faint(0.35);
             foreach (Cell c in cells)
             {
                 double v = shown[Math.Min(c.Core.Number, shown.Length - 1)], h = 0.12 + v / 100 * 1.25; Heat k = heats[c.Group][Math.Max(0, Math.Min(Heats, (int)Math.Round(v / 100 * Heats)))]; double x0 = c.X + 0.07, y0 = c.Y + 0.07, x1 = c.X + 0.87, y1 = c.Y + 0.87;
                 d.DrawEllipse(k.Glow, null, cpu.P(c.X + 0.47, c.Y + 0.47, 0), u * 1.05, u * 0.6); Box(d, cpu, x0, y0, x1, y1, 0, h, k.Top, k.Left, k.Right);
-                d.PushOpacity(0.2); for (double s = 0.2; s < h - 0.06; s += 0.2) { d.DrawLine(Rim, cpu.P(x0, y1, s), cpu.P(x1, y1, s)); d.DrawLine(Rim, cpu.P(x1, y0, s), cpu.P(x1, y1, s)); } d.Pop();   // layers in the side of the block
-                Edge(d, cpu, x0, y0, x1, y1, h, 0.75); d.PushOpacity(0.35); d.DrawLine(Rim, cpu.P(x1, y1, h), cpu.P(x1, y1, 0)); d.DrawGeometry(null, Rim, cpu.Top(x0 + 0.09, y0 + 0.09, x1 - 0.09, y1 - 0.09, h)); d.Pop();
+                for (double s = 0.2; s < h - 0.06; s += 0.2) { d.DrawLine(low, cpu.P(x0, y1, s), cpu.P(x1, y1, s)); d.DrawLine(low, cpu.P(x1, y0, s), cpu.P(x1, y1, s)); }   // layers in the side of the block
+                Edge(d, cpu, x0, y0, x1, y1, h, 0.75); d.DrawLine(mid, cpu.P(x1, y1, h), cpu.P(x1, y1, 0)); d.DrawGeometry(null, mid, cpu.Top(x0 + 0.09, y0 + 0.09, x1 - 0.09, y1 - 0.09, h));
                 if (u < 38) { if (u > 20) { Point m = cpu.P(c.X + 0.47, c.Y + 0.47, h); d.DrawText(c.Name, new Point(Math.Round(m.X - c.Name.Width / 2), Math.Round(m.Y - c.Name.Height / 2))); } continue; }
                 int n = (int)Math.Round(v), g10 = (int)Math.Round(c.Core.Clock / 100); FormattedText t, g = null; if (!digits.TryGetValue(n, out t)) digits[n] = t = Make(n + "%", u * 0.21, Ink, true); if (g10 > 0 && !clocks.TryGetValue(g10, out g)) clocks[g10] = g = Make((g10 / 10.0).ToString("0.0") + " GHz", u * 0.13, Ink, true);
                 Point p = cpu.P(c.X + 0.47, c.Y + 0.47, h); double y = p.Y - t.Height * 0.46 - (g == null ? 0 : u * 0.02); d.DrawText(t, new Point(Math.Round(p.X - t.Width / 2), Math.Round(y))); d.DrawText(c.Name, new Point(Math.Round(p.X - c.Name.Width / 2), Math.Round(y - c.Name.Height * 0.74))); if (g != null) d.DrawText(g, new Point(Math.Round(p.X - g.Width / 2), Math.Round(y + t.Height * 0.82)));

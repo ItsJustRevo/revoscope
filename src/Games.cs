@@ -117,7 +117,7 @@ static class GameFinder
 
 class FrameStats
 {
-    public int Pid; public double? Fps, Ms, Low, Input, Lag, Cpu, Gpu, SFps, SLow, SInput, SLag; public string Mode = "", SMode = ""; public long SFrames, SStutters; public long RecFirst; public byte[] Rec = new byte[0]; public double[] Graph = new double[0];   // shortest and longest frame of every 50 ms
+    public int Pid; public double? Fps, Ms, Low, Input, Lag, Cpu, Gpu, SFps, SLow, SInput, SLag; public string Mode = "", SMode = ""; public long SFrames, SStutters; public List<IDictionary<string, object>> Longs = new List<IDictionary<string, object>>(); public double GapMs; public string Trace = ""; public long RecFirst; public byte[] Rec = new byte[0]; public double[] Graph = new double[0];   // shortest and longest frame of every 50 ms
     public string Limit { get { return !Ms.HasValue || !Gpu.HasValue ? "" : Gpu.Value > Ms.Value * 0.88 ? "GPU" : "CPU or cap"; } }
 }
 
@@ -160,8 +160,9 @@ class Session
         }
         b.AppendLine(); Row(b, "HARDWARE", "Average", "Highest", "");
         foreach (string k in order) { string[] n = k.Split('|'); Row(b, n[0], Hub.Format(n[1], data[k].Sum / data[k].N), Hub.Format(n[1], data[k].Max)); }
+        string why = Hitch.Report(Rec, Last == null ? -1 : Last.SStutters); if (why.Length > 0) { b.AppendLine(); b.Append(why); }
         if (Places.Count > 0) { b.AppendLine(); b.AppendLine("WHERE THE GAME RAN"); foreach (string x in Places) b.AppendLine(x); }
-        List<string> notes = new List<string>(); if (Held != null) notes.Add(Held); string slow = Clocks == 0 ? null : Recording.BoostNote(TopClock, CpuUse / Clocks, Clocks); if (slow != null) notes.Add(slow);
+        List<string> notes = new List<string>(); if (Held != null) notes.Add(Held);; string slow = Clocks == 0 ? null : Recording.BoostNote(TopClock, CpuUse / Clocks, Clocks); if (slow != null) notes.Add(slow);
         if (MemBefore.HasValue && MemAfter.HasValue && MemAfter > MemBefore + 40 && MemAfter > 1000)
             notes.Add("GPU memory speed didn't go back down: " + MemBefore.Value.ToString("0") + " MHz before the game, " + MemAfter.Value.ToString("0") + " MHz after. A game's memory overclock may still be applied.");
         string path = Last != null && Last.SFrames > 100 ? Recording.PathNote(Last.SMode, Overlay) : null; if (path != null) notes.Add(path);
@@ -181,9 +182,9 @@ class Session
 class Overlay : Form
 {
     public class Line { public string Name, Value; public int Heat; }
-    List<Line> lines = new List<Line>(); double[] graph; double zoom = 1; bool guide; Font name = new Font("Segoe UI", 9f), value = new Font("Segoe UI Semibold", 11f);
+    List<Line> lines = new List<Line>(); bool graph; double zoom = 1; bool guide; Font name = new Font("Segoe UI", 9f), value = new Font("Segoe UI Semibold", 11f);
     int P(int n) { return (int)Math.Round(Skin.S(n) * zoom); }
-    Size Want() { return new Size(P(236), P(12) + lines.Count * P(22) + (graph == null ? 0 : P(66)) + (guide ? P(20) : 0)); }
+    Size Want() { return new Size(P(236), P(12) + lines.Count * P(22) + (graph ? P(66) : 0) + (guide ? P(20) : 0)); }
 
     // The whole overlay scales together: text, spacing and graph.
     public int Zoom
@@ -194,7 +195,7 @@ class Overlay : Form
     void NewFonts() { value.Dispose(); name = new Font("Segoe UI", (float)(9 * zoom)); value = new Font("Segoe UI Semibold", (float)(11 * zoom)); }
     public bool Guide { set { if (guide == value) return; guide = value; Size = Want(); Invalidate(); } }   // outline and hint while it is being set up
 [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int t, uint f);
-    public Overlay() { FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual; BackColor = Color.FromArgb(12, 14, 18); Opacity = 0.82; DoubleBuffered = true; Text = "RevoScope overlay"; }
+    public Overlay() { FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual; BackColor = Color.FromArgb(12, 14, 18); Opacity = 0.82; DoubleBuffered = true; Text = "RevoScope overlay"; scroll.Tick += delegate { if (Visible && shots.Count > 0) Invalidate(area); }; Disposed += delegate { scroll.Dispose(); }; }
     [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
     [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr h, int i, int v);
     bool movable, moved; Point grab; Rectangle was; int wasZoom, side; public bool Dragging; public event Action<Point> Dropped; public event Action Resized;
@@ -235,7 +236,29 @@ protected override void WndProc(ref Message m) { if (m.Msg == 0x21) { m.Result =
     protected override bool ShowWithoutActivation { get { return true; } }
     protected override CreateParams CreateParams { get { CreateParams c = base.CreateParams; c.ExStyle |= 0x80000 | 0x20 | 0x80 | 0x08000000 | 8; return c; } }   // layered, click-through, tool window, never takes focus, on top
 
-    public void Set(List<Line> l, double[] g) { lines = l; graph = g; Size s = Want(); if (Size != s) Size = s; Invalidate(); }
+    public void Set(List<Line> l, bool g) { lines = l; graph = g; Size s = Want(); if (Size != s) Size = s; Invalidate(); if (scroll.Enabled != g) scroll.Enabled = g; }
+
+    // ---- the frame time graph. New frames arrive once or twice a second, so it runs that much behind and glides on in between
+    struct Shot { public double T; public float Ms; }   // one frame
+    const double SpanMs = 5000; readonly List<Shot> shots = new List<Shot>(); readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew(); readonly Timer scroll = new Timer { Interval = 15 }; Rectangle area; PointF[] line = new PointF[0];
+    long nextId = -1; int pid; double lastT, behind, shown, scale = 10, painted; double Ms { get { return clock.Elapsed.TotalMilliseconds; } }
+
+    public void Feed(FrameStats f)
+    {
+        if (f == null || f.Rec.Length < 14) return; int n = f.Rec.Length / 14; double now = Ms, t0 = BitConverter.ToUInt32(f.Rec, (n - 1) * 14) / 10.0; if (f.Pid != pid || f.RecFirst + n < nextId || t0 < lastT - 1) { shots.Clear(); nextId = -1; pid = f.Pid; behind = shown = 0; lastT = 0; }
+        bool fresh = shots.Count == 0; double stale = now - lastT, before = lastT;
+        for (int i = 0; i < n; i++)
+        {
+            if (f.RecFirst + i < nextId) continue; double t = BitConverter.ToUInt32(f.Rec, i * 14) / 10.0, ms = BitConverter.ToUInt16(f.Rec, i * 14 + 4) / 100.0; if (ms <= 0 || t < lastT) continue; shots.Add(new Shot { T = t, Ms = (float)ms }); lastT = t;
+        }
+        nextId = f.RecFirst + n; int old = 0; while (old < shots.Count && shots[old].T < lastT - SpanMs - 4000) old++; shots.RemoveRange(0, old); if (lastT <= before) return;
+        // how old the newest frame had become just before this delivery: that far behind, the line never reaches its end
+        if (fresh) { behind = now - lastT + 1100; shown = behind; } else { double want = Math.Min(stale + 80, now - lastT + 3000); behind = want > behind ? want : behind + (want - behind) * 0.1; }
+    }
+    double Edge()   // the moment at the right end of the graph
+    {
+        double now = Ms, gone = Math.Min(200, now - painted); painted = now; double pull = (behind - shown) * Math.Min(1, gone / 700); double most = Math.Abs(behind - shown) > 4000 ? 1e9 : gone * 0.25; shown += Math.Max(-most, Math.Min(most, pull)); return now - shown;   // never more than a quarter faster or slower, so a correction isn't seen
+    }
 public void Place(IntPtr game, int where, Point custom)   // 1 top left, 2 top right, 3 bottom left, 4 bottom right, 5 other screen, 6 custom
     {
         if (Dragging) return;
@@ -252,12 +275,13 @@ public void Place(IntPtr game, int where, Point custom)   // 1 top left, 2 top r
     protected override void OnPaint(PaintEventArgs e)
     {
         int y = P(6), h = P(22); TextFormatFlags f = TextFormatFlags.NoPadding | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix;
+        if (graph && !area.IsEmpty && area.Contains(e.ClipRectangle) && area.Y == y + lines.Count * h + P(2)) { Frames(e.Graphics, new Rectangle(P(10), area.Y + P(2), Width - P(20), P(56))); return; }   // only the graph moved
         foreach (Line l in lines)
         {
             TextRenderer.DrawText(e.Graphics, l.Name, name, new Rectangle(P(10), y, Width / 2, h), Color.FromArgb(178, 186, 200), f);
             TextRenderer.DrawText(e.Graphics, l.Value, value, new Rectangle(P(80), y, Width - P(90), h), Skin.ForHeat(l.Heat), f | TextFormatFlags.Right); y += h;
         }
-        if (graph != null) { Frames(e.Graphics, new Rectangle(P(10), y + P(4), Width - P(20), P(56))); y += P(66); }
+        if (graph) { area = new Rectangle(P(4), y + P(2), Width - P(8), P(60)); Frames(e.Graphics, new Rectangle(P(10), y + P(4), Width - P(20), P(56))); y += P(66); }
         if (!guide) return;
         using (Font small = new Font("Segoe UI", (float)(7.5 * zoom))) TextRenderer.DrawText(e.Graphics, Dragging && side != 0 ? "Size " + Zoom + "%" : "Drag to move, pull an edge to resize", small, new Rectangle(0, y, Width, P(20)), Skin.Accent, f | TextFormatFlags.HorizontalCenter);
         int c = Skin.S(7); using (Pen p = new Pen(Skin.Accent)) e.Graphics.DrawRectangle(p, 0, 0, Width - 1, Height - 1);
@@ -265,21 +289,19 @@ public void Place(IntPtr game, int where, Point custom)   // 1 top left, 2 top r
     }
     void Frames(Graphics g, Rectangle r)
     {
-        TextFormatFlags f = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix; Color dim = Color.FromArgb(178, 186, 200); int n = graph.Length / 2;
+        TextFormatFlags f = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix; Color dim = Color.FromArgb(178, 186, 200);
         using (Pen p = new Pen(Color.FromArgb(58, 64, 76))) { g.DrawLine(p, r.Left, r.Top, r.Right, r.Top); g.DrawLine(p, r.Left, r.Bottom, r.Right, r.Bottom); }
-        double[] tops = Enumerable.Range(0, n).Select(i => graph[i * 2 + 1]).Where(v => v > 0).OrderBy(v => v).ToArray();
         using (Font small = new Font("Segoe UI", (float)(7.5 * zoom)))
         {
-            if (tops.Length < 2) { TextRenderer.DrawText(g, "Frame times show here in a game", small, new Rectangle(r.X, r.Y, r.Width, r.Height), dim, f | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter); return; }
-            float pa = 0, pb = 0; bool seen = false; double mid = tops[tops.Length / 2], hi = Math.Max(mid * 2, Math.Min(tops[tops.Length - 1] * 1.1, mid * 5)); hi = hi <= 10 ? 10 : hi <= 20 ? 20 : hi <= 34 ? 34 : hi <= 50 ? 50 : hi <= 100 ? 100 : Math.Ceiling(hi / 100) * 100;
-            using (Pen ok = new Pen(Color.FromArgb(111, 221, 225), Math.Max(1f, r.Width / (float)n))) using (Pen bad = new Pen(Skin.Hot, Math.Max(1.5f, r.Width / (float)n)))
-                for (int i = 0; i < n; i++)
-                {
-                    double lo = graph[i * 2], top = graph[i * 2 + 1]; if (top <= 0) continue; float x = r.Left + (i + 0.5f) * r.Width / n, a = (float)(r.Bottom - Math.Min(1, top / hi) * r.Height), b = (float)(r.Bottom - Math.Min(1, lo / hi) * r.Height);
-                    float a0 = a, b0 = b; if (seen) { if (b < pa) b = pa; if (a > pb) a = pb; } pa = a0; pb = b0; seen = true;   // reach the previous step, so it reads as one line
-                    g.DrawLine(top > 20 && top > mid * 2.2 ? bad : ok, x, a, x, Math.Max(b, a + 1.5f));
-                }
-            TextRenderer.DrawText(g, hi.ToString("0") + " ms", small, new Point(r.Left, r.Top + 1), dim, f); TextRenderer.DrawText(g, "last 10 s", small, new Rectangle(r.X, r.Top + 1, r.Width, P(14)), dim, f | TextFormatFlags.Right);
+            if (shots.Count < 2) { TextRenderer.DrawText(g, "Frame times show here in a game", small, new Rectangle(r.X, r.Y, r.Width, r.Height), dim, f | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter); return; }
+            double gone = Math.Min(200, Ms - painted), edge = Edge(), from = edge - SpanMs; int a = 0; while (a + 1 < shots.Count && shots[a + 1].T < from) a++; int b = a; while (b < shots.Count && shots[b].T <= edge) b++; if (b < shots.Count) b++; int n = b - a; if (n < 2) return;
+            float[] all = new float[n]; for (int i = 0; i < n; i++) all[i] = shots[a + i].Ms; Array.Sort(all); double mid = all[n / 2], most = all[n - 1];
+            double hi = Math.Max(mid * 2, Math.Min(most * 1.1, mid * 5)); hi = hi <= 10 ? 10 : hi <= 20 ? 20 : hi <= 34 ? 34 : hi <= 50 ? 50 : hi <= 100 ? 100 : Math.Ceiling(hi / 100) * 100; scale = Math.Abs(hi - scale) < 0.2 ? hi : scale + (hi - scale) * Math.Min(1, gone / 250);   // the scale glides too
+            Func<double, float> Y = v => (float)(r.Bottom - Math.Min(1, v / scale) * r.Height), X = at => (float)(r.Left + (at - from) / SpanMs * r.Width); System.Drawing.Drawing2D.GraphicsState was = g.Save(); g.SetClip(r, System.Drawing.Drawing2D.CombineMode.Intersect); g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias; g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.HighQuality;
+            float thin = (float)Math.Max(1, Skin.S(100) / 100.0 * zoom); if (line.Length != n) line = new PointF[n]; for (int i = 0; i < n; i++) line[i] = new PointF(X(shots[a + i].T), Y(shots[a + i].Ms));
+            using (Pen main = new Pen(Color.FromArgb(111, 221, 225), thin) { LineJoin = System.Drawing.Drawing2D.LineJoin.Bevel }) g.DrawLines(main, line);   // every single frame, nothing averaged
+            using (Pen hot = new Pen(Skin.Hot, thin * 1.6f)) for (int i = 0; i < n; i++) if (shots[a + i].Ms > 20 && shots[a + i].Ms > mid * 2.2) g.DrawLine(hot, line[i].X, r.Bottom - (float)(Math.Min(1, mid / scale) * r.Height), line[i].X, line[i].Y);
+            g.Restore(was); TextRenderer.DrawText(g, hi.ToString("0") + " ms", small, new Point(r.Left, r.Top + 1), dim, f); TextRenderer.DrawText(g, "last 5 s", small, new Rectangle(r.X, r.Top + 1, r.Width, P(14)), dim, f | TextFormatFlags.Right);
         }
     }
 }

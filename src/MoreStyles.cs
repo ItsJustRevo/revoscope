@@ -119,6 +119,8 @@ class ReactorView : LiveView
         if (foot > 0) Temps(new Rect(m, h + 2, z.Width - 2 * m, foot - 6), Tints[0], Plasma, Hot, Skin.Line, Muted); Paint(0);
     }
 
+    readonly Dictionary<Brush, Brush[]> dims = new Dictionary<Brush, Brush[]>();   // the same brush at 65 strengths, kept, because a layer for every one costs the graphics card a lot
+    Brush Dim(Brush b, double o) { Brush[] l; if (!dims.TryGetValue(b, out l)) { if (dims.Count > 40) dims.Clear(); dims[b] = l = new Brush[65]; } int n = Math.Max(0, Math.Min(64, (int)Math.Round(o * 64))); if (l[n] == null) { Brush c = b.Clone(); c.Opacity = n / 64.0; c.Freeze(); l[n] = c; } return l[n]; }
     static Point On(Point c, double r, double a) { return new Point(c.X + r * Math.Cos(a), c.Y + r * Math.Sin(a)); }
     protected override void Tick(double dt) { time += dt; Paint(dt); }
     void Paint(double dt)
@@ -129,9 +131,9 @@ class ReactorView : LiveView
             d.PushClip(new RectangleGeometry(pool, 8, 8)); double glow = Math.Min(1, Model.Use / 60) * (0.9 + 0.1 * Math.Sin(time * 1.7)); RadialGradientBrush blue = new RadialGradientBrush(Hue((byte)(36 + 130 * glow), 40, 170, 255), Hue(0, 10, 60, 120)); blue.Freeze(); d.DrawEllipse(blue, null, new Point(pool.X + pool.Width / 2, pool.Bottom - pool.Height * 0.3), pool.Width * 0.62, pool.Height * 0.75);
             for (int i = 0; i < rods.Count; i++)
             {
-                Rod r = rods[i]; double v = shown[i], w = r.R.Width, f = Math.Max(w * 0.8, (r.R.Height - 8) * v / 100), top = r.R.Bottom - 4 - f, cx = r.R.X + w / 2; d.PushOpacity(0.18 + 0.72 * Math.Min(1, v / 70)); d.DrawEllipse(halos[r.Group], null, new Point(cx, top + f / 2), w * 1.7, f / 2 + w * 1.3); d.Pop();
-                d.PushOpacity(0.6 + 0.4 * Math.Min(1, v / 25)); d.DrawRoundedRectangle(fills[r.Group], null, new Rect(r.R.X + 3, top, w - 6, f), (w - 6) / 2, (w - 6) / 2); d.Pop();
-                if (v > 60) { d.PushOpacity(Math.Min(1, (v - 60) / 40)); d.DrawRoundedRectangle(ember, null, new Rect(r.R.X + 3, top, w - 6, f), (w - 6) / 2, (w - 6) / 2); d.Pop(); }
+                Rod r = rods[i]; double v = shown[i], w = r.R.Width, f = Math.Max(w * 0.8, (r.R.Height - 8) * v / 100), top = r.R.Bottom - 4 - f, cx = r.R.X + w / 2; d.DrawEllipse(Dim(halos[r.Group], 0.18 + 0.72 * Math.Min(1, v / 70)), null, new Point(cx, top + f / 2), w * 1.7, f / 2 + w * 1.3);
+                d.DrawRoundedRectangle(Dim(fills[r.Group], 0.6 + 0.4 * Math.Min(1, v / 25)), null, new Rect(r.R.X + 3, top, w - 6, f), (w - 6) / 2, (w - 6) / 2);
+                if (v > 60) d.DrawRoundedRectangle(Dim(ember, Math.Min(1, (v - 60) / 40)), null, new Rect(r.R.X + 3, top, w - 6, f), (w - 6) / 2, (w - 6) / 2);
                 if (rise == null || rise.Length != rods.Count) rise = new double[rods.Count]; if (dt < 1) rise[i] = (rise[i] + dt * (0.16 + v / 260)) % 1000; int n = 1 + (int)(v / 18); for (int b = 0; b < n; b++) { double phase = (rise[i] + b * 0.618 + i * 0.37) % 1, y = r.R.Bottom - phase * (r.R.Bottom - pool.Y - 26), x = cx + (b % 2 == 0 ? 1 : -1) * (w / 2 + 5) + Math.Sin(time * 2 + b * 2 + i) * 3; d.DrawEllipse(null, Stroke(DC.FromArgb((int)(170 * (1 - phase)) + 20, 190, 236, 255), 1, false), new Point(x, y), 1.6 + b % 3, 1.6 + b % 3); }
             }
             d.Pop();

@@ -19,7 +19,7 @@ using System.Windows.Forms;
 using System.Windows.Forms.Integration;
 using Microsoft.Win32;
 
-[assembly: AssemblyVersion("1.32.0.0")]
+[assembly: AssemblyVersion("1.33.0.0")]
 [assembly: AssemblyTitle("RevoScope")]
 [assembly: AssemblyProduct("RevoScope")]
 
@@ -53,7 +53,7 @@ static class Hub
         object fo; IDictionary<string, object> fr = o.TryGetValue("frames", out fo) ? fo as IDictionary<string, object> : null;
         if (fr != null) r.Frames = new FrameStats { Pid = Convert.ToInt32(fr["pid"]), Fps = Num(fr, "fps"), Ms = Num(fr, "ms"), Low = Num(fr, "low"), Input = Num(fr, "input"), Lag = Num(fr, "lag"), Cpu = Num(fr, "cpu"), Gpu = Num(fr, "gpu"), Mode = Convert.ToString(fr["mode"]), SMode = Convert.ToString(fr["s_mode"]),
             SFrames = Convert.ToInt64(fr["s_frames"]), SFps = Num(fr, "s_fps"), SLow = Num(fr, "s_low"), SStutters = Convert.ToInt64(fr["s_stutters"]), SInput = Num(fr, "s_input"), SLag = Num(fr, "s_lag"), Graph = fr.ContainsKey("graph") ? ((IEnumerable)fr["graph"]).Cast<object>().Select(v => Convert.ToDouble(v, CultureInfo.InvariantCulture)).ToArray() : new double[0] };
-        object ro; IDictionary<string, object> rec = fr != null && fr.TryGetValue("rec", out ro) ? ro as IDictionary<string, object> : null; if (rec != null) { r.Frames.RecFirst = Convert.ToInt64(rec["first"]); r.Frames.Rec = Convert.FromBase64String(Convert.ToString(rec["data"])); }
+        if (fr != null && fr.ContainsKey("s_gapms")) { r.Frames.GapMs = Num(fr, "s_gapms") ?? 0; r.Frames.Trace = fr["s_gaps"] + " gaps, " + fr["gone"] + " events, " + fr["s_restarts"] + " restarts, " + fr["trace"]; } object lo; if (fr != null && fr.TryGetValue("longs", out lo) && lo is IEnumerable) r.Frames.Longs = ((IEnumerable)lo).Cast<object>().OfType<IDictionary<string, object>>().ToList(); object ro; IDictionary<string, object> rec = fr != null && fr.TryGetValue("rec", out ro) ? ro as IDictionary<string, object> : null; if (rec != null) { r.Frames.RecFirst = Convert.ToInt64(rec["first"]); r.Frames.Rec = Convert.FromBase64String(Convert.ToString(rec["data"])); }
         object co; IDictionary<string, object> cu = o.TryGetValue("cores", out co) ? co as IDictionary<string, object> : null;
         if (cu != null)
         {
@@ -223,7 +223,7 @@ partial class Form1 : Form
     readonly Grid grid = new Grid();
     readonly Graph[] graphs = { new Graph(), new Graph { Tint = Color.FromArgb(178, 144, 246) } };   // left: anything but GPU, right: GPU
     readonly TableLayoutPanel graphPanel = new TableLayoutPanel(); readonly Pick rateBox = new Pick(), spanBox = new Pick(); readonly Hist hist = new Hist();
-    readonly System.Windows.Forms.Timer tick = new System.Windows.Forms.Timer(), anim = new System.Windows.Forms.Timer(); volatile int rate = 500; volatile bool showing;
+    readonly System.Windows.Forms.Timer tick = new System.Windows.Forms.Timer(), anim = new System.Windows.Forms.Timer(); volatile int rate = 500; volatile bool showing; bool still;
     readonly TextBox find = new TextBox();
     readonly CheckBox hide = new CheckBox(); readonly ContextMenuStrip optionMenu = new ContextMenuStrip(); bool quit;
     readonly Label status = new Label(), message = new Label();
@@ -296,7 +296,7 @@ partial class Form1 : Form
         BuildPages(); BuildNet(); StyleSpecs();
         graphPanel.Dock = DockStyle.Bottom; graphPanel.Height = Skin.S(172); graphPanel.ColumnCount = 2; graphPanel.RowCount = 1; graphPanel.Padding = new Padding(Skin.S(6), Skin.S(6), Skin.S(6), 0);
         for (int i = 0; i < 2; i++) { graphPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50)); graphs[i].Data = hist; graphPanel.Controls.Add(new ElementHost { Dock = DockStyle.Fill, Margin = new Padding(Skin.S(3)), BackColor = Skin.Panel, AccessibleName = i == 0 ? "Left graph" : "Right graph", Child = graphs[i] }, i, 0); }
-        anim.Interval = 100; anim.Tick += delegate { showing = Visible && WindowState != FormWindowState.Minimized; foreach (Graph q in graphs) q.Live = showing && view == 0; if (cpuView != null) cpuView.Live = showing && view == 1; gpuView.Live = showing && view == 3; NetLive(); if (live.Model != null) for (int i = 0; i < styles.Length; i++) styles[i].Live = showing && view == 6 && i == Skin.Style && snap != null; if (++beat % 4 == 0) OverlayTick(); }; anim.Start();
+        anim.Interval = 100; anim.Tick += delegate { showing = Visible && WindowState != FormWindowState.Minimized; Beat.Calm = still && TestMode == 0 && game != null && GameFinder.WindowOf(game.Pid) != IntPtr.Zero; foreach (Graph q in graphs) q.Live = showing && view == 0; if (cpuView != null) cpuView.Live = showing && view == 1; gpuView.Live = showing && view == 3; NetLive(); if (live.Model != null) for (int i = 0; i < styles.Length; i++) styles[i].Live = showing && view == 6 && i == Skin.Style && snap != null; if (++beat % 4 == 0) OverlayTick(); }; anim.Start();
         status.Dock = DockStyle.Bottom; status.Height = Skin.S(26); status.ForeColor = Skin.Muted; status.TextAlign = ContentAlignment.MiddleLeft; status.Padding = new Padding(Skin.S(8), 0, 0, 0);
 
         offline.Dock = DockStyle.Fill; offline.BackColor = Skin.Back;
@@ -305,7 +305,7 @@ partial class Form1 : Form
         offline.Controls.Add(startSvc); offline.Controls.Add(message);
         offline.Resize += delegate { startSvc.Location = new Point((offline.Width - startSvc.Width) / 2, message.Height + Skin.S(14)); };
 
-        try { cpuView = new CpuView(new CpuModel()); live.Model = cpuView.Model; cpuView.Clicked += OpenCore; coreOn = Setting("Cores", 1) == 1; string fast = FastName(cpuView.Model); if (fast != null) Trial.What[7] = fast; cpuHost = new ElementHost { Dock = DockStyle.Fill, Visible = false, BackColor = Skin.Back, AccessibleName = "CPU usage graphs", Child = cpuView }; Controls.Add(cpuHost); } catch { nav[1].Off = true; }
+        try { cpuView = new CpuView(new CpuModel()); live.Model = cpuView.Model; cpuView.Clicked += OpenCore; coreOn = Setting("Cores", 1) == 1; still = Setting("Still", 0) == 1; string fast = FastName(cpuView.Model); if (fast != null) Trial.What[7] = fast; cpuHost = new ElementHost { Dock = DockStyle.Fill, Visible = false, BackColor = Skin.Back, AccessibleName = "CPU usage graphs", Child = cpuView }; Controls.Add(cpuHost); } catch { nav[1].Off = true; }
         Controls.Add(liveHost); Controls.Add(gpuHost); Controls.Add(netHost); Controls.Add(healthHost); Controls.Add(scoreHost); Controls.Add(procGrid); Controls.Add(connGrid); Controls.Add(svcGrid); Controls.Add(bootGrid); Controls.Add(softGrid); Controls.Add(cleanGrid); Controls.Add(repairPanel); Controls.Add(tweakGrid); Controls.Add(crashPanel); Controls.Add(undoGrid); Controls.Add(drvGrid); Controls.Add(deadGrid); Controls.Add(gamesPanel); Controls.Add(specGrid); Controls.Add(grid); Controls.Add(offline); Controls.Add(graphPanel); Controls.Add(status); Controls.Add(bar); Controls.Add(header); Controls.Add(side);
         offline.BringToFront(); grid.Visible = false;
 
@@ -353,6 +353,7 @@ partial class Form1 : Form
         Option("Start with Windows", auto, true, delegate { SetAutoStart(!auto); });
         Option("Start Hidden in Tray", Setting("StartHidden", 1) == 1, auto, delegate { Remember("StartHidden", 1 - Setting("StartHidden", 1)); SetAutoStart(true); });
         Option("Alerts (Heat, Stopped Fans, Stuck Programs)", alerts.Checked, true, delegate { alerts.Checked = !alerts.Checked; });
+        Option("Pause Animations While You Play", still, true, delegate { still = !still; Remember("Still", still ? 1 : 0); });
         Option("Show Which Apps Use Each Core", coreOn, true, delegate { coreOn = !coreOn; Remember("Cores", coreOn ? 1 : 0); if (!coreOn) TakeCores(null); if (cpuView != null) cpuView.Update(); });
         optionMenu.Items.Add(new ToolStripSeparator());
         Option("Check for Updates Automatically", Setting("CheckUpdates", 1) == 1, true, delegate { Remember("CheckUpdates", 1 - Setting("CheckUpdates", 1)); if (Setting("CheckUpdates", 1) == 1) LookForUpdate(false); });

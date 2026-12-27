@@ -178,6 +178,7 @@ partial class Form1
     }
 
     // ---- every new set of readings
+    DateTime awayAt;   // when the game was last seen behind another window
     void OnSnap(Snap s)
     {
         Hw cpu = s.Hardware.FirstOrDefault(h => h.Type == "Cpu"), gpu = s.Hardware.FirstOrDefault(h => h.Type.StartsWith("Gpu")), mem = s.Hardware.FirstOrDefault(h => h.Type == "Memory" && h.Name.Contains("Total"));
@@ -195,7 +196,7 @@ partial class Form1
         playMode = f == null ? "" : f.Mode;
         if (session != null)
         {
-            Session q = session; if (f != null && f.SFrames > 0) q.Last = f; if (f != null) q.Rec.Take(f.RecFirst, f.Rec); q.Rec.Name = q.Game.Name;
+            Session q = session; if (f != null && f.SFrames > 0) q.Last = f; if (GameFinder.WindowOf(q.Game.Pid) == IntPtr.Zero) awayAt = DateTime.UtcNow; Reading vt = Pick(gpu, "SmallData", "GPU Memory Total", "Dedicated Memory Total"); if (vt != null && vt.Value.HasValue) q.Rec.Video = vt.Value.Value; if (f != null) { q.Rec.Take(f.RecFirst, f.Rec); q.Rec.Hit(f.Longs, (DateTime.UtcNow - awayAt).TotalSeconds < 6); } q.Rec.Name = q.Game.Name;
             q.Rec.Sense(s.Updated, V(ct), V(cp), m == null ? null : (double?)m.Use, V(gt), V(hs), V(mt), V(gp), V(gl), V(gc), V(vu), V(ml), Fastest(m)); bool over = overlay != null && overlay.Visible && !Elsewhere(game); CountPath(f, over); CaptureTick(); if (over) q.Overlay = true;
             Put(q, "CPU temp", ct); Put(q, "CPU power", cp); if (m != null) { q.Add("CPU usage", "Load", m.Use); if (Fastest(m).HasValue) { q.Add("CPU clock", "Clock", Fastest(m).Value); q.Clocks++; q.TopClock = Math.Max(q.TopClock, Fastest(m).Value); q.CpuUse += m.Use; } if (m.Clusters.Count > 1) foreach (Cluster k in m.Clusters) q.Add(k.Name + " usage", "Load", k.Use); }
             Put(q, "GPU temp", gt); Put(q, "GPU hot spot", hs); Put(q, "GPU memory temp", mt); Put(q, "GPU power", gp); Put(q, "GPU usage", gl); Put(q, "GPU core clock", gc); Put(q, "GPU memory clock", mc); Put(q, "VRAM used", vu); Put(q, "RAM used", ml);
@@ -230,7 +231,7 @@ partial class Form1
                 overlay = new Overlay { Zoom = Setting("OverlayZoom", 100) }; overlay.Resized += delegate { Remember("OverlayZoom", overlay.Zoom); if (overlayPos == 6) { overlayAt = overlay.Location; Remember("OverlayX", overlayAt.X); Remember("OverlayY", overlayAt.Y); } if (DateTime.Now.AddSeconds(-5) < previewUntil) previewUntil = DateTime.Now.AddSeconds(20); };
                 overlay.Dropped += delegate(Point p) { overlayAt = p; Remember("OverlayX", p.X); Remember("OverlayY", p.Y); overlayBox.SelectedIndex = 6; };
             }
-            overlay.Set(l, !Shows(5) ? null : f == null ? new double[0] : f.Graph);
+            overlay.Feed(f); overlay.Set(l, Shows(5));
         }
         Heat(s, ct, gt);
     }

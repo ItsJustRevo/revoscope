@@ -10,13 +10,15 @@ using System.Text;
 
 class FrameWatch
 {
+    class Long { public long N, At; public double Ms, Usual, Cpu, Gpu, Seen; public string Text; }   // At: on the performance counter
+    readonly List<Long> longs = new List<Long>(); public Func<long, long, string> Look; long zero; static readonly double PerMs = Stopwatch.Frequency / 1000.0;
     struct Frame { public double T, At, Ms, Lag, Input, Cpu, Gpu; }
     const string Session = "PCSensorHubFrames";
     readonly object gate = new object(); readonly Queue<Frame> recent = new Queue<Frame>();
     readonly int[] hist = new int[5001];   // whole session, 0.1 ms steps
     readonly Dictionary<string, int> chains = new Dictionary<string, int>(), modes = new Dictionary<string, int>();
     static readonly string Exe = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "PresentMon.exe");
-    readonly Stopwatch clock = Stopwatch.StartNew();
+    readonly Stopwatch clock = Stopwatch.StartNew(); readonly double[] gpus = new double[5];
     int pid, stutters, inputs, lags; long count; double sum, inputSum, lagSum, avg; string[] head; string mode = ""; Process tool; double asked = -1e9;
 
     public void Want(int id)
@@ -25,10 +27,16 @@ class FrameWatch
         {
             asked = clock.Elapsed.TotalSeconds; if (id == pid) return;
             Stop(); if (id <= 0 || !File.Exists(Exe)) return;
-            pid = id; recent.Clear(); chains.Clear(); modes.Clear(); Array.Clear(hist, 0, hist.Length); stutters = inputs = lags = 0; count = 0; sum = inputSum = lagSum = avg = 0; head = null; mode = "";
+            pid = id; recent.Clear(); chains.Clear(); modes.Clear(); Array.Clear(hist, 0, hist.Length); stutters = inputs = lags = 0; count = 0; sum = inputSum = lagSum = avg = 0; head = null; mode = ""; longs.Clear(); zero = 0;
+            Begin(id);
+        }
+    }
+    void Begin(int id)
+    {
+        {
             try
             {
-                Process p = new Process { StartInfo = new ProcessStartInfo(Exe, "--output_stdout --no_console_stats --stop_existing_session --session_name " + Session + " --process_id " + id)
+                Process p = new Process { StartInfo = new ProcessStartInfo(Exe, "--output_stdout --no_console_stats --stop_existing_session --session_name " + Session + " --qpc_time --process_id " + id)
                     { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true } };
                 p.OutputDataReceived += delegate(object o, DataReceivedEventArgs e) { if (e.Data != null) Line(p, e.Data); };
                 p.Start(); p.BeginOutputReadLine(); tool = p;
@@ -64,12 +72,13 @@ class FrameWatch
             string chain = Text(c, "SwapChainAddress"); int n; chains.TryGetValue(chain, out n); chains[chain] = n + 1;
             if (chains.Values.Max() > n + 1) return;   // follow the busiest swap chain only
             double ms = Num(c, "MsBetweenPresents"); if (double.IsNaN(ms) || ms <= 0) return;
-            Frame f = new Frame { T = Num(c, "TimeInMs"), At = clock.Elapsed.TotalSeconds, Ms = ms, Input = Num(c, "MsAllInputToPhotonLatency"), Cpu = Num(c, "MsCPUBusy"), Gpu = Num(c, "MsGPUBusy") };
-            f.Lag = Num(c, "TimeInMs") - Num(c, "CPUStartTimeInMs") + Num(c, "MsUntilDisplayed");
+            long at; if (!long.TryParse(Text(c, "TimeInQPC"), out at)) return; if (zero == 0) zero = at; Frame f = new Frame { T = Math.Max(0, (at - zero) / PerMs), At = clock.Elapsed.TotalSeconds, Ms = ms, Input = Num(c, "MsAllInputToPhotonLatency"), Cpu = Num(c, "MsCPUBusy"), Gpu = Num(c, "MsGPUBusy") };
+            f.Lag = (at - Num(c, "CPUStartQPC")) / PerMs + Num(c, "MsUntilDisplayed");
+            Long prev = longs.Count == 0 ? null : longs[longs.Count - 1]; if (prev != null && prev.N == count - 1 && f.Gpu > prev.Gpu) prev.Gpu = f.Gpu;   // the graphics card works a few frames behind, so the work that held a frame up can be listed with one just before or after it
             recent.Enqueue(f); while (recent.Count > 20000 || recent.Peek().At < f.At - 30) recent.Dequeue();
             string m = Text(c, "PresentMode"); int k; modes.TryGetValue(m, out k); modes[m] = k + 1; mode = m;
             hist[Math.Min(hist.Length - 1, (int)(ms * 10))]++; count++; sum += ms;
-            if (avg > 0 && ms > 25 && ms > avg * 2.5) stutters++; avg = avg == 0 ? ms : avg * 0.98 + Math.Min(ms, 100) * 0.02;
+            if (avg > 0 && ms > 25 && ms > avg * 2.5) { stutters++; double g = double.IsNaN(f.Gpu) ? 0 : Math.Max(f.Gpu, gpus.Max()); longs.Add(new Long { N = count - 1, At = at, Ms = ms, Usual = avg, Cpu = f.Cpu, Gpu = g, Seen = f.At }); if (longs.Count > 200) longs.RemoveAt(0); } gpus[count % gpus.Length] = double.IsNaN(f.Gpu) ? 0 : f.Gpu; avg = avg == 0 ? ms : avg * 0.98 + Math.Min(ms, 100) * 0.02;
             if (!double.IsNaN(f.Input) && f.Input < 1000) { inputs++; inputSum += f.Input; }
             if (!double.IsNaN(f.Lag) && f.Lag < 1000) { lags++; lagSum += f.Lag; }
         }
@@ -102,6 +111,12 @@ class FrameWatch
         return "{\"first\":" + (count - a.Length) + ",\"data\":\"" + Convert.ToBase64String(m.ToArray()) + "\"}";
     }
 
+    string Longs(double now)   // looked into once Windows has delivered everything about that moment, then offered for 15 seconds
+    {
+        List<string> l = new List<string>(); foreach (Long x in longs) { if (x.Text == null) { if (now - x.Seen < 1.5) continue; string s = Look == null ? null : Look(x.At - (long)(x.Ms * PerMs), x.At); if (s == null && now - x.Seen < 5) continue; x.Text = s ?? "\"seen\":false"; x.Seen = now; } if (now - x.Seen < 15) l.Add("{\"at\":" + x.At + ",\"n\":" + x.N + ",\"ms\":" + V(x.Ms) + ",\"usual\":" + V(x.Usual) + ",\"cpu\":" + V(x.Cpu) + ",\"gpu\":" + V(x.Gpu) + "," + x.Text + "}"); }
+        return "[" + string.Join(",", l) + "]";
+    }
+
     public string Json()
     {
         lock (gate)
@@ -114,7 +129,7 @@ class FrameWatch
             string main = modes.Count == 0 ? "" : modes.OrderByDescending(m => m.Value).First().Key;
             return "{\"pid\":" + pid + ",\"fps\":" + V(1000 / ms) + ",\"ms\":" + V(ms) + ",\"low\":" + V(low) + ",\"input\":" + V(Mean(a.Where(f => f.At > now - 3).Select(f => f.Input))) + ",\"lag\":" + V(Mean(last.Select(f => f.Lag)))
                 + ",\"cpu\":" + V(Mean(last.Select(f => f.Cpu))) + ",\"gpu\":" + V(Mean(last.Select(f => f.Gpu))) + ",\"mode\":\"" + mode.Replace("\"", "") + "\",\"s_mode\":\"" + main.Replace("\"", "") + "\",\"s_frames\":" + count
-                + ",\"s_fps\":" + V(count == 0 ? double.NaN : 1000 * count / sum) + ",\"s_low\":" + V(sessionLow) + ",\"s_stutters\":" + stutters + ",\"s_input\":" + V(inputs == 0 ? double.NaN : inputSum / inputs) + ",\"s_lag\":" + V(lags == 0 ? double.NaN : lagSum / lags) + ",\"graph\":" + Graph(a) + ",\"rec\":" + Raw(now) + "}";
+                + ",\"s_fps\":" + V(count == 0 ? double.NaN : 1000 * count / sum) + ",\"s_low\":" + V(sessionLow) + ",\"s_stutters\":" + stutters + ",\"s_input\":" + V(inputs == 0 ? double.NaN : inputSum / inputs) + ",\"s_lag\":" + V(lags == 0 ? double.NaN : lagSum / lags) + ",\"graph\":" + Graph(a) + ",\"longs\":" + Longs(now) + ",\"rec\":" + Raw(now) + "}";
         }
     }
 }

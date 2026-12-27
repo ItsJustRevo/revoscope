@@ -58,7 +58,7 @@ partial class Form1
     readonly Button moveCores = new Button(), coreRules = new Button(); const string NoMove = "RevoScope can't do this on a CPU with more than 64 threads or one that Windows doesn't describe.";
     void BuildMove()
     {
-        WallButton(); moveCores.Text = "Move to Cores"; coreRules.Text = "Core Rules"; foreach (Button b in new[] { moveCores, coreRules }) { b.AutoSize = true; Flat(b); b.Visible = false; } moveCores.Click += delegate { MovePicked(picked); }; coreRules.Click += delegate { OpenRules(); }; procMenu.Items.Insert(1, new ToolStripMenuItem("Move to Cores", null, delegate { MovePicked(picked); }));
+        WallButton(); LimitButton(); moveCores.Text = "Move to Cores"; coreRules.Text = "Core Rules"; foreach (Button b in new[] { moveCores, coreRules }) { b.AutoSize = true; Flat(b); b.Visible = false; } moveCores.Click += delegate { MovePicked(picked); }; coreRules.Click += delegate { OpenRules(); }; procMenu.Items.Insert(1, new ToolStripMenuItem("Move to Cores", null, delegate { MovePicked(picked); }));
     }
     ulong Others() { int f = FastGroup(Chip); return f < 0 ? 0 : Pins.Full & ~CoreNames.Of(Chip.Clusters[f]); }
     static string Hold(ulong mask, bool locked) { return mask.ToString("X") + "," + (locked ? "1" : "0"); }

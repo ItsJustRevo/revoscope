@@ -85,7 +85,7 @@ static class GpuUse   // GPU use per program, the busiest engine, as Task Manage
     }
 }
 
-class Game { public int Pid; public string Name; public IntPtr Window; public DateTime Start = DateTime.Now; }
+class Game { public int Pid; public string Name, Exe = ""; public IntPtr Window; public DateTime Start = DateTime.Now; }
 
 static class GameFinder
 {
@@ -109,7 +109,7 @@ static class GameFinder
         foreach (string h in Pins.Homes)
         {
             int i = low.IndexOf(h, StringComparison.Ordinal); if (i < 0) continue;
-            string rest = path.Substring(i + h.Length); if (Pins.IsTool(rest)) return null; int e = rest.IndexOf('\\'); return new Game { Pid = pid, Window = w, Name = e > 0 ? rest.Substring(0, e) : Path.GetFileNameWithoutExtension(rest) };
+            string rest = path.Substring(i + h.Length); if (Pins.IsTool(rest)) return null; int e = rest.IndexOf('\\'); return new Game { Pid = pid, Exe = Path.GetFileName(path), Window = w, Name = e > 0 ? rest.Substring(0, e) : Path.GetFileNameWithoutExtension(rest) };
         }
         return null;
     }
@@ -145,6 +145,7 @@ class Session
     public string Peak(string name) { string k = order.FirstOrDefault(x => x.StartsWith(name + "|")); return k == null ? "" : Hub.Format(k.Split('|')[1], data[k].Max); }
     static string Ms(double? v) { return v.HasValue ? v.Value.ToString("0.0") + " ms" : "not measured"; }
 
+    public string Held;   // set once RTSS held the FPS during the session
     public string Text()
     {
         TimeSpan t = End - Game.Start; StringBuilder b = new StringBuilder();
@@ -159,7 +160,7 @@ class Session
         b.AppendLine(); Row(b, "HARDWARE", "Average", "Highest", "");
         foreach (string k in order) { string[] n = k.Split('|'); Row(b, n[0], Hub.Format(n[1], data[k].Sum / data[k].N), Hub.Format(n[1], data[k].Max)); }
         if (Places.Count > 0) { b.AppendLine(); b.AppendLine("WHERE THE GAME RAN"); foreach (string x in Places) b.AppendLine(x); }
-        List<string> notes = new List<string>();
+        List<string> notes = new List<string>(); if (Held != null) notes.Add(Held);
         if (MemBefore.HasValue && MemAfter.HasValue && MemAfter > MemBefore + 40 && MemAfter > 1000)
             notes.Add("GPU memory speed didn't go back down: " + MemBefore.Value.ToString("0") + " MHz before the game, " + MemAfter.Value.ToString("0") + " MHz after. A game's memory overclock may still be applied.");
         string path = Last != null && Last.SFrames > 100 ? Recording.PathNote(Last.SMode, Overlay) : null; if (path != null) notes.Add(path);

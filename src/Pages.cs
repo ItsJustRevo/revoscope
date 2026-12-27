@@ -101,7 +101,7 @@ partial class Form1
     void PagesView(int v)
     {
         liveHost.Visible = v == 6 && snap != null; styleBox.Visible = colorBox.Visible = v == 6; gpuHost.Visible = v == 3; procGrid.Visible = v == 4; gamesPanel.Visible = v == 5; spanBox.Visible = v == 0 || v == 3 || v == 6;
-        testButton.Visible = captureButton.Visible = keysButton.Visible = overlayBox.Visible = preview.Visible = dataButton.Visible = folder.Visible = v == 5; bar.Visible = v != 8; NetView2(v); ManageView(v); SoftView(v); TweakView(v); CrashView(v); UndoView(v); DrvView(v); DeadView(v); for (int i = 0; i < barOrder.Length; i++) bar.Controls.SetChildIndex(barOrder[i], i);   // Windows reorders buttons when they are first shown
+        testButton.Visible = limitButton.Visible = captureButton.Visible = keysButton.Visible = overlayBox.Visible = preview.Visible = dataButton.Visible = folder.Visible = v == 5; bar.Visible = v != 8; NetView2(v); ManageView(v); SoftView(v); TweakView(v); CrashView(v); UndoView(v); DrvView(v); DeadView(v); for (int i = 0; i < barOrder.Length; i++) bar.Controls.SetChildIndex(barOrder[i], i);   // Windows reorders buttons when they are first shown
         connGrid.Visible = v == 10; if (v == 4) ShowProcs(); if (v == 10) ShowConns(); if (v == 4 || v == 10) procNudge.Set(); if (v == 5) ShowSessions(null);
     }
 
@@ -191,6 +191,7 @@ partial class Form1
 
         if (TestMode == 0) { LastInput li = new LastInput { Size = 8 }; GetLastInputInfo(ref li); BlackBox.Add(V(ct), V(cp), V(gt), V(hs), V(gp), V(mc), (int)(unchecked((uint)Environment.TickCount - li.Time) / 60000), game == null ? null : game.Name); }
         FrameStats f = s.Frames != null && game != null && s.Frames.Pid == game.Pid ? s.Frames : null;
+        bool held = f != null && Rtss.Holds(game.Exe, f.Fps); if (held) { f.Input = f.Lag = null; if (session != null && session.Held == null) session.Held = Rtss.Note(game.Exe, f.Fps); } if (f != null && session != null && session.Held != null) f.SInput = f.SLag = null;
         playMode = f == null ? "" : f.Mode;
         if (session != null)
         {
@@ -213,7 +214,7 @@ partial class Form1
             List<Overlay.Line> l = new List<Overlay.Line>();
             bool have = f != null && f.Fps.HasValue; string none = "-"; if (Capturing && session != null) l.Add(Say("\u25CF Capturing", Recording.Span(session.Rec.Now - captureFrom), 2));
             if (Shows(0)) l.Add(Say("FPS", have ? f.Fps.Value.ToString("0") : none)); if (Shows(1)) l.Add(Say("1% low", have && f.Low.HasValue ? f.Low.Value.ToString("0") : none)); if (Shows(2)) l.Add(Say("Frame time", have ? f.Ms.Value.ToString("0.0") + " ms" : none));
-            if (Shows(3)) l.Add(have && f.Input.HasValue ? Say("Input to screen", f.Input.Value.ToString("0.0") + " ms") : Say("Frame to screen", have && f.Lag.HasValue ? f.Lag.Value.ToString("0.0") + " ms" : none));
+            if (Shows(3)) l.Add(held ? Say("Response time", "not with RTSS") : have && f.Input.HasValue ? Say("Input to screen", f.Input.Value.ToString("0.0") + " ms") : Say("Frame to screen", have && f.Lag.HasValue ? f.Lag.Value.ToString("0.0") + " ms" : none));
             if (Shows(4)) l.Add(Say("Limited by", have && f.Limit.Length > 0 ? f.Limit : none));
             string c3 = Three(Shows(6) ? ct : null, Shows(7) ? cp : null, Shows(8) && m != null ? (double?)m.Use : null), g3 = Three(Shows(10) ? gt : null, Shows(11) ? gp : null, Shows(12) && gl != null ? gl.Value : null);
             if (c3.Length > 0) l.Add(Say("CPU", c3, ct == null || !Shows(6) ? 0 : Hub.Heat(cpu, ct)));

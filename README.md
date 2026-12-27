@@ -28,6 +28,7 @@ Formerly called PC Sensor Hub. The setup file updates an older version and moves
 - **Move to Cores**: choose which cores an app may use (a CCD, P-cores or E-cores, one thread per core, or your own pick) and have it remembered
 - **Core Rules**: give every game the V-Cache cores or P-cores and keep background apps on the others, always or only while you play. The service does it, so the window doesn't have to be open. Windows' own programs and anti-cheats are never touched, and you can list games to leave alone. Placing games is at your own risk
 - **Core Walls**: open an app, like Steam, so that it and everything it opens stay on the cores you pick. Games started from it stay inside without RevoScope touching them. Opens from a desktop shortcut or when Windows starts, if you want. At your own risk
+- **FPS Limit** (Gaming page): sets FPS limits per game in RivaTuner Statistics Server (RTSS), so you don't have to open it. RTSS is a separate free app that you install yourself, and RevoScope includes no part of it. RTSS works inside the game, which some anti-cheats restrict. With a Radeon card, Cool and Quiet limits every game in AMD's driver instead, which saves heat but adds more delay
 - **Undo Changes**: a list of everything you changed with RevoScope, and the way back
 - **Disk Cleanup** and **Repair**: SFC, DISM, Windows Update reset and network fixes
 - **Connections**: which programs are connected, and to where

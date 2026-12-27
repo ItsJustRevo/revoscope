@@ -24,7 +24,7 @@ Formerly called PC Sensor Hub. The setup file updates an older version and moves
 - **Leftover finder** after you uninstall an app. It looks only for that app, moves folders to the Recycle Bin and saves registry keys first
 - **Crash History**: blue screens, driver resets and app crashes in plain language, next to the temperatures just before
 - **Drivers**: which drivers and BIOS you have, how old they are and what isn't working, with a check through Windows Update and links to the makers. It installs nothing
-- **Stale Entries**: startup entries, tasks, shortcuts and app entries that point to something that's gone, and old drivers nothing uses. Each one can be undone
+- **Stale Entries**: startup entries, tasks, shortcuts and app entries that point to something that's gone, old drivers nothing uses, and devices that are no longer connected (the hidden ones in Device Manager). Everything but the devices can be undone. Bluetooth devices and printers are left alone
 - **Move to Cores**: choose which cores an app may use (a CCD, P-cores or E-cores, one thread per core, or your own pick) and have it remembered
 - **Core Rules**: give every game the V-Cache cores or P-cores and keep background apps on the others, always or only while you play. The service does it, so the window doesn't have to be open. Windows' own programs and anti-cheats are never touched, and you can list games to leave alone. Placing games is at your own risk
 - **Core Walls**: open an app, like Steam, so that it and everything it opens stay on the cores you pick. Games started from it stay inside without RevoScope touching them. Opens from a desktop shortcut or when Windows starts, if you want. At your own risk

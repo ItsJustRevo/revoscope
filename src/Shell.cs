@@ -52,7 +52,7 @@ partial class Form1
         new Place { View = 12, Name = "Startup Apps", About = "What starts when you sign in. Changes apply from the next sign-in", Icon = "\uE7E8" },
         new Place { View = 13, Name = "Installed Apps", About = "Everything installed on this PC", Icon = "\uE71D" },
         new Place { View = 14, Name = "Disk Cleanup", About = "Free up space. Your documents, downloads and saves are never touched", Icon = "\uE74D" },
-        new Place { View = 20, Name = "Stale Entries", About = "Things that point to a program or file that's gone", Icon = "\uE74C" },
+        new Place { View = 20, Name = "Stale Entries", About = "Things left behind by apps, drivers and devices that are gone", Icon = "\uE74C" },
         new Place { View = 15, Name = "Repair", About = "Fix Windows, Windows Update and the network", Icon = "\uE90F" },
         new Place { View = 17, Name = "Crash History", About = "Blue screens, driver resets and app crashes, and what they mean", Icon = "\uE7BA" },
         new Place { View = 18, Name = "Undo Changes", About = "Everything you changed with RevoScope, and the way back", Icon = "\uE7A7" },

@@ -1,5 +1,5 @@
 // RevoScope - entries that point to something that's gone: startup entries, scheduled tasks, shortcuts, apps whose uninstaller is missing,
-// and driver versions nothing uses anymore. Something counts as gone only when its drive is there and its folder can be looked into.
+// driver versions nothing uses anymore, and devices that are no longer connected (Ghosts.cs). Something counts as gone only when its drive is there and its folder can be looked into.
 // The copy with administrator rights gets no paths. It makes this same list itself and removes only what it finds stale again.
 using System;
 using System.Collections.Generic;
@@ -14,7 +14,7 @@ using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-class Dead { public string Id, Kind, Name, Points, Key, Sub, Value; public bool On = true, Admin, Machine, Wide; public long Size; }
+class Dead { public string Id, Kind, Name, Points, Key, Sub, Value; public bool On = true, Admin, Machine, Wide; public long Size; public string[] Ids; }
 
 static class Stale
 {
@@ -38,7 +38,8 @@ static class Stale
         try { Tasks_(l, add); } catch (Exception) { }
         foreach (string s in Leftovers.AllLinks()) { string t = Boots.Target(s); if (t != s && Gone(t)) add(new Dead { Key = "link|" + s, Kind = "Shortcut", Name = Path.GetFileNameWithoutExtension(s), Points = t, Sub = s }); }
         try { foreach (Soft s in Softs.Desktop()) { if (s.Code != "") continue; string f, a; Tasks.Split(s.Remove, out f, out a); if (!Gone(f) || s.Folder != "" && !Gone(s.Folder)) continue; string[] k = s.Key.Split(new[] { '|' }, 3); add(new Dead { Key = "app|" + s.Key, Kind = "App entry", Name = s.Name, Points = f, Machine = k[0] == "LocalMachine", Admin = k[0] == "LocalMachine", Wide = k[1] == "Registry32", Sub = Un + k[2] }); } } catch (Exception) { }
-        try { Drivers_(add); } catch (Exception) { } return l;
+        try { Drivers_(add); } catch (Exception) { }
+        try { foreach (Ghost g in Ghosts.Find(false)) add(new Dead { Key = "device|" + g.Box + "|" + string.Join("|", g.Ids), Kind = g.Here ? "Old device entries" : "Disconnected device", Name = g.Name, Points = Ghosts.Say(g), On = false, Admin = true, Machine = true, Ids = g.Ids.ToArray() }); } catch (Exception) { } return l;   // the key holds every entry, so nothing is removed if the device changed since the list was shown
     }
     static void Tasks_(List<Dead> l, Action<Dead> add)
     {
@@ -73,6 +74,7 @@ static class Stale
         if (d.Kind == "Startup entry") using (RegistryKey h = RegistryKey.OpenBaseKey(d.Machine ? RegistryHive.LocalMachine : RegistryHive.CurrentUser, d.Wide ? RegistryView.Registry32 : RegistryView.Registry64)) using (RegistryKey k = h.OpenSubKey(d.Sub, true)) { object v = k.GetValue(d.Value, null, RegistryValueOptions.DoNotExpandEnvironmentNames); if (!(v is string)) return null; string f = Fresh("Removed keys", d); File.WriteAllText(Path.Combine(f, file), "Windows Registry Editor Version 5.00\r\n\r\n[" + (d.Machine ? "HKEY_LOCAL_MACHINE\\" : "HKEY_CURRENT_USER\\") + d.Sub + "]\r\n" + Line(d.Value, v, k.GetValueKind(d.Value)) + "\r\n", Encoding.Unicode); k.DeleteValue(d.Value); return "reg|" + f; }
         if (d.Kind == "App entry") { if (d.Sub.Contains("\"") || d.Sub.Length <= Un.Length) return null; string f = Fresh("Removed keys", d), p = Path.Combine(f, file), view = d.Wide ? " /reg:32" : " /reg:64"; if (Go("reg.exe", "export \"" + side + d.Sub + "\" \"" + p + "\" /y" + view, false) != 0 || !File.Exists(p)) return null; return Go("reg.exe", "delete \"" + side + d.Sub + "\" /f" + view, false) == 0 ? "reg|" + f : null; }
         if (d.Kind == "Scheduled task") { dynamic s = Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service")); s.Connect(); int cut = d.Sub.LastIndexOf('\\'); dynamic dir = s.GetFolder(cut == 0 ? "\\" : d.Sub.Substring(0, cut)); string f = Fresh("Removed tasks", d); File.WriteAllText(Path.Combine(f, "task.xml"), (string)dir.GetTask(d.Sub.Substring(cut + 1)).Xml, Encoding.Unicode); dir.DeleteTask(d.Sub.Substring(cut + 1), 0); return "task|" + f + "|" + d.Sub; }
+        if (d.Ids != null) { int n = Ghosts.Drop(d.Ids); return n == 0 ? null : "device|" + n + "|" + d.Ids.Length; }   // the only kind without a saved copy. Windows makes it again when the device is plugged in
         if (d.Kind == "Old driver") { string f = Fresh("Removed drivers", d); if (Go("pnputil.exe", "/export-driver " + d.Sub + " \"" + f + "\"", false) != 0 || !Directory.EnumerateFiles(f, "*.inf", SearchOption.AllDirectories).Any()) return null; int rc = Go("pnputil.exe", "/delete-driver " + d.Sub, false); if (rc == 0 || rc == 3010) return "driver|" + f; Directory.Delete(f, true); return null; }   // without /force, so Windows refuses if a device still uses it
         return null;
     }
@@ -90,7 +92,7 @@ partial class Form1
     readonly Grid deadGrid = new Grid(); readonly Button deadRun = new Button(), deadScan = new Button(); readonly Label deadNote = new Label(); readonly ContextMenuStrip deadMenu = new ContextMenuStrip(); List<Dead> dead; string deadPicked, deadText; bool deadBusy;
     void BuildStale()
     {
-        Sheet(deadGrid, "Stale entries", new[] { "Remove", "Name", "Points To", "Size" }, new[] { 17, 28, 47, 8 }, delegate(int i) { }, delegate(string k) { deadPicked = k; ShowDead(); }, deadMenu); deadMenu.Items.Add("Copy Location", null, delegate { Dead d = dead == null ? null : dead.FirstOrDefault(x => x.Id == deadPicked); if (d != null) CopyText(d.Points); }); Dress(deadMenu);
+        Sheet(deadGrid, "Stale entries", new[] { "Remove", "Name", "Details", "Size" }, new[] { 17, 28, 47, 8 }, delegate(int i) { }, delegate(string k) { deadPicked = k; ShowDead(); }, deadMenu); deadMenu.Items.Add("Copy Details", null, delegate { Dead d = dead == null ? null : dead.FirstOrDefault(x => x.Id == deadPicked); if (d != null) CopyText(d.Ids != null ? string.Join("\r\n", d.Ids) : d.Points); }); Dress(deadMenu);
         deadGrid.RowPostPaint += delegate(object o, DataGridViewRowPostPaintEventArgs e) { if (dead != null && e.RowIndex < dead.Count) PaintTick(e, dead[e.RowIndex].On); }; deadGrid.CellMouseClick += delegate(object o, DataGridViewCellMouseEventArgs e) { if (e.RowIndex >= 0 && e.Button == MouseButtons.Left) TickDead(deadGrid.Rows[e.RowIndex].Tag as string); }; deadGrid.KeyDown += delegate(object o, KeyEventArgs e) { if (e.KeyCode == Keys.Space) { TickDead(deadPicked); e.Handled = true; } };
         deadRun.Text = "Remove Selected"; deadScan.Text = "Scan Again"; foreach (Button b in new[] { deadRun, deadScan }) { b.AutoSize = true; Flat(b); b.Visible = false; } deadNote.AutoSize = true; deadNote.Visible = false; deadNote.Margin = new Padding(Skin.S(10), Skin.S(10), 0, 0); deadRun.Click += delegate { DropDead(); }; deadScan.Click += delegate { deadText = null; ScanDead(); };
     }
@@ -108,13 +110,13 @@ partial class Form1
     void DropDead()
     {
         if (deadBusy || dead == null) return; Dead[] pick = dead.Where(d => d.On).ToArray(); if (pick.Length == 0) { Message("Stale Entries", "Nothing selected", "Click the things you want to remove first."); return; } bool drv = pick.Any(d => d.Kind == "Old driver");
-        using (AskDialog a = new AskDialog("Stale Entries", "Remove " + pick.Length + (pick.Length == 1 ? " entry?" : " entries?"), "Each one is saved first, so you can undo it under Undo Changes. Shortcuts go to the Recycle Bin." + (drv ? " Copies of old drivers are kept for 30 days." : "") + (pick.Any(d => d.Admin) ? " Windows asks for permission." : ""), "Remove")) if (a.ShowDialog(this) != DialogResult.Yes) return;
+        using (AskDialog a = new AskDialog("Stale Entries", "Remove " + pick.Length + (pick.Length == 1 ? " entry?" : " entries?"), (pick.All(d => d.Ids != null) ? "" : "Each one is saved first, so you can undo it under Undo Changes. Shortcuts go to the Recycle Bin.") + (!pick.Any(d => d.Ids != null) ? "" : (pick.All(d => d.Ids != null) ? "" : " ") + "Devices can't be undone. Windows sets one up again when you plug it in, but its volume, display or network settings may start over.") + (drv ? " Copies of old drivers are kept for 30 days." : "") + (pick.Any(d => d.Admin) ? " Windows asks for permission." : ""), "Remove")) if (a.ShowDialog(this) != DialogResult.Yes) return;
         deadBusy = true; ShowDead(); int done = 0; string[] links = pick.Where(d => d.Kind == "Shortcut").Select(d => d.Sub).ToArray(); if (links.Length > 0) { Leftovers.Recycle(Handle, links); foreach (Dead d in pick.Where(x => x.Kind == "Shortcut" && !File.Exists(x.Sub))) { done++; Note("Stale Entry", d.Id, d.Name, "Shortcut removed", null); } } string mine = string.Join(",", pick.Where(d => !d.Admin && d.Kind != "Shortcut").Select(d => d.Id)), theirs = string.Join(",", pick.Where(d => d.Admin).Select(d => d.Id));
         new Thread(delegate()
         {
             StringBuilder got = new StringBuilder(); string note = ""; Action<string> say = delegate(string s) { got.Append(s + "\n"); };
             try { if (mine != "") Stale.Remove(mine.Split(','), false, say); if (theirs != "") { NamedPipeServerStreamHolder h = new NamedPipeServerStreamHolder(); Toolbox.Start("stale:" + theirs, delegate(string s) { got.Append(s); }, ref h.Pipe, true); } } catch (Win32Exception e) { note = e.NativeErrorCode == 1223 ? ". The rest needs permission" : ". " + e.Message; } catch (Exception e) { note = ". " + e.Message; }
-            try { BeginInvoke((Action)delegate { foreach (string line in got.ToString().Split('\n')) { string[] f = line.Trim('\r', ' ').Split('\t'); if (f.Length < 2 || f[1] == "") continue; Dead d = pick.FirstOrDefault(x => x.Id == f[0]); if (d == null) continue; done++; Note("Stale Entry", d.Id, d.Name, d.Kind + " removed", f[1]); } deadBusy = false; deadText = "Removed " + done + " of " + pick.Length + (note != "" ? note : done < pick.Length ? ". The rest is in use or protected" : ""); ScanDead(); }); } catch { }
+            try { BeginInvoke((Action)delegate { foreach (string line in got.ToString().Split('\n')) { string[] f = line.Trim('\r', ' ').Split('\t'); if (f.Length < 2 || f[1] == "") continue; Dead d = pick.FirstOrDefault(x => x.Id == f[0]); if (d == null) continue; done++; string[] n = f[1].Split('|'); if (d.Ids != null) Note("Stale Entry", d.Id, d.Name, n[1] == n[2] ? n[1] + (n[1] == "1" ? " device entry removed" : " device entries removed") : n[1] + " of " + n[2] + " device entries removed", null); else Note("Stale Entry", d.Id, d.Name, d.Kind + " removed", f[1]); } deadBusy = false; deadText = "Removed " + done + " of " + pick.Length + (note != "" ? note : done < pick.Length ? ". The rest is in use, protected or changed since the scan" : ""); ScanDead(); }); } catch { }
         }) { IsBackground = true }.Start();
     }
 }

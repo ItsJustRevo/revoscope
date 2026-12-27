@@ -191,7 +191,7 @@ partial class Form1
 
         if (TestMode == 0) { LastInput li = new LastInput { Size = 8 }; GetLastInputInfo(ref li); BlackBox.Add(V(ct), V(cp), V(gt), V(hs), V(gp), V(mc), (int)(unchecked((uint)Environment.TickCount - li.Time) / 60000), game == null ? null : game.Name); }
         FrameStats f = s.Frames != null && game != null && s.Frames.Pid == game.Pid ? s.Frames : null;
-        bool held = f != null && Rtss.Holds(game.Exe, f.Fps); if (held) { f.Input = f.Lag = null; if (session != null && session.Held == null) session.Held = Rtss.Note(game.Exe, f.Fps); } if (f != null && session != null && session.Held != null) f.SInput = f.SLag = null;
+        bool held = f != null && Rtss.Holds(game.Exe, f.Fps); if (session != null && f != null && f.Fps.HasValue) { session.Looks++; if (held) { session.HeldLooks++; session.HeldSay = Rtss.Say(Rtss.For(game.Exe)); } } if (held) f.Input = f.Lag = null;
         playMode = f == null ? "" : f.Mode;
         if (session != null)
         {

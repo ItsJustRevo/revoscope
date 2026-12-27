@@ -145,7 +145,8 @@ class Session
     public string Peak(string name) { string k = order.FirstOrDefault(x => x.StartsWith(name + "|")); return k == null ? "" : Hub.Format(k.Split('|')[1], data[k].Max); }
     static string Ms(double? v) { return v.HasValue ? v.Value.ToString("0.0") + " ms" : "not measured"; }
 
-    public string Held;   // set once RTSS held the FPS during the session
+    public int Looks, HeldLooks; public string HeldSay = "";   // how often the FPS was looked at, and how often RTSS was holding it
+    public string Held { get { double part = Looks == 0 ? 0 : HeldLooks / (double)Looks; return part < 0.1 ? null : Rtss.Mark + " for " + (part * 100).ToString("0") + "% of the session (" + HeldSay + "). Response time can't be measured correctly then, so it's left out."; } }   // a moment in a menu doesn't spoil the average
     public string Text()
     {
         TimeSpan t = End - Game.Start; StringBuilder b = new StringBuilder();
@@ -155,7 +156,7 @@ class Session
         else
         {
             Row(b, "Average FPS", Last.SFps.HasValue ? Last.SFps.Value.ToString("0") : "-", ""); Row(b, "1% low FPS", Last.SLow.HasValue ? Last.SLow.Value.ToString("0") : "-", ""); Row(b, "Stutters", Last.SStutters.ToString(), "");
-            Row(b, "Input to screen", Ms(Last.SInput), ""); Row(b, "Frame start to screen", Ms(Last.SLag), ""); Row(b, "Display path", Last.SMode, "");
+            Row(b, "Input to screen", Ms(Held != null ? null : Last.SInput), ""); Row(b, "Frame start to screen", Ms(Held != null ? null : Last.SLag), ""); Row(b, "Display path", Last.SMode, "");
         }
         b.AppendLine(); Row(b, "HARDWARE", "Average", "Highest", "");
         foreach (string k in order) { string[] n = k.Split('|'); Row(b, n[0], Hub.Format(n[1], data[k].Sum / data[k].N), Hub.Format(n[1], data[k].Max)); }

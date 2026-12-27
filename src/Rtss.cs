@@ -46,16 +46,17 @@ static class Rtss
     public static string Say(FpsLimit p) { return p == null || p.Fps <= 0 ? "No limit" : p.Fps.ToString("0.##") + " FPS, " + (p.Mode >= 0 && p.Mode < Modes.Length ? Modes[p.Mode].ToLowerInvariant() : "another mode"); }
     public static string Hold(FpsLimit p) { return p == null ? "-" : p.Fps.ToString("0", CultureInfo.InvariantCulture) + "|" + p.Mode + "|" + p.Level; }
 
+    public const string Mark = "RTSS was limiting this game";
     // RTSS pauses a game inside the call that PresentMon times, so the delay readings aren't right while it holds the FPS
     public static string Note(string exe, double? fps)
     {
-        if (!fps.HasValue || !Running) return null; FpsLimit p = For(exe); return p == null || !p.Inside || p.Fps <= 0 || fps.Value < p.Fps * 0.9 ? null : "RTSS was limiting this game to " + p.Fps.ToString("0.##") + " FPS (" + (p.Mode >= 0 && p.Mode < Modes.Length ? Modes[p.Mode].ToLowerInvariant() : "another mode") + "). Response time can't be measured correctly then, so it's left out.";
+        if (!fps.HasValue || !Running) return null; FpsLimit p = For(exe); return p == null || !p.Inside || p.Fps <= 0 || fps.Value < p.Fps * 0.95 ? null : Mark + " to " + p.Fps.ToString("0.##") + " FPS (" + (p.Mode >= 0 && p.Mode < Modes.Length ? Modes[p.Mode].ToLowerInvariant() : "another mode") + "). Response time can't be measured correctly then, so it's left out.";
     }
 
     static DateTime looked; static string lookedFor; static bool holds; static double cap;
     public static bool Holds(string exe, double? fps)   // asked with every reading, so the profile is read again only every few seconds
     {
-        if (string.IsNullOrEmpty(exe) || !fps.HasValue) return false; if (lookedFor != exe || (DateTime.Now - looked).TotalSeconds > 3) { looked = DateTime.Now; lookedFor = exe; FpsLimit p = Running ? For(exe) : null; holds = p != null && p.Inside && p.Fps > 0; cap = holds ? p.Fps : 0; } return holds && fps.Value >= cap * 0.9;
+        if (string.IsNullOrEmpty(exe) || !fps.HasValue) return false; if (lookedFor != exe || (DateTime.Now - looked).TotalSeconds > 3) { looked = DateTime.Now; lookedFor = exe; FpsLimit p = Running ? For(exe) : null; holds = p != null && p.Inside && p.Fps > 0; cap = holds ? p.Fps : 0; } return holds && fps.Value >= cap * 0.97;   // while RTSS holds the FPS, it sits right at the limit
     }
 
     public static string Refuse(string exe)
@@ -145,7 +146,7 @@ partial class Form1
     }
     void Unlag(Recording r, Cut c)   // a capture made while RTSS held the FPS has no usable response times
     {
-        const string Mark = "RTSS was limiting this game"; Recording.Figures f = r.Work(0, r.Length); if (c.Exe != null) r.Held = f == null ? null : Rtss.Note(c.Exe, f.Fps);
+        const string Mark = Rtss.Mark; Recording.Figures f = r.Work(0, r.Length); if (c.Exe != null) r.Held = f == null ? null : Rtss.Note(c.Exe, f.Fps);
         else try { string p = Path.Combine(Session.Folder, c.Base + ".txt"); string l = File.Exists(p) ? File.ReadAllLines(p).FirstOrDefault(x => x.Contains(Mark)) : null; if (l != null) r.Held = l.Substring(l.IndexOf(Mark)); } catch (IOException) { }
         if (r.Held != null) for (int i = 0; i < r.Input.Count; i++) r.Input[i] = r.Lag[i] = float.NaN;
     }

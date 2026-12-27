@@ -1,7 +1,7 @@
 # Builds the service, the window and the shareable setup file with the compiler built into Windows.
 $ErrorActionPreference = 'Stop'
 if (-not (Test-Path "$PSScriptRoot\downloads\lhm")) { throw 'Run Get-Dependencies.ps1 first.' }
-$ver = '1.26.0'
+$ver = '1.27.0'
 $root = $PSScriptRoot; $lhm = "$root\downloads\lhm"; $out = "$root\build"; $obj = "$root\obj"; $dist = "$root\dist"
 $csc = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 foreach ($d in $out, $obj, $dist) { if (Test-Path $d) { Remove-Item $d -Recurse -Force }; New-Item -ItemType Directory $d | Out-Null }

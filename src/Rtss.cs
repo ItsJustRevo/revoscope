@@ -22,15 +22,15 @@ static class Rtss
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate void Plain();
     public static readonly string[] Modes = { "Async", "Front Edge Sync", "Back Edge Sync" }; public const string Site = "https://www.guru3d.com/download/rtss-rivatuner-statistics-server-download/";
 
-    public static string Dir   // only a copy under Program Files counts, because administrators alone can write there
+    public static string Pretend;   // only set by the test mode that takes pictures: "none", "outside" or "stopped"
+    static string Listed { get { try { using (RegistryKey h = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry32)) using (RegistryKey k = h.OpenSubKey(@"SOFTWARE\Unwinder\RTSS")) return k == null ? null : k.GetValue("InstallDir") as string; } catch (Exception) { return null; } } }
+    public static int Judge(string d)   // 0: not there, 1: there, but in a folder other programs may be able to change, 2: fine to use
     {
-        get
-        {
-            try { using (RegistryKey h = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry32)) using (RegistryKey k = h.OpenSubKey(@"SOFTWARE\Unwinder\RTSS")) { string d = k == null ? null : k.GetValue("InstallDir") as string; if (string.IsNullOrEmpty(d)) return null; d = Path.GetFullPath(d).TrimEnd('\\'); bool safe = new[] { Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86 }.Any(f => d.StartsWith(Environment.GetFolderPath(f) + "\\", StringComparison.OrdinalIgnoreCase)); return safe && File.Exists(Path.Combine(d, "RTSSHooks64.dll")) && File.Exists(Path.Combine(d, "RTSS.exe")) ? d : null; } }
-            catch (Exception) { return null; }
-        }
+        try { if (string.IsNullOrEmpty(d)) return 0; d = Path.GetFullPath(d).TrimEnd('\\'); if (!File.Exists(Path.Combine(d, "RTSSHooks64.dll")) || !File.Exists(Path.Combine(d, "RTSS.exe"))) return 0; return new[] { Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86 }.Any(f => d.StartsWith(Environment.GetFolderPath(f) + "\\", StringComparison.OrdinalIgnoreCase)) ? 2 : 1; } catch (Exception) { return 0; }
     }
-    public static bool Running { get { Process[] p = Process.GetProcessesByName("RTSS"); foreach (Process x in p) x.Dispose(); return p.Length > 0; } }
+    public static string Found { get { if (Pretend == "none") return null; string d = Listed; return Judge(d) == 0 ? null : Path.GetFullPath(d).TrimEnd('\\'); } }   // good enough to read limits from
+    public static string Dir { get { return Pretend == "none" || Pretend == "outside" || Judge(Listed) != 2 ? null : Found; } }   // only a copy under Program Files is ever loaded or started, because administrators alone can write there
+    public static bool Running { get { if (Pretend == "stopped") return false; Process[] p = Process.GetProcessesByName("RTSS"); foreach (Process x in p) x.Dispose(); return p.Length > 0; } }
     public static string Version { get { string d = Dir; return d == null ? "" : FileVersionInfo.GetVersionInfo(Path.Combine(d, "RTSS.exe")).ProductVersion; } }
 
     static FpsLimit Read(string file)
@@ -40,7 +40,7 @@ static class Rtss
     }
     public static List<FpsLimit> All()
     {
-        List<FpsLimit> l = new List<FpsLimit>(); string d = Dir; if (d == null) return l; try { foreach (string f in Directory.GetFiles(Path.Combine(d, "Profiles"), "*.exe.cfg")) try { l.Add(Read(f)); } catch (IOException) { } } catch (Exception) { } return l;
+        List<FpsLimit> l = new List<FpsLimit>(); string d = Found; if (d == null) return l; try { foreach (string f in Directory.GetFiles(Path.Combine(d, "Profiles"), "*.exe.cfg")) try { l.Add(Read(f)); } catch (IOException) { } } catch (Exception) { } return l;
     }
     public static FpsLimit For(string exe) { return string.IsNullOrEmpty(exe) ? null : All().FirstOrDefault(p => p.Exe.Equals(exe, StringComparison.OrdinalIgnoreCase)); }
     public static string Say(FpsLimit p) { return p == null || p.Fps <= 0 ? "No limit" : p.Fps.ToString("0.##") + " FPS, " + (p.Mode >= 0 && p.Mode < Modes.Length ? Modes[p.Mode].ToLowerInvariant() : "another mode"); }
@@ -131,7 +131,7 @@ partial class Form1
     void ShowLimits()
     {
         if (limitGrid == null) return; List<FpsLimit> l = Rtss.All().Where(p => p.Inside).OrderBy(p => p.Exe, StringComparer.OrdinalIgnoreCase).ToList(); if (!l.Any(p => p.Exe == limitPicked)) limitPicked = null;
-        Fill(limitGrid, l.Select(p => p.Exe).ToList(), l.Select(p => new[] { Tasks.Plain(p.Exe), p.Fps <= 0 ? "No limit" : p.Fps.ToString("0.##"), p.Fps <= 0 ? "" : p.Mode >= 0 && p.Mode < Rtss.Modes.Length ? Rtss.Modes[p.Mode] : "Set in RTSS" }).ToList(), l.Select(p => p.Fps <= 0).ToList(), l.Select(p => p.Exe).ToArray(), -1, limitPicked); bool there = Rtss.Dir != null, on = there && Rtss.Running; limitStart.Text = there ? "Start RTSS" : "Get RTSS"; limitStart.Visible = !on; limitNote.ForeColor = on ? Skin.Muted : Skin.Warm; limitNote.Text = on ? "RTSS " + Rtss.Version + " is running." : !there ? "RTSS isn't installed. Limits per game need it." : "RTSS isn't running, so no limit is active.";
+        Fill(limitGrid, l.Select(p => p.Exe).ToList(), l.Select(p => new[] { Tasks.Plain(p.Exe), p.Fps <= 0 ? "No limit" : p.Fps.ToString("0.##"), p.Fps <= 0 ? "" : p.Mode >= 0 && p.Mode < Rtss.Modes.Length ? Rtss.Modes[p.Mode] : "Set in RTSS" }).ToList(), l.Select(p => p.Fps <= 0).ToList(), l.Select(p => p.Exe).ToArray(), -1, limitPicked); bool there = Rtss.Dir != null, outside = !there && Rtss.Found != null, on = there && Rtss.Running; limitStart.Text = there ? "Start RTSS" : outside ? "Why?" : "Get RTSS"; limitStart.Visible = !on; limitNote.ForeColor = on ? Skin.Muted : Skin.Warm; limitNote.Text = on ? "RTSS " + Rtss.Version + " is running." : outside ? "RTSS is outside Program Files, so it can't be changed here." : !there ? "RTSS isn't installed. Limits per game need it." : "RTSS isn't running, so no limit is active.";
     }
     void SetLimit(string exe, FpsLimit want, string failed, string what)
     {
@@ -151,7 +151,7 @@ partial class Form1
     }
     bool RtssThere()
     {
-        if (Rtss.Dir != null) return true; using (AskDialog a = new AskDialog("FPS Limit", "This needs RivaTuner Statistics Server", "RTSS is a free app that limits FPS with very little delay. RevoScope can run it for you, but can't include it. Try the game's own FPS limit first.", "Get RTSS")) if (a.ShowDialog(this) == DialogResult.Yes) try { Process.Start(Rtss.Site); } catch (Exception) { } return false;
+        if (Rtss.Dir != null) return true; string at = Rtss.Found; if (at != null) { Message("FPS Limit", "RTSS is in a folder RevoScope can't use", "It's in " + (at.Length > 45 ? at.Substring(0, 42) + "..." : at) + ". For safety, RevoScope only uses it from Program Files, where other apps can't swap its files. Reinstall it there."); return false; } using (AskDialog a = new AskDialog("FPS Limit", "This needs RivaTuner Statistics Server", "RTSS is a free app that limits FPS with very little delay. RevoScope can run it for you, but can't include it. Try the game's own FPS limit first.", "Get RTSS")) if (a.ShowDialog(this) == DialogResult.Yes) try { Process.Start(Rtss.Site); } catch (Exception) { } return false;
     }
     void SetCool(CheckBox box, NumericUpDown n)
     {
@@ -160,8 +160,13 @@ partial class Form1
     static string CoolSay(string held) { string[] p = held.Split('|'); return p[0] == "1" ? p[1] + " FPS" : "Off"; }
     void DropLimit()
     {
-        if (changing) return; if (limitPicked == null) { Message("FPS Limit", "Pick a game first", "Click one in the list, then Remove."); return; } string exe = limitPicked, shown = Tasks.Plain(exe); FpsLimit now = Rtss.For(exe); if (now == null) return;
+        if (changing) return; if (limitPicked == null) { Message("FPS Limit", "Pick a game first", "Click one in the list, then Remove."); return; } string exe = limitPicked, shown = Tasks.Plain(exe); FpsLimit now = Rtss.For(exe); if (now == null || !RtssThere()) return;
         using (AskDialog d = new AskDialog("FPS Limit", "Remove " + shown + "?", "RTSS stops limiting it and stays out of the game from the next start. Its other RTSS settings are kept.", "Remove")) if (d.ShowDialog(this) != DialogResult.Yes) return; SetLimit(exe, new FpsLimit { Exe = exe, Fps = 0, Mode = Math.Max(0, Math.Min(2, now.Mode)), Level = 0 }, "The limit wasn't removed", Rtss.Say(now) + " to no limit");
+    }
+    public void TestRtss(string file, string how)   // pictures of what someone without a usable RTSS sees
+    {
+        Rtss.Pretend = how; int n = 0; System.Windows.Forms.Timer t = new System.Windows.Forms.Timer { Interval = 400 }; t.Tick += delegate { AskDialog a = Application.OpenForms.OfType<AskDialog>().FirstOrDefault(); if (a == null) return; using (Bitmap b = new Bitmap(a.Width, a.Height)) { a.DrawToBitmap(b, new Rectangle(Point.Empty, b.Size)); b.Save(file + ".ask" + ++n + ".png"); } a.Close(); }; t.Start();
+        RtssThere(); OpenLimits(); if (limitForm != null) { Application.DoEvents(); using (Bitmap b = new Bitmap(limitForm.Width, limitForm.Height)) { limitForm.DrawToBitmap(b, new Rectangle(Point.Empty, b.Size)); b.Save(file + ".window.png"); } if (how != "stopped") { ChangeLimit("HuntGame.exe"); limitPicked = "HuntGame.exe"; DropLimit(); } limitForm.Close(); } t.Dispose(); File.WriteAllText(file + ".done.txt", how + ": " + n + " messages, usable " + (Rtss.Dir != null) + ", readable " + (Rtss.Found != null) + ", limits read " + Rtss.All().Count);
     }
     public void TestLimits(string file) { Action<Form, string> shot = (f, n) => { Application.DoEvents(); using (Bitmap b = new Bitmap(f.Width, f.Height)) { f.DrawToBitmap(b, new Rectangle(Point.Empty, b.Size)); b.Save(file + n); } }; using (LimitDialog d = new LimitDialog("HuntGame", null, 240)) { d.Show(this); shot(d, ".limit.png"); } OpenLimits(); if (limitForm != null) { shot(limitForm, ".limits.png"); limitForm.Close(); } }
 }

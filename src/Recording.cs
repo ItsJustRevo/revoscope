@@ -14,8 +14,12 @@ using DC = System.Drawing.Color;
 
 class Recording
 {
-    public static readonly string[] Sensors = { "CPU temp", "CPU power", "CPU usage", "GPU temp", "GPU hot spot", "GPU memory temp", "GPU power", "GPU usage", "GPU core clock", "VRAM used", "RAM used" };
-    static readonly string[] Kinds = { "Temperature", "Power", "Load", "Temperature", "Temperature", "Temperature", "Power", "Load", "Clock", "SmallData", "Load" }, Units = { "C", "W", "%", "C", "C", "C", "W", "%", "MHz", "MB", "%" };
+    public static readonly string[] Sensors = { "CPU temp", "CPU power", "CPU usage", "GPU temp", "GPU hot spot", "GPU memory temp", "GPU power", "GPU usage", "GPU core clock", "VRAM used", "RAM used", "CPU clock" };   // new ones go at the end, because saved files go by position
+    static readonly string[] Kinds = { "Temperature", "Power", "Load", "Temperature", "Temperature", "Temperature", "Power", "Load", "Clock", "SmallData", "Load", "Clock" }, Units = { "C", "W", "%", "C", "C", "C", "W", "%", "MHz", "MB", "%", "MHz" }; static readonly int[] Order = { 0, 1, 2, 11, 3, 4, 5, 6, 7, 8, 9, 10 };   // as shown in reports
+    // the fastest core at every reading. Never above base speed during a whole capture or session means boost is off
+    static readonly double Base = BaseClock(); static double BaseClock() { try { using (Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"HARDWARE\DESCRIPTION\System\CentralProcessor\0")) return Convert.ToDouble(k.GetValue("~MHz")); } catch (Exception) { return 0; } }
+    public static string BoostNote(double highest, double use, int looks) { return Boost(highest, use, looks, Base); }
+    static string Boost(double highest, double use, int looks, double start) { return looks < 30 || double.IsNaN(use) || use < 5 || !(highest > 0) || start <= 0 || highest > start * 1.05 ? null : "The CPU never went above its base speed of " + (start / 1000).ToString("0.0#") + " GHz. Boost may be off in the BIOS (Turbo Boost or Core Performance Boost), or the power plan may hold it back."; }
     public class Sample { public double T; public float[] V; }
     public string Name = ""; public DateTime Start = DateTime.Now; public long Lost;
     public readonly List<double> T = new List<double>(); public readonly List<float> Ms = new List<float>(), Input = new List<float>(), Lag = new List<float>(), Gpu = new List<float>(), Cpu = new List<float>();   // T: milliseconds since the first frame
@@ -82,16 +86,16 @@ class Recording
     {
         StringBuilder b = new StringBuilder(); b.AppendLine(Name); b.AppendLine(title + ", " + Start.ToString("d MMM yyyy, h:mm:ss tt") + " (" + Span(Length) + ")"); b.AppendLine(); b.AppendLine("PERFORMANCE (this capture only)"); Figures f = Work(0, Length);
         if (f == null) b.AppendLine("  No frame data."); else { string[] c = Cells(f); for (int i = 0; i < c.Length; i++) b.AppendLine(("  " + Titles[i]).PadRight(28) + c[i]); if (Route.Length > 0) b.AppendLine("  Display path".PadRight(28) + Route); }
-        b.AppendLine(); b.AppendLine("HARDWARE".PadRight(28) + "Average".PadRight(16) + "Highest"); for (int i = 0; i < Sensors.Length; i++) { float[] v = Column(i).ToArray(); if (v.Length > 0) b.AppendLine(("  " + Sensors[i]).PadRight(28) + Hub.Format(Kinds[i], v.Average(x => (double)x)).PadRight(16) + Hub.Format(Kinds[i], v.Max())); }
+        b.AppendLine(); b.AppendLine("HARDWARE".PadRight(28) + "Average".PadRight(16) + "Highest"); foreach (int i in Order) { float[] v = Column(i).ToArray(); if (v.Length > 0) b.AppendLine(("  " + Sensors[i]).PadRight(28) + Hub.Format(Kinds[i], v.Average(x => (double)x)).PadRight(16) + Hub.Format(Kinds[i], v.Max())); }
         if (Places.Count > 0) { b.AppendLine(); b.AppendLine("WHERE THE GAME RAN"); foreach (string x in Places) b.AppendLine(x); }
-        if (Lost > 0) { b.AppendLine(); b.AppendLine("  " + Lost + " frames weren't recorded because the PC was too busy."); } string note = PathNote(Route, Overlay); if (note != null || Held != null) { b.AppendLine(); b.AppendLine("NOTES"); if (note != null) b.AppendLine("  " + note); if (Held != null) b.AppendLine("  " + Held); } return b.ToString();
+        if (Lost > 0) { b.AppendLine(); b.AppendLine("  " + Lost + " frames weren't recorded because the PC was too busy."); } string note = PathNote(Route, Overlay); float[] clock = Column(11).ToArray(); string slow = clock.Length == 0 ? null : BoostNote(clock.Max(), Mean(2), clock.Length); if (note != null || Held != null || slow != null) { b.AppendLine(); b.AppendLine("NOTES"); if (note != null) b.AppendLine("  " + note); if (Held != null) b.AppendLine("  " + Held); if (slow != null) b.AppendLine("  " + slow); } return b.ToString();
     }
 
     public static string Compare(List<KeyValuePair<string, Recording>> all)
     {
         const int w = 20; StringBuilder b = new StringBuilder("COMPARISON\r\n\r\n"); b.AppendLine("".PadRight(26) + string.Concat(all.Select(r => (r.Key.Length > w - 2 ? r.Key.Substring(0, w - 2) : r.Key).PadRight(w)))); b.AppendLine("  Length".PadRight(26) + string.Concat(all.Select(r => Span(r.Value.Length).PadRight(w))));
         string[][] c = all.Select(r => Cells(r.Value.Work(0, r.Value.Length) ?? new Figures())).ToArray(); for (int i = 0; i < Titles.Length; i++) b.AppendLine(("  " + Titles[i]).PadRight(26) + string.Concat(c.Select(x => x[i].PadRight(w)))); b.AppendLine(); b.AppendLine("AVERAGE");
-        for (int i = 0; i < Sensors.Length; i++) b.AppendLine(("  " + Sensors[i]).PadRight(26) + string.Concat(all.Select(r => { float[] v = r.Value.Column(i).ToArray(); return (v.Length == 0 ? "-" : Hub.Format(Kinds[i], v.Average(x => (double)x))).PadRight(w); }))); return b.ToString();
+        foreach (int at in Order) { int i = at; b.AppendLine(("  " + Sensors[i]).PadRight(26) + string.Concat(all.Select(r => { float[] v = r.Value.Column(i).ToArray(); return (v.Length == 0 ? "-" : Hub.Format(Kinds[i], v.Average(x => (double)x))).PadRight(w); }))); } return b.ToString();
     }
 
     // ---- files. Captures are plain .csv for Excel. The whole session is a small compressed file only this app reads.

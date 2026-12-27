@@ -38,6 +38,7 @@ partial class Form1
     }
 
     // ---- where a game ran, for the reports
+    static double? Fastest(CpuModel m) { double c = m == null ? 0 : m.Cores.Max(x => x.Clock); return c > 0 ? c : (double?)null; }
     static int FastGroup(CpuModel m) { if (m == null || m.Clusters.Count < 2) return -1; int v = m.Clusters.FindIndex(k => k.Detail.Contains("V-Cache")); return v >= 0 ? v : m.Clusters.FindIndex(k => k.Name == "P-cores"); }
     static string FastName(CpuModel m) { int f = FastGroup(m); return f < 0 ? null : m.Clusters[f].Name == "P-cores" ? "On P-cores" : "On V-Cache cores"; }
     const string Missing = "  Not measured: ";

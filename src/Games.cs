@@ -145,7 +145,7 @@ class Session
     public string Peak(string name) { string k = order.FirstOrDefault(x => x.StartsWith(name + "|")); return k == null ? "" : Hub.Format(k.Split('|')[1], data[k].Max); }
     static string Ms(double? v) { return v.HasValue ? v.Value.ToString("0.0") + " ms" : "not measured"; }
 
-    public int Looks, HeldLooks; public string HeldSay = "";   // how often the FPS was looked at, and how often RTSS was holding it
+    public int Clocks; public double TopClock, CpuUse; public int Looks, HeldLooks; public string HeldSay = "";   // how often the FPS was looked at, and how often RTSS was holding it
     public string Held { get { double part = Looks == 0 ? 0 : HeldLooks / (double)Looks; return part < 0.1 ? null : Rtss.Mark + " for " + (part * 100).ToString("0") + "% of the session (" + HeldSay + "). Response time can't be measured correctly then, so it's left out."; } }   // a moment in a menu doesn't spoil the average
     public string Text()
     {
@@ -161,7 +161,7 @@ class Session
         b.AppendLine(); Row(b, "HARDWARE", "Average", "Highest", "");
         foreach (string k in order) { string[] n = k.Split('|'); Row(b, n[0], Hub.Format(n[1], data[k].Sum / data[k].N), Hub.Format(n[1], data[k].Max)); }
         if (Places.Count > 0) { b.AppendLine(); b.AppendLine("WHERE THE GAME RAN"); foreach (string x in Places) b.AppendLine(x); }
-        List<string> notes = new List<string>(); if (Held != null) notes.Add(Held);
+        List<string> notes = new List<string>(); if (Held != null) notes.Add(Held); string slow = Clocks == 0 ? null : Recording.BoostNote(TopClock, CpuUse / Clocks, Clocks); if (slow != null) notes.Add(slow);
         if (MemBefore.HasValue && MemAfter.HasValue && MemAfter > MemBefore + 40 && MemAfter > 1000)
             notes.Add("GPU memory speed didn't go back down: " + MemBefore.Value.ToString("0") + " MHz before the game, " + MemAfter.Value.ToString("0") + " MHz after. A game's memory overclock may still be applied.");
         string path = Last != null && Last.SFrames > 100 ? Recording.PathNote(Last.SMode, Overlay) : null; if (path != null) notes.Add(path);

@@ -17,7 +17,7 @@ using System.Threading;
 using LibreHardwareMonitor.Hardware;
 using Microsoft.Win32;
 
-[assembly: AssemblyVersion("1.31.0.0")]
+[assembly: AssemblyVersion("1.32.0.0")]
 [assembly: AssemblyTitle("RevoScope service")]
 
 class Stat { public double Min = double.MaxValue, Max = double.MinValue, Sum, N; }

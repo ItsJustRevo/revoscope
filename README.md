@@ -35,6 +35,9 @@ Formerly called PC Sensor Hub. The setup file updates an older version and moves
 - **In-game overlay** you can move and resize, showing only what you pick: FPS, 1% low, frame time graph, response time, temperatures, power, clocks and more
 - **Session reports** saved after each game, with a graph of every frame and which cores the game ran on
 - **Why Did It Stutter?** After a game, the report says what held up the worst frames: another program, a slow driver, the drive, the graphics card or the game itself. If nothing explains it, it says so
+- **PC Checkup**: finds speed your PC is losing, such as slow memory settings, Resizable BAR off or a screen below its fastest refresh rate. It only looks and changes nothing
+- **Game Profiles**: power plan, HDR, overlay and paused background apps per game. They switch on when it starts and go back when it closes
+- **Stability Test**: works one core at a time at its highest clock, to find an unstable Curve Optimizer value, undervolt or overclock
 - **Captures** of a single match with a hotkey of your choice, exported as CSV, and side-by-side comparison
 - **Alerts** when something overheats, a fan or pump stops, or a program is stuck while you are away
 - **Network Speed** with live traffic and a speed test that also shows how your ping holds up under load

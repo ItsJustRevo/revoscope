@@ -12,7 +12,7 @@ using Microsoft.Win32;
 
 class SpecSection { public string Title; public List<string[]> Lines = new List<string[]>(); }
 
-static class Specs
+static partial class Specs
 {
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     struct DisplayDevice
@@ -38,7 +38,7 @@ static class Specs
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool EnumDisplayDevices(string dev, int i, ref DisplayDevice d, int flags);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool EnumDisplaySettings(string dev, int mode, ref DevMode m);
 
-    static List<ManagementBaseObject> Wmi(string query, string scope = @"root\cimv2")
+    public static List<ManagementBaseObject> Wmi(string query, string scope = @"root\cimv2")
     {
         EnumerationOptions o = new EnumerationOptions { Timeout = TimeSpan.FromSeconds(10) };
         using (ManagementObjectSearcher s = new ManagementObjectSearcher(new ManagementScope(scope), new ObjectQuery(query), o))
@@ -50,14 +50,14 @@ static class Specs
         if (System.Text.RegularExpressions.Regex.IsMatch(said, @"^(AM\d|FM\d|sTR|sWRX|TR\d|SP\d|FP\d|FL\d|(Socket )?(FC)?LGA ?\d|FCBGA|BGA)", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) return said; if (System.Text.RegularExpressions.Regex.IsMatch(cpu, @"i[3579]-1[234]\d00(K|KF|KS|F|T)?\b")) return "LGA1700"; return System.Text.RegularExpressions.Regex.IsMatch(cpu, @"Ultra [3579] 2\d5(K|KF|F|T)?\b") ? "LGA1851" : "";
     }
     public static string Maker(string said) { return System.Text.RegularExpressions.Regex.IsMatch(said, @"^(0x)?[0-9A-Fa-f]{4,16}$") ? "" : said; }   // a bare maker code says nothing, the part number does
-    static string Str(ManagementBaseObject o, string p)
+    public static string Str(ManagementBaseObject o, string p)
     {
         object v = null; try { v = o[p]; } catch (ManagementException) { }
         string s = v == null ? "" : Convert.ToString(v, CultureInfo.InvariantCulture).Trim();
         string l = s.ToLowerInvariant();
         return l.Contains("filled by o.e.m") || l == "default string" || l == "system product name" || l == "system manufacturer" || l == "unknown" ? "" : s;
     }
-    static double Val(ManagementBaseObject o, string p) { double d; return double.TryParse(Str(o, p), NumberStyles.Any, CultureInfo.InvariantCulture, out d) ? d : 0; }
+    public static double Val(ManagementBaseObject o, string p) { double d; return double.TryParse(Str(o, p), NumberStyles.Any, CultureInfo.InvariantCulture, out d) ? d : 0; }
     static string Join(params string[] a) { return string.Join(", ", a.Where(x => !string.IsNullOrEmpty(x))); }
     static string GiB(double b) { b /= 1073741824.0; return b.ToString(b >= 10 || b == Math.Floor(b) ? "0" : "0.0") + " GB"; }
     static string Disk(double b) { return b >= 1e12 ? (b / 1e12).ToString("0.##") + " TB" : (b / 1e9).ToString("0") + " GB"; }
@@ -161,7 +161,7 @@ static class Specs
         return all;
     }
 
-    static double Vram(string name)
+    public static double Vram(string name)
     {
         double best = 0;
         using (RegistryKey c = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}"))

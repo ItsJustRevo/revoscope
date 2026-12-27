@@ -67,7 +67,7 @@ partial class Form1
             DataGridViewTextBoxColumn c = new DataGridViewTextBoxColumn { HeaderText = cols[i], SortMode = DataGridViewColumnSortMode.Programmatic, AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill, FillWeight = i == 0 ? 40 : i == 5 ? 20 : 15 };
             if (i > 0) c.DefaultCellStyle.Alignment = c.HeaderCell.Style.Alignment = DataGridViewContentAlignment.MiddleRight; procGrid.Columns.Add(c);
         }
-        BuildTasks(); BuildMove(); BuildConns(); BuildManage(); BuildSoftware(); BuildRepair(); BuildTweaks(); BuildCrashes(); BuildUndo(); BuildDrivers(); BuildStale(); BuildUps(); BuildTrials(); procGrid.ColumnHeaderMouseClick += delegate(object o, DataGridViewCellMouseEventArgs e) { sortBy = e.ColumnIndex; ShowProcs(); };
+        BuildTasks(); BuildMove(); BuildConns(); BuildManage(); BuildSoftware(); BuildRepair(); BuildTweaks(); BuildCheckup(); BuildFirm(); BuildCrashes(); BuildUndo(); BuildDrivers(); BuildStale(); BuildUps(); BuildTrials(); procGrid.ColumnHeaderMouseClick += delegate(object o, DataGridViewCellMouseEventArgs e) { sortBy = e.ColumnIndex; ShowProcs(); };
 
         list.Dock = DockStyle.Left; list.Width = Skin.S(250); list.BackColor = Skin.Panel; list.ForeColor = Skin.Text; list.BorderStyle = BorderStyle.None; list.IntegralHeight = false; list.AccessibleName = "Game sessions";
         report.Dock = DockStyle.Fill; report.Multiline = report.ReadOnly = true; report.ScrollBars = ScrollBars.Vertical; report.BackColor = Skin.Back; report.ForeColor = Skin.Text; report.BorderStyle = BorderStyle.None; report.Font = new Font("Consolas", 10f); report.AccessibleName = "Session report";
@@ -101,7 +101,7 @@ partial class Form1
     void PagesView(int v)
     {
         liveHost.Visible = v == 6 && snap != null; styleBox.Visible = colorBox.Visible = v == 6; gpuHost.Visible = v == 3; procGrid.Visible = v == 4; gamesPanel.Visible = v == 5; spanBox.Visible = v == 0 || v == 3 || v == 6;
-        testButton.Visible = limitButton.Visible = captureButton.Visible = keysButton.Visible = overlayBox.Visible = preview.Visible = dataButton.Visible = folder.Visible = v == 5; bar.Visible = v != 8; NetView2(v); ManageView(v); SoftView(v); TweakView(v); CrashView(v); UndoView(v); DrvView(v); DeadView(v); for (int i = 0; i < barOrder.Length; i++) bar.Controls.SetChildIndex(barOrder[i], i);   // Windows reorders buttons when they are first shown
+        testButton.Visible = profButton.Visible = limitButton.Visible = captureButton.Visible = keysButton.Visible = overlayBox.Visible = preview.Visible = dataButton.Visible = folder.Visible = v == 5; bar.Visible = v != 8; NetView2(v); ManageView(v); SoftView(v); TweakView(v); CheckView(v); FirmView(v); CrashView(v); UndoView(v); DrvView(v); DeadView(v); for (int i = 0; i < barOrder.Length; i++) bar.Controls.SetChildIndex(barOrder[i], i);   // Windows reorders buttons when they are first shown
         connGrid.Visible = v == 10; if (v == 4) ShowProcs(); if (v == 10) ShowConns(); if (v == 4 || v == 10) procNudge.Set(); if (v == 5) ShowSessions(null);
     }
 
@@ -130,7 +130,7 @@ partial class Form1
             try
             {
                 p = Procs.Sample(); if (showing && view == 4) g = GpuUse.Sample(); if (showing && view == 10) c = Conns.Sample(); if (showing && (view == 11 || (view == 1 || view == 4) && svcTurn++ % 5 == 0)) s = Svcs.Sample(); if (showing && view == 12) b = Boots.Sample(p);
-                if (TestMode != 1) { if (now == null) found = GameFinder.Foreground(); else gone = p.Count > 0 && !p.Any(x => x.Pid == now.Pid); }
+                if (TestMode != 1) { if (now == null) { found = GameFinder.Foreground(); if (found == null) Quiet.Look(); } else gone = p.Count > 0 && !p.Any(x => x.Pid == now.Pid); }
             }
             catch { }
             if (closing) return;
@@ -146,7 +146,7 @@ partial class Form1
         if (found != null && game == null)
         {
             game = found; wantPid = found.Pid; DateTime cut = DateTime.Now.AddSeconds(-20); List<double> old = memClock.Where(m => m.Key < cut).Select(m => m.Value).ToList();
-            session = new Session { Game = found, MemBefore = old.Count > 5 ? (double?)old.Max() : null }; memClock.Clear();
+            Quiet.Mark(); StartProfile(found); session = new Session { Game = found, MemBefore = old.Count > 5 ? (double?)old.Max() : null }; memClock.Clear();
         }
         if (finished != null && (DateTime.Now - finished.End).TotalSeconds > (TestMode == 2 ? 6 : 25))
         {
@@ -156,7 +156,7 @@ partial class Form1
     }
 
     // ---- game sessions
-    void EndGame() { SaveSession(); StopCapture(); FlushCuts(true); if (session != null) { session.End = DateTime.Now; finished = session; } session = null; game = null; wantPid = 0; OverlayTick(); }
+    void EndGame() { SaveSession(); StopCapture(); FlushCuts(true); if (session != null) { session.End = DateTime.Now; finished = session; } session = null; game = null; wantPid = 0; StopProfile(); OverlayTick(); }
 
     void SaveSession()
     {
@@ -184,7 +184,7 @@ partial class Form1
         Hw cpu = s.Hardware.FirstOrDefault(h => h.Type == "Cpu"), gpu = s.Hardware.FirstOrDefault(h => h.Type.StartsWith("Gpu")), mem = s.Hardware.FirstOrDefault(h => h.Type == "Memory" && h.Name.Contains("Total"));
         Reading ct = Pick(cpu, "Temperature", "Tctl", "Package", "Core Max", "Core"), cp = Pick(cpu, "Power", "Package"), gt = Pick(gpu, "Temperature", "GPU Core", "GPU"), hs = Pick(gpu, "Temperature", "Hot Spot"), mt = Pick(gpu, "Temperature", "GPU Memory"),
             gp = Pick(gpu, "Power", "Package", "Board", "GPU"), gl = Pick(gpu, "Load", "GPU Core", "D3D 3D"), gc = Pick(gpu, "Clock", "GPU Core"), mc = Pick(gpu, "Clock", "GPU Memory"), vu = Pick(gpu, "SmallData", "GPU Memory Used", "Dedicated Memory Used"), ml = Pick(mem, "Load", "Memory"), gf = Pick(gpu, "Fan", "Fan");
-        CpuModel m = cpuView == null ? null : cpuView.Model; TakeCores(s.Cores); if (session != null) { double part; List<string> l = RanWhere(GameCounts(), out part); if (session.Places.Count == 0 || session.Places[0].StartsWith(Missing) || !l[0].StartsWith(Missing)) session.Places = l; }
+        CpuModel m = cpuView == null ? null : cpuView.Model; TakeCores(s.Cores); firm.Sense(V(ct), m); if (session != null) { double part; List<string> l = RanWhere(GameCounts(), out part); if (session.Places.Count == 0 || session.Places[0].StartsWith(Missing) || !l[0].StartsWith(Missing)) session.Places = l; }
         if (gpuView.Items == null && gpu != null) { gpuView.GpuName = gpu.Name; gpuView.Items = new List<GpuPlot>(); Plot("Usage", gl); Plot("Power", gp); Plot("Temperature", gt, hs, mt); Plot("Fan", gf); Plot("Core Clock", gc); Plot("Memory Clock", mc); Plot("VRAM Used", vu); Plot("Voltage", Pick(gpu, "Voltage", "GPU Core", "GPU")); }
         if (gpuView.Items != null) foreach (GpuPlot p in gpuView.Items) p.Refresh(gpu);
         if (gpuView.Live) gpuView.Update();

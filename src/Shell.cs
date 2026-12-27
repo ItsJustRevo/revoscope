@@ -45,6 +45,8 @@ partial class Form1
         new Place { View = 2, Name = "System", About = "What's inside this PC", Icon = "\uE946" },
         new Place { View = 19, Name = "Drivers", About = "Which drivers and BIOS this PC uses, and how old they are", Icon = "\uE964" },
         new Place { View = 5, Name = "Gaming", About = "Overlay, captures and reports", Icon = "\uE7FC", Group = "PERFORMANCE" },
+        new Place { View = 21, Name = "PC Checkup", About = "Finds speed this PC is losing. It only looks and changes nothing", Icon = "\uE9D5" },
+        new Place { View = 22, Name = "Stability Test", About = "Finds a core that makes mistakes at its highest clock", Icon = "\uEA18" },
         new Place { View = 9, Name = "Benchmark", About = "How fast this PC is", Icon = "\uEC4A" },
         new Place { View = 16, Name = "Tweaks", About = "Windows' gaming, graphics and power settings", Icon = "\uE9E9" },
         new Place { View = 4, Name = "Processes", About = "What's using your PC right now. End, start or move programs here", Icon = "\uE9F5", Group = "WINDOWS" },
@@ -59,7 +61,7 @@ partial class Form1
         new Place { View = 7, Name = "Network Speed", About = "Live traffic and speed test", Icon = "\uE968", Group = "NETWORK" },
         new Place { View = 8, Name = "Network Health", About = "Router, internet, DNS and cable or Wi-Fi", Icon = "\uE95E" },
         new Place { View = 10, Name = "Connections", About = "Which programs are connected, and to where", Icon = "\uE71B" } };
-    readonly NavButton[] nav = Enumerable.Range(0, 21).Select(i => new NavButton()).ToArray(); readonly NavButton options = new NavButton { Glyph = "\uE713", Text = "Settings" };
+    readonly NavButton[] nav = Enumerable.Range(0, 23).Select(i => new NavButton()).ToArray(); readonly NavButton options = new NavButton { Glyph = "\uE713", Text = "Settings" };
     readonly Panel side = new Panel(), slider = new Panel(), rule = new Panel(), header = new Panel(); readonly Label pageName = new Label(), pageAbout = new Label(); readonly Dictionary<string, Label> groups = new Dictionary<string, Label>();
     readonly System.Windows.Forms.Timer glide = new System.Windows.Forms.Timer { Interval = 15 }; double slideAt = -1; int slideTo;
     static readonly int[] TileOpens = { 1, 1, 3, 3, 3, 4 };   // the page behind each reading

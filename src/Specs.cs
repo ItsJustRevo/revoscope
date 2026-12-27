@@ -44,6 +44,12 @@ static class Specs
         using (ManagementObjectSearcher s = new ManagementObjectSearcher(new ManagementScope(scope), new ObjectQuery(query), o))
             return s.Get().Cast<ManagementBaseObject>().ToList();
     }
+    // some boards give a chip package code ("U3E1") instead of the socket
+    public static string Socket(string said, string cpu)
+    {
+        if (System.Text.RegularExpressions.Regex.IsMatch(said, @"^(AM\d|FM\d|sTR|sWRX|TR\d|SP\d|FP\d|FL\d|(Socket )?(FC)?LGA ?\d|FCBGA|BGA)", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) return said; if (System.Text.RegularExpressions.Regex.IsMatch(cpu, @"i[3579]-1[234]\d00(K|KF|KS|F|T)?\b")) return "LGA1700"; return System.Text.RegularExpressions.Regex.IsMatch(cpu, @"Ultra [3579] 2\d5(K|KF|F|T)?\b") ? "LGA1851" : "";
+    }
+    public static string Maker(string said) { return System.Text.RegularExpressions.Regex.IsMatch(said, @"^(0x)?[0-9A-Fa-f]{4,16}$") ? "" : said; }   // a bare maker code says nothing, the part number does
     static string Str(ManagementBaseObject o, string p)
     {
         object v = null; try { v = o[p]; } catch (ManagementException) { }
@@ -87,7 +93,7 @@ static class Specs
                 Add(s, "Cores and threads", Str(c, "NumberOfCores") + " cores, " + Str(c, "NumberOfLogicalProcessors") + " threads");
                 if (Val(c, "MaxClockSpeed") > 0) Add(s, "Base clock", (Val(c, "MaxClockSpeed") / 1000).ToString("0.0#") + " GHz");
                 Add(s, "Cache", Join(Val(c, "L2CacheSize") > 0 ? "L2 " + (Val(c, "L2CacheSize") / 1024).ToString("0.#") + " MB" : "", Val(c, "L3CacheSize") > 0 ? "L3 " + (Val(c, "L3CacheSize") / 1024).ToString("0.#") + " MB" : ""));
-                Add(s, "Socket", Str(c, "SocketDesignation"));
+                Add(s, "Socket", Socket(Str(c, "SocketDesignation"), Str(c, "Name")));
             }
         });
         Section(all, "Motherboard", delegate(SpecSection s)
@@ -105,7 +111,7 @@ static class Specs
             double speed = m.Count > 0 ? m.Min(x => Val(x, "ConfiguredClockSpeed")) : 0;
             Add(s, "Installed", Join(GiB(m.Sum(x => Val(x, "Capacity"))) + " " + t, m.Count + (m.Count == 1 ? " stick" : " sticks"), speed > 0 ? "running at " + speed + " MT/s" : ""));
             foreach (ManagementBaseObject x in m)
-                Add(s, (Str(x, "BankLabel") + " " + Str(x, "DeviceLocator")).Trim(), Join(GiB(Val(x, "Capacity")), (Str(x, "Manufacturer") + " " + Str(x, "PartNumber")).Trim()));
+                Add(s, (Str(x, "BankLabel") + " " + Str(x, "DeviceLocator")).Trim(), Join(GiB(Val(x, "Capacity")), (Maker(Str(x, "Manufacturer")) + " " + Str(x, "PartNumber")).Trim()));
         });
         Section(all, "Graphics", delegate(SpecSection s)
         {

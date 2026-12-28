@@ -77,6 +77,7 @@ An Android app (Android 10 or newer) that shows your PC while you're at home. It
 - **Start** PC Checkup, Stability Test, the benchmarks, a speed test or a capture
 - **Get alerts** when the CPU or GPU runs too hot or a test ends
 - **Change things**, only if you allow it for that phone on the PC: end a program, switch startup apps, tweaks and power plans, free up space, undo changes, or lock, sleep, restart and shut down the PC. Every change needs a fingerprint
+- **Unlock the PC** from its lock screen with your fingerprint, also after a restart. Off until you [set it up](#unlock-pc)
 
 **Set it up**
 
@@ -97,6 +98,20 @@ If the phone can't reach the PC, check that Windows treats your home network as 
 - Anything that needs administrator rights still makes Windows ask on the PC, or can only be done there.
 - You can remove a phone at any time. It's cut off at once.
 
+### Unlock PC
+
+Your PC is on its lock screen, you open the app, touch the fingerprint reader, and you're in. It's optional and new, so treat it as a beta. It has been used on one PC (Windows 11 Pro with a local account) and one phone, and tested in a virtual machine. Microsoft accounts and work accounts haven't been tried.
+
+**Set it up:** on the PC, open **Phone Access**, click your phone and **Allow Changes**, then **Set Up Unlock PC**. Type your Windows password (not the PIN), then tap **Set Up** in the phone app.
+
+- **Windows needs the password to sign you in**, so RevoScope has to keep it. It's stored only on the PC, encrypted, and the key for it is locked to your phone's security chip. Only your fingerprint opens it. Neither the PC nor the phone can read the password alone, and it's never sent to the phone.
+- For the moment of unlocking, the PC opens the password in memory, hands it to Windows and locks it again with a new key.
+- It adds a sign-in option to Windows' lock screen (`RevoScope.Unlock.dll`, a [credential provider](https://learn.microsoft.com/windows/win32/secauthn/credential-providers-in-windows)). It stays invisible until your phone sends something, and it never answers permission prompts.
+- **Anyone whose fingerprint is saved on your phone can unlock your PC.** Adding a new fingerprint to the phone turns Unlock PC off until you set it up again.
+- Your PIN and password keep working. Know one of them, in case your phone is lost or empty.
+- To change your Windows password, use Ctrl + Alt + Del, then set Unlock PC up again. Don't reset the password: Windows then can't open the logins your apps have saved, and you have to sign in to them again.
+- **Turn it off** on the same page. That deletes the stored password. If the lock screen ever makes trouble, start Windows in Safe Mode, where the part isn't loaded, and run as administrator: `"C:\Program Files\RevoScope\RevoScope.exe" --unlock off`
+
 ### Read this first if you play online games
 
 CPU temperatures and motherboard fans can't be read without a kernel driver. Setup offers to install [PawnIO](https://pawnio.eu/) for that.
@@ -116,13 +131,14 @@ An overlay on the same screen as the game can add a few milliseconds of response
 | `RevoScope.exe` | You, no admin rights | The window, overlay, alerts and session reports |
 | `RevoScope.exe`, second copy | Administrator, after Windows asks you | One change you clicked, such as a repair or a service restart. It accepts only a fixed list of jobs, then closes |
 | `RevoScope.Link.exe` | Windows service with few rights (its own account) | Lets paired phones in, on port 48612. It opens the port only while Phone Access is on |
+| `RevoScope.Unlock.dll` | Part of Windows' lock screen, only after you set up Unlock PC | Signs you in when your phone unlocks the PC |
 | `PresentMon.exe` | Started by the service during games | Frame times |
 
 The pipes refuse network connections, so the SYSTEM service never faces the network. What goes online, and when, is under [Privacy](#privacy).
 
 ## Build it
 
-You don't need Visual Studio. The C# compiler that ships with Windows is enough.
+You don't need Visual Studio. The C# compiler that ships with Windows is enough. Only Unlock PC needs Microsoft's C++ build tools: add `-Unlock` to the second line to include it. Without it, you get everything else.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\Get-Dependencies.ps1   # downloads three official releases and checks their SHA-256
@@ -150,7 +166,7 @@ C-states and WHEA errors. VRM and chipset temperatures only show on boards that 
 
 ## Privacy
 
-RevoScope has no accounts, ads or usage tracking, and its developer receives nothing from it. Your sensor readings, reports and settings stay on your PC, unless you pair a phone or add the optional Claude connector (last two rows).
+RevoScope has no accounts, ads or usage tracking, and its developer receives nothing from it. Your sensor readings, reports and settings stay on your PC, unless you pair a phone or add the optional Claude connector (last two rows). If you set up Unlock PC, your Windows password is stored encrypted on your PC and never leaves it.
 
 It goes online only in these cases:
 
@@ -180,7 +196,7 @@ Session reports are kept in `Documents\RevoScope\Sessions`. A log of temperature
 - **Author, reviewer and approver:** [ItsJustRevo](https://github.com/ItsJustRevo). Every release is approved by hand, and changes from anyone else are reviewed before they go in.
 - **The phone app** is built on the developer's PC from the source in [`android`](android) and signed with RevoScope's own key. Its certificate's SHA-256 is `8fbdab96760660147a7865d84d498ae1e11a7f5fe2a9e45d8ba8a558ab84c9e7`. Android only installs updates signed with the same key.
 - **Bundled projects** come unmodified from their official releases and are checked against a known SHA-256. They keep their own signature, if they have one.
-- **Changes to your PC:** setup installs two Windows services, a firewall rule for the phone app (private networks and local devices only) and, only if you leave it ticked, the PawnIO driver. RevoScope changes Windows settings only when you click something. You can uninstall it from Windows Settings.
+- **Changes to your PC:** setup installs two Windows services, a firewall rule for the phone app (private networks and local devices only) and, only if you leave it ticked, the PawnIO driver. Setting up Unlock PC adds a sign-in option to the lock screen. RevoScope changes Windows settings only when you click something. You can uninstall it from Windows Settings.
 - **Privacy:** see [Privacy](#privacy).
 ## License
 

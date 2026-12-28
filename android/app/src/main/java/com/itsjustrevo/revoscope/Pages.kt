@@ -76,6 +76,7 @@ fun pages(a: MainActivity): List<Entry> {
         e("Network", "Speed Test", "How fast the PC's internet connection is", "download upload ping internet") { SpeedPage(a) },
         e("Network", "Network Health", "Router, internet, DNS and cable or Wi-Fi", "ping wifi lag") { ListPage(a, "Network Health", "health", listOf(), true) },
         e("Network", "Connections", "Which programs are connected, and to where", "ports addresses") { ListPage(a, "Connections", "conns", listOf("Connected" to 1, "Waiting" to 2, "All" to 0), true) },
+        e("Power", "Unlock PC", "With your fingerprint, when the PC is locked", "sign in password lock screen login") { UnlockPage(a) },
         e("Power", "Lock, Sleep, Restart, Shut Down", "Each one asks for your fingerprint", "turn off reboot power") { ListPage(a, "Power", "power", listOf()) })
 }
 

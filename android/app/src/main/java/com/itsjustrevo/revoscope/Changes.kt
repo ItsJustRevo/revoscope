@@ -19,12 +19,14 @@ import java.security.spec.ECGenParameterSpec
 import java.util.concurrent.CompletableFuture
 import kotlin.concurrent.thread
 
+/** Ends an action with a message for the person. */
+internal class Stop(val title: String, val why: String) : Exception(why)
+
 /**
  * Changes something on the PC. The PC only accepts it when this phone is allowed to make changes, and when the request is signed
  * by a key that this phone's secure chip releases for one fingerprint at a time. The signature covers this one change and a number the PC just made up.
  */
 class Changer(private val a: MainActivity) {
-    private class Stop(val title: String, val why: String) : Exception(why)
     private var busy = false
 
     fun run(pc: Pc, what: String, id: String, title: String, done: (Boolean) -> Unit) {
@@ -35,13 +37,9 @@ class Changer(private val a: MainActivity) {
             try {
                 Conn(pc.host, pc.port, pc.finger).use { c ->
                     c.ask(JSONObject().put("op", "hello").put("id", pc.id).put("key", pc.key)); c.patience(20000)
-                    var n = c.ask(JSONObject().put("op", "nonce"))
-                    if (!n.optBoolean("changes")) throw Stop("Changes aren't allowed yet", "On the PC, open RevoScope > Phone Access, click this phone, then Allow Changes. After that, try again here.")
-                    if (!n.optBoolean("key")) { c.ask(JSONObject().put("op", "enroll").put("key", make())); n = c.ask(JSONObject().put("op", "nonce")) }
-                    val sign = Signature.getInstance("SHA256withECDSA").apply { initSign(key() ?: throw lost()) }
-                    val s = unlock(sign, title).apply { update("RevoScope change\n${n.getString("nonce")}\n$what\n$id".toByteArray()) }.sign()
+                    val s = signed(c, what, id, title, "This changes your PC")
                     sent = true
-                    val d = c.ask(JSONObject().put("op", "change").put("do", what).put("id", id).put("sig", Base64.encodeToString(s, Base64.NO_WRAP))).getJSONObject("data")
+                    val d = c.ask(JSONObject().put("op", "change").put("do", what).put("id", id).put("sig", s)).getJSONObject("data")
                     ok = d.optBoolean("done"); text = d.optString("said"); if (!ok) head = "Not changed"
                 }
             }
@@ -53,29 +51,45 @@ class Changer(private val a: MainActivity) {
         }
     }
 
-    private fun lost() = Stop("Set up changes again", "The fingerprints on this phone changed, or the app was reinstalled. On the PC, open RevoScope > Phone Access, click this phone, turn changes off and on again, then try again here.")
-    private fun store() = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-    private fun key() = store().getKey("changes", null) as? PrivateKey
-
-    private fun make(): String {
-        if (Build.VERSION.SDK_INT >= 30 && a.getSystemService(BiometricManager::class.java).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) != BiometricManager.BIOMETRIC_SUCCESS) throw Stop("No fingerprint set up", "Add a fingerprint in this phone's Settings first. Changes to the PC need one.")
-        val p = KeyGenParameterSpec.Builder("changes", KeyProperties.PURPOSE_SIGN).setAlgorithmParameterSpec(ECGenParameterSpec("secp256r1")).setDigests(KeyProperties.DIGEST_SHA256).setUserAuthenticationRequired(true)
-        if (Build.VERSION.SDK_INT >= 30) p.setUserAuthenticationParameters(0, KeyProperties.AUTH_BIOMETRIC_STRONG)   // 0: every single use
-        try { return Base64.encodeToString(KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC, "AndroidKeyStore").apply { initialize(p.build()) }.generateKeyPair().public.encoded, Base64.NO_WRAP) }
-        catch (e: InvalidAlgorithmParameterException) { throw Stop("No fingerprint set up", "Add a fingerprint in this phone's Settings first. Changes to the PC need one.") }
+    /** The signature for one change, after a fingerprint. */
+    internal fun signed(c: Conn, what: String, id: String, title: String, sub: String): String {
+        var n = c.ask(JSONObject().put("op", "nonce"))
+        if (!n.optBoolean("changes")) throw Stop("Changes aren't allowed yet", "On the PC, open RevoScope > Phone Access, click this phone, then Allow Changes. After that, try again here.")
+        if (!n.optBoolean("key")) { c.ask(JSONObject().put("op", "enroll").put("key", make())); n = c.ask(JSONObject().put("op", "nonce")) }
+        val sign = Signature.getInstance("SHA256withECDSA").apply { initSign(key() ?: throw lost()) }
+        val s = finger(BiometricPrompt.CryptoObject(sign), title, sub)?.signature ?: throw Stop("Nothing was changed", "The fingerprint check was cancelled or didn't work.")
+        return Base64.encodeToString(s.apply { update("RevoScope change\n${n.getString("nonce")}\n$what\n$id".toByteArray()) }.sign(), Base64.NO_WRAP)
     }
 
-    private fun unlock(s: Signature, title: String): Signature {
-        val f = CompletableFuture<Signature?>()
+    private fun lost() = Stop("Set up changes again", "The fingerprints on this phone changed, or the app was reinstalled. On the PC, open RevoScope > Phone Access, click this phone, turn changes off and on again, then try again here.")
+    internal fun store() = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+    private fun key() = store().getKey("changes", null) as? PrivateKey
+
+    internal fun needFinger() {
+        if (Build.VERSION.SDK_INT >= 30 && a.getSystemService(BiometricManager::class.java).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) != BiometricManager.BIOMETRIC_SUCCESS) throw Stop("No fingerprint set up", "Add a fingerprint in this phone's Settings first. Changes to the PC need one.")
+    }
+    internal fun made(key: () -> String): String =
+        try { key() } catch (e: InvalidAlgorithmParameterException) { throw Stop("No fingerprint set up", "Add a fingerprint in this phone's Settings first. Changes to the PC need one.") }
+
+    private fun make(): String {
+        needFinger()
+        val p = KeyGenParameterSpec.Builder("changes", KeyProperties.PURPOSE_SIGN).setAlgorithmParameterSpec(ECGenParameterSpec("secp256r1")).setDigests(KeyProperties.DIGEST_SHA256).setUserAuthenticationRequired(true)
+        if (Build.VERSION.SDK_INT >= 30) p.setUserAuthenticationParameters(0, KeyProperties.AUTH_BIOMETRIC_STRONG)   // 0: every single use
+        return made { Base64.encodeToString(KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC, "AndroidKeyStore").apply { initialize(p.build()) }.generateKeyPair().public.encoded, Base64.NO_WRAP) }
+    }
+
+    /** Asks for a fingerprint, which lets the secure chip use a key once. Null when it was cancelled. */
+    internal fun finger(o: BiometricPrompt.CryptoObject, title: String, sub: String): BiometricPrompt.CryptoObject? {
+        val f = CompletableFuture<BiometricPrompt.CryptoObject?>()
         a.runOnUiThread {
             try {
-                BiometricPrompt.Builder(a).setTitle(title).setSubtitle("This changes your PC").setNegativeButton("Cancel", a.mainExecutor) { _, _ -> f.complete(null) }.build()
-                    .authenticate(BiometricPrompt.CryptoObject(s), CancellationSignal(), a.mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
-                        override fun onAuthenticationSucceeded(r: BiometricPrompt.AuthenticationResult) { f.complete(r.cryptoObject?.signature) }
+                BiometricPrompt.Builder(a).setTitle(title).setSubtitle(sub).setNegativeButton("Cancel", a.mainExecutor) { _, _ -> f.complete(null) }.build()
+                    .authenticate(o, CancellationSignal(), a.mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
+                        override fun onAuthenticationSucceeded(r: BiometricPrompt.AuthenticationResult) { f.complete(r.cryptoObject) }
                         override fun onAuthenticationError(code: Int, text: CharSequence) { f.complete(null) }
                     })
             } catch (e: Exception) { f.complete(null) }
         }
-        return f.get() ?: throw Stop("Nothing was changed", "The fingerprint check was cancelled or didn't work.")
+        return f.get()
     }
 }

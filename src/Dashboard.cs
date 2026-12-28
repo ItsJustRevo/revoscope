@@ -19,7 +19,7 @@ using System.Windows.Forms;
 using System.Windows.Forms.Integration;
 using Microsoft.Win32;
 
-[assembly: AssemblyVersion("1.37.2.0")]
+[assembly: AssemblyVersion("1.38.0.0")]
 [assembly: AssemblyTitle("RevoScope")]
 [assembly: AssemblyProduct("RevoScope")]
 
@@ -281,7 +281,7 @@ partial class Form1 : Form
         rateBox.SelectedIndexChanged += delegate { SetRate(Rates[rateBox.SelectedIndex]); Remember("Rate", rate); }; spanBox.SelectedIndexChanged += delegate { SetSpan(); Remember("GraphMinutes", Spans[spanBox.SelectedIndex]); };
         copyButton.Click += delegate { CopySpecs(); }; saveButton.Click += delegate { SaveSpecs(); };
         reset.Click += delegate { local.Clear(); useLocal = true; if (snap != null) Accumulate(snap); grid.Invalidate(); };
-        RadeonInit(); bar.Controls.AddRange(barOrder = new Control[] { radeonFix, find, hide, endTask, newTask, moveCores, coreRules, coreWalls, connBox, connNote, svcBox, svcStart, svcStop, svcRestart, svcType, bootSwitch, bootFile, bootNote, softBox, softRemove, softFolder, upOne, upAll, softNote, cleanRun, cleanScan, cleanMore, cleanNote, runJob, stopJob, copyJob, jobNote, planBox, tweakSwitch, tweakGpu, tweakPower, firmBox, firmRun, firmOne, firmCopy, firmNote, checkRun, checkOpen, checkMine, checkCopy, checkNote, phoneSwitch, phonePair, phoneGet, phoneAllow, phoneDrop, phoneNote, crashBox, crashCopy, crashDumps, crashLogs, crashNote, undoButton, pointButton, restoreButton, undoNote, drvBox, drvCheck, drvPage, drvCopy, drvNote, deadRun, deadScan, deadNote, spanBox, reset, modes[0], modes[1], modes[2], copyButton, saveButton, captureButton, testButton, profButton, limitButton, keysButton, overlayBox, dataButton, preview, folder, moreButton, styleBox, colorBox, groundBox, siteBox, runSpeed, runScore, copyScore, runWei }); foreach (Button b in barOrder.OfType<Button>()) b.Margin = new Padding(Skin.S(3), Skin.S(3), Skin.S(3), 0);
+        RadeonInit(); bar.Controls.AddRange(barOrder = new Control[] { radeonFix, find, hide, endTask, newTask, moveCores, coreRules, coreWalls, connBox, connNote, svcBox, svcStart, svcStop, svcRestart, svcType, bootSwitch, bootFile, bootNote, softBox, softRemove, softFolder, upOne, upAll, softNote, cleanRun, cleanScan, cleanMore, cleanNote, runJob, stopJob, copyJob, jobNote, planBox, tweakSwitch, tweakGpu, tweakPower, firmBox, firmRun, firmOne, firmCopy, firmNote, checkRun, checkOpen, checkMine, checkCopy, checkNote, phoneSwitch, phonePair, phoneGet, phoneAllow, phoneUnlock, phoneDrop, phoneNote, crashBox, crashCopy, crashDumps, crashLogs, crashNote, undoButton, pointButton, restoreButton, undoNote, drvBox, drvCheck, drvPage, drvCopy, drvNote, deadRun, deadScan, deadNote, spanBox, reset, modes[0], modes[1], modes[2], copyButton, saveButton, captureButton, testButton, profButton, limitButton, keysButton, overlayBox, dataButton, preview, folder, moreButton, styleBox, colorBox, groundBox, siteBox, runSpeed, runScore, copyScore, runWei }); foreach (Button b in barOrder.OfType<Button>()) b.Margin = new Padding(Skin.S(3), Skin.S(3), Skin.S(3), 0);
 
         grid.Dock = DockStyle.Fill; grid.VirtualMode = true; grid.ReadOnly = true; grid.AllowUserToAddRows = false; grid.AllowUserToDeleteRows = false; grid.AllowUserToResizeRows = false;
         grid.RowHeadersVisible = false; grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect; grid.MultiSelect = false; grid.BorderStyle = BorderStyle.None;
@@ -633,6 +633,7 @@ static class App
     static int Main(string[] args)
     {
         if (args.Length == 3 && args[0] == "--service") return Svcs.Change(args[1], args[2]);
+        if (args.Length == 2 && args[0] == "--unlock") return UnlockPart.Set(args[1] == "on");
         if (args.Length == 4 && args[0] == "--startup") return Boots.Set(true, args[1], args[3], args[2] == "on");
         if (args.Length >= 2 && args[0] == "--wall") { Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false); return Walls.Open(args[1], args.Contains("--start")); }
         if (args.Length >= 5 && args[0] == "--steady") return Work.Run(args);

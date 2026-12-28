@@ -92,12 +92,13 @@ class QrView : Control
     }
 }
 
-class PhoneRow { public string Id, Name; public DateTime Added, Seen; public bool Live, Changes; }
+class PhoneRow { public string Id, Name; public DateTime Added, Seen; public bool Live, Changes; public string Unlock, Lock; }
 class PhoneStatus
 {
-    public bool On, Open; public string Error, Address, Link; public int Left; public List<PhoneRow> Phones = new List<PhoneRow>();
+    public bool On, Open; public string Error, Address, Link; public int Left, Server; public List<PhoneRow> Phones = new List<PhoneRow>();
     // a test copy talks to a test link, never to the installed one
     public static readonly bool Installed = AppDomain.CurrentDomain.BaseDirectory.StartsWith(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), StringComparison.OrdinalIgnoreCase); static readonly string Pipe = Installed ? "RevoScopeLink" : "RevoScopeLinkTest";
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern bool GetNamedPipeServerProcessId(Microsoft.Win32.SafeHandles.SafePipeHandle p, out int pid);
     static DateTime Time(object o) { return new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddMilliseconds(Convert.ToDouble(o)).ToLocalTime(); }
 
     public static PhoneStatus Ask(string what)   // null when the link isn't running
@@ -106,10 +107,10 @@ class PhoneStatus
         {
             using (NamedPipeClientStream p = new NamedPipeClientStream(".", Pipe, PipeDirection.InOut)) using (MemoryStream m = new MemoryStream())
             {
-                p.Connect(1000); byte[] b = Encoding.UTF8.GetBytes(what + "\n"); p.Write(b, 0, b.Length); b = new byte[8192]; int n; while ((n = p.Read(b, 0, b.Length)) > 0) { m.Write(b, 0, n); if (b[n - 1] == 10) break; }
+                p.Connect(1000); int pid; if (!GetNamedPipeServerProcessId(p.SafePipeHandle, out pid)) pid = 0; byte[] b = Encoding.UTF8.GetBytes(what + "\n"); p.Write(b, 0, b.Length); b = new byte[8192]; int n; while ((n = p.Read(b, 0, b.Length)) > 0) { m.Write(b, 0, n); if (b[n - 1] == 10) break; }
                 Dictionary<string, object> o = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(Encoding.UTF8.GetString(m.ToArray()));
-                PhoneStatus s = new PhoneStatus { On = (bool)o["on"], Open = (bool)o["open"], Error = (string)o["error"], Address = (string)o["address"], Link = (string)o["link"], Left = (int)o["left"] };
-                foreach (Dictionary<string, object> q in (IEnumerable)o["phones"]) s.Phones.Add(new PhoneRow { Id = (string)q["id"], Name = (string)q["name"], Added = Time(q["added"]), Seen = Time(q["seen"]), Live = (bool)q["live"], Changes = q.ContainsKey("changes") && (bool)q["changes"] });
+                PhoneStatus s = new PhoneStatus { On = (bool)o["on"], Open = (bool)o["open"], Error = (string)o["error"], Address = (string)o["address"], Link = (string)o["link"], Left = (int)o["left"], Server = pid };
+                foreach (Dictionary<string, object> q in (IEnumerable)o["phones"]) s.Phones.Add(new PhoneRow { Id = (string)q["id"], Name = (string)q["name"], Added = Time(q["added"]), Seen = Time(q["seen"]), Live = (bool)q["live"], Changes = q.ContainsKey("changes") && (bool)q["changes"], Unlock = q.ContainsKey("unlock") ? q["unlock"] as string : null, Lock = q.ContainsKey("lock") ? q["lock"] as string : null });
                 return s;
             }
         }
@@ -138,14 +139,14 @@ partial class Form1
         Panel edge = new Panel { Dock = DockStyle.Bottom, Height = Skin.S(130), BackColor = Skin.Panel, Padding = new Padding(Skin.S(12), Skin.S(10), Skin.S(4), Skin.S(8)) }; edge.Controls.Add(phoneText);
         phoneCode.Dock = DockStyle.Right; phoneCode.Width = Skin.S(330); phoneCode.BackColor = Skin.Back; phoneCode.Visible = false;
         phonePanel.Dock = DockStyle.Fill; phonePanel.Visible = false; phonePanel.BackColor = Skin.Back; phonePanel.Controls.Add(phoneGrid); phonePanel.Controls.Add(phoneCode); phonePanel.Controls.Add(edge);
-        phoneSwitch.Text = "Turn On"; phonePair.Text = "Pair a Phone"; phoneDrop.Text = "Remove Phone"; phoneAllow.Text = "Allow Changes"; phoneAllow.Click += delegate { AllowPhone(); }; phoneGet.Text = "Get the App"; phoneGet.Click += delegate { phoneApp = !phoneApp; if (phoneApp && phones != null && phones.Left > 0) AskPhones("cancel"); ShowPhones(); }; foreach (Button b in new[] { phoneSwitch, phonePair, phoneGet, phoneAllow, phoneDrop }) { b.AutoSize = true; Flat(b); b.Visible = false; } phoneNote.AutoSize = true; phoneNote.Visible = false; phoneNote.Margin = new Padding(Skin.S(10), Skin.S(10), 0, 0); phoneNote.ForeColor = Skin.Muted;
-        phoneSwitch.Click += delegate { if (phones != null) AskPhones(phones.On ? "off" : "on"); }; phonePair.Click += delegate { if (phones == null) return; phoneApp = false; AskPhones(phones.Left > 0 ? "cancel" : "pair"); }; phoneDrop.Click += delegate { DropPhone(); };
+        phoneSwitch.Text = "Turn On"; phonePair.Text = "Pair a Phone"; phoneDrop.Text = "Remove Phone"; phoneAllow.Text = "Allow Changes"; phoneAllow.Click += delegate { AllowPhone(); }; phoneGet.Text = "Get the App"; phoneGet.Click += delegate { phoneApp = !phoneApp; if (phoneApp && phones != null && phones.Left > 0) AskPhones("cancel"); ShowPhones(); }; foreach (Button b in new[] { phoneSwitch, phonePair, phoneGet, phoneAllow, phoneUnlock, phoneDrop }) { b.AutoSize = true; Flat(b); b.Visible = false; } phoneNote.AutoSize = true; phoneNote.Visible = false; phoneNote.Margin = new Padding(Skin.S(10), Skin.S(10), 0, 0); phoneNote.ForeColor = Skin.Muted;
+        phoneSwitch.Click += delegate { if (phones != null) AskPhones(phones.On ? "off" : "on"); }; phonePair.Click += delegate { if (phones == null) return; phoneApp = false; AskPhones(phones.Left > 0 ? "cancel" : "pair"); }; phoneDrop.Click += delegate { DropPhone(); }; phoneUnlock.Click += delegate { UnlockPhone(); };
         phoneTick.Tick += delegate { if (view != 23) phoneTick.Stop(); else if (showing) AskPhones("status"); };
     }
     void PhoneView(int v)
     {
         bool on = v == 23; if (!on && phones != null && phones.Left > 0) AskPhones("cancel");   // the code goes when its page does
-        phonePanel.Visible = phoneNote.Visible = on; phoneSwitch.Visible = phonePair.Visible = phoneGet.Visible = phoneAllow.Visible = phoneDrop.Visible = phoneApp = false; if (!on) return; phoneCount = -1; phoneShown = null; ShowPhones(); AskPhones("status"); phoneTick.Start();
+        phonePanel.Visible = phoneNote.Visible = on; phoneSwitch.Visible = phonePair.Visible = phoneGet.Visible = phoneAllow.Visible = phoneUnlock.Visible = phoneDrop.Visible = phoneApp = false; if (!on) return; phoneCount = -1; phoneShown = null; ShowPhones(); AskPhones("status"); phoneTick.Start();
     }
     void AllowPhone()
     {
@@ -170,7 +171,7 @@ partial class Form1
         if (view != 23) return; PhoneStatus s = phones; List<PhoneRow> l = s == null ? new List<PhoneRow>() : s.Phones; bool pairing = s != null && s.Left > 0, grew = phoneCount >= 0 && l.Count > phoneCount; phoneCount = s == null ? -1 : l.Count;
         List<string[]> rows = l.Select(p => new[] { p.Name, p.Live ? "Connected" : "Not connected", p.Live ? "Now" : PhoneTime(p.Seen), p.Added.ToString("d"), p.Changes ? "Allowed" : "Off" }).ToList(); string now = phonePicked + "|" + string.Join("|", rows.Select(r => string.Join(",", r)));
         if (now != phoneShown) { phoneShown = now; Fill(phoneGrid, l.Select(p => p.Id).ToList(), rows, l.Select(p => !p.Live).ToList(), l.Select(p => p.Name).ToArray(), -1, phonePicked); }
-        phoneSwitch.Visible = s != null; phonePair.Visible = s != null && s.On && s.Open; PhoneRow me = l.FirstOrDefault(p => p.Id == phonePicked); phoneDrop.Visible = phoneAllow.Visible = me != null; if (me != null) phoneAllow.Text = me.Changes ? "Stop Changes" : "Allow Changes"; phoneSwitch.Text = s != null && s.On ? "Turn Off" : "Turn On"; phonePair.Text = pairing ? "Cancel" : "Pair a Phone";
+        phoneSwitch.Visible = s != null; phonePair.Visible = s != null && s.On && s.Open; PhoneRow me = l.FirstOrDefault(p => p.Id == phonePicked); phoneDrop.Visible = phoneAllow.Visible = me != null; ShowUnlock(me); if (me != null) phoneAllow.Text = me.Changes ? "Stop Changes" : "Allow Changes"; phoneSwitch.Text = s != null && s.On ? "Turn Off" : "Turn On"; phonePair.Text = pairing ? "Cancel" : "Pair a Phone";
         bool get = phoneApp && !pairing; phoneGet.Visible = phoneAsked; phoneGet.Text = get ? "Hide Code" : "Get the App";   // the page of this very version, so the app and RevoScope fit together
         phoneCode.Code = pairing ? s.Link : get ? "https://github.com/ItsJustRevo/revoscope/releases/tag/v" + System.Reflection.Assembly.GetExecutingAssembly().GetName().Version.ToString(3) : ""; phoneCode.Visible = pairing || get;
         phoneNote.Text = s == null ? (phoneAsked ? "The phone link isn't running" : "") : !s.On ? "Phone access is off" : !s.Open ? s.Error : pairing ? "Waiting for the phone: " + s.Left / 60 + ":" + (s.Left % 60).ToString("00") : grew ? "Paired" : "On at " + s.Address;

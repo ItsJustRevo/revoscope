@@ -31,7 +31,7 @@ jobs:
         run: .\Get-Dependencies.ps1
 
       - name: Build
-        run: .\Build.ps1
+        run: .\Build.ps1 -Unlock
 
       - name: Show the SHA-256
         run: |

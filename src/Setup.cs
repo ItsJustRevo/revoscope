@@ -13,13 +13,13 @@ using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-[assembly: AssemblyVersion("1.37.2.0")]
+[assembly: AssemblyVersion("1.38.0.0")]
 [assembly: AssemblyTitle("RevoScope Setup")]
 [assembly: AssemblyProduct("RevoScope")]
 
 static class Core
 {
-    public const string Version = "1.37.2", Svc = "PCSensorHub", App = "RevoScope", OldApp = "PC Sensor Hub";   // the name before 1.15. The service, registry and pipe ids keep the old name so upgrades and the Claude connector go on working.
+    public const string Version = "1.38.0", Svc = "PCSensorHub", App = "RevoScope", OldApp = "PC Sensor Hub";   // the name before 1.15. The service, registry and pipe ids keep the old name so upgrades and the Claude connector go on working.
     const string Arp = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\PCSensorHub", Own = @"SOFTWARE\PCSensorHub";
     public static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "RevoScope"), OldDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "PCSensorHub");
     static readonly string SvcExe = Path.Combine(Dir, "RevoScope.Service.exe"), OldWindow = Path.Combine(OldDir, OldApp + ".exe");
@@ -72,7 +72,7 @@ static class Core
     static int Rule(string args) { return Run(Path.Combine(Environment.SystemDirectory, "netsh.exe"), "advfirewall firewall " + args, 30000); }
     static void AddLink()
     {
-        Sc((LinkThere() ? "config " : "create ") + LinkSvc + " binPath= \"\\\"" + LinkExe + "\\\"\" start= delayed-auto obj= \"NT SERVICE\\" + LinkSvc + "\" DisplayName= \"" + LinkRule + "\"");
+        Sc((LinkThere() ? "config " : "create ") + LinkSvc + " binPath= \"\\\"" + LinkExe + "\\\"\" start= auto obj= \"NT SERVICE\\" + LinkSvc + "\" DisplayName= \"" + LinkRule + "\"");
         Sc("description " + LinkSvc + " \"Lets phones you paired read RevoScope's sensors on your home network. Off until you turn it on in RevoScope.\"");
         Sc("failure " + LinkSvc + " reset= 86400 actions= restart/5000/restart/30000//0"); Rule("delete rule name=\"" + LinkRule + "\"");
         foreach (string p in new[] { "TCP", "UDP" }) if (Rule("add rule name=\"" + LinkRule + "\" dir=in action=allow program=\"" + LinkExe + "\" protocol=" + p + " localport=48612 profile=private remoteip=localsubnet") != 0) throw new Exception("Windows Firewall didn't take the rule.");
@@ -89,6 +89,10 @@ static class Core
             try { if (Directory.Exists(own)) Directory.Delete(own, true); bool busy; using (RegistryKey k = Registry.Users.OpenSubKey(LinkSid)) busy = k != null; if (!busy) { if (Directory.Exists(want)) Directory.Delete(want, true); using (RegistryKey r = Hklm()) r.DeleteSubKeyTree(list + "\\" + LinkSid, false); return; } } catch (IOException) { } catch (UnauthorizedAccessException) { }
             Thread.Sleep(500);
         }
+    }
+    static void DropUnlock()   // Unlock PC leaves the lock screen before its file goes
+    {
+        const string id = "{7C1B5C0E-5D0B-4B0E-9C53-2E8A6F41D7B9}"; using (RegistryKey r = Hklm()) { r.DeleteSubKeyTree(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Authentication\Credential Providers\" + id, false); r.DeleteSubKeyTree(@"SOFTWARE\Classes\CLSID\" + id, false); }
     }
     static void DropLink()   // the phones and the key go too
     {
@@ -120,7 +124,7 @@ static class Core
             foreach (ZipArchiveEntry e in z.Entries)
             {
                 if (e.Name.Length == 0) continue;
-                string f = Path.Combine(Dir, e.FullName.Replace('/', '\\')); Directory.CreateDirectory(Path.GetDirectoryName(f)); e.ExtractToFile(f, true);
+                string f = Path.Combine(Dir, e.FullName.Replace('/', '\\')); Directory.CreateDirectory(Path.GetDirectoryName(f)); try { e.ExtractToFile(f, true); } catch (IOException) { if (e.Name != "RevoScope.Unlock.dll") throw; File.Delete(f + ".old"); File.Move(f, f + ".old"); e.ExtractToFile(f, true); }   // the lock screen of another account may be using it
             }
         string self = Assembly.GetExecutingAssembly().Location, copy = Path.Combine(Dir, "Setup.exe");
         if (!string.Equals(self, copy, StringComparison.OrdinalIgnoreCase)) File.Copy(self, copy, true);
@@ -181,7 +185,7 @@ static class Core
 
     public static void Uninstall(bool removeDriver)
     {
-        bool svc = ServiceExists(); try { DropLink(); } catch { } StopAll(); if (File.Exists(Exe)) try { Run(Exe, "--walls-off", 60000); } catch { }   // apps behind a wall start by themselves again
+        DropUnlock(); bool svc = ServiceExists(); try { DropLink(); } catch { } StopAll(); if (File.Exists(Exe)) try { Run(Exe, "--walls-off", 60000); } catch { }   // apps behind a wall start by themselves again
         if (svc) Sc("delete " + Svc);
         if (removeDriver && Driver() != null && File.Exists(Path.Combine(Dir, "PawnIO_setup.exe"))) Run(Path.Combine(Dir, "PawnIO_setup.exe"), "-uninstall -silent", 120000);
         foreach (Environment.SpecialFolder f in new[] { Environment.SpecialFolder.CommonPrograms, Environment.SpecialFolder.CommonDesktopDirectory }) File.Delete(Lnk(f));

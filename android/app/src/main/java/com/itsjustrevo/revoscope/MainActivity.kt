@@ -60,6 +60,8 @@ class MainActivity : Activity() {
     private lateinit var tabs: LinearLayout
     private lateinit var note: TextView
     private lateinit var news: TextView
+    private lateinit var lockBar: TextView
+    private var lockState = ""
     private lateinit var welcome: View
     private lateinit var scan: TextView
     private lateinit var hint: TextView
@@ -116,6 +118,9 @@ class MainActivity : Activity() {
         news = label(15f, ACCENT, true).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), 0, dp(16), 0); press(this, box(PANEL, 12, LINE)); setOnClickListener { updates() } }
         root.addView(news, LinearLayout.LayoutParams(MATCH_PARENT, dp(48)).apply { setMargins(dp(16), 0, dp(16), dp(8)) })
 
+        lockBar = label(17f, 0xFF1B1206.toInt(), true).apply { gravity = Gravity.CENTER; press(this, box(ACCENT, 12)); setOnClickListener { if (lockState == "setup") open(UnlockPage(this@MainActivity)) else locker { l, p -> l.unlock(p) { reask() } } } }
+        root.addView(lockBar, LinearLayout.LayoutParams(MATCH_PARENT, dp(56)).apply { setMargins(dp(16), 0, dp(16), dp(8)) })
+
         live = LivePage(); sensors = SensorPage(); tests = TestsPage(this) { reader?.order(it) }; more = MorePage(this); holder = FrameLayout(this); welcome = welcomePage()
         body = FrameLayout(this)
         for (v in listOf(live.view, sensors.view, tests.view, more.view, holder, welcome)) body.addView(v, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
@@ -146,7 +151,7 @@ class MainActivity : Activity() {
         val p = pc ?: return
         if (!shown) return
         lateinit var r: Reader
-        r = Reader(applicationContext, p) { s, x -> runOnUiThread { if (reader === r) got(s, x) } }.apply { seen = { q, o, bad -> runOnUiThread { if (reader === r) { if (q.optString("op") == "test") tests.got(o?.optJSONObject("data"), bad); sub?.got(q, o, bad) } } } }
+        r = Reader(applicationContext, p) { s, x -> runOnUiThread { if (reader === r) got(s, x) } }.apply { seen = { q, o, bad -> runOnUiThread { if (reader === r) { if (q.optString("op") == "test") tests.got(o?.optJSONObject("data"), bad); sub?.got(q, o, bad); if (q.optString("op") == "unlock") lockSeen(o) } } } }
         r.look(asks())
         reader = r; r.start()
     }
@@ -162,16 +167,22 @@ class MainActivity : Activity() {
             else -> ""
         }
         note.visibility = if (note.text.isEmpty()) View.GONE else View.VISIBLE
+        if (s != PcState.LIVE && s != PcState.SENSORS) lockSeen(null)
         body.alpha = if (s == PcState.LIVE || s == PcState.CONNECTING || sub is UpdatePage) 1f else 0.5f
         tests.connected(s == PcState.LIVE || s == PcState.SENSORS)
         if (x != null) fill()
     }
 
     // ---- pages on top of the tabs
-    private fun asks(): JSONObject? = sub.let { if (it != null) it.ask else if (tab == 2) JSONObject().put("op", "test").put("do", "state") else null }
+    private fun asks(): JSONObject? = sub.let { if (it != null) it.ask else if (tab == 2) JSONObject().put("op", "test").put("do", "state") else JSONObject().put("op", "unlock") }
     internal fun reask() { reader?.look(asks()) }
     private val changer by lazy { Changer(this) }
     internal fun change(what: String, id: String, title: String, done: (Boolean) -> Unit) { pc?.let { changer.run(it, what, id, title, done) } }
+    // ---- Unlock PC: a button on the main screen while the PC is locked
+    private val lock by lazy { Locker(this, changer) }
+    internal fun locker(go: (Locker, Pc) -> Unit) { pc?.let { go(lock, it) } }
+    private fun lockSeen(o: JSONObject?) { lockState = when (o?.optString("unlock")) { "setup" -> "setup"; "on" -> if (o.optBoolean("locked")) "locked" else ""; else -> "" }; offerLock() }
+    private fun offerLock() { lockBar.visibility = if (pc != null && sub == null && tab != 2 && lockState != "") View.VISIBLE else View.GONE; val t = if (lockState == "setup") "Set Up Unlock PC" else "Unlock PC"; if (lockBar.text.toString() != t) lockBar.text = t }
     internal fun order(q: JSONObject) { reader?.order(q) }
     private fun search() {
         fun test(name: String, about: String, words: String) = Entry("Tests", name, about, words) { tab = 2; close() }
@@ -196,7 +207,7 @@ class MainActivity : Activity() {
         val top = on && sub == null
         name.text = sub?.title ?: pc?.name ?: "RevoScope"; back.visibility = if (sub != null) View.VISIBLE else View.GONE; catchBack(sub != null)
         if (!on) { note.visibility = View.GONE; body.alpha = 1f } else if (sub is UpdatePage) body.alpha = 1f
-        offer()
+        offer(); offerLock()
         status.visibility = if (on) View.VISIBLE else View.GONE
         menu.visibility = if (on) View.VISIBLE else View.GONE
         seek.visibility = if (on && sub !is SearchPage) View.VISIBLE else View.GONE

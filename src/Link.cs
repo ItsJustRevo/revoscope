@@ -10,8 +10,11 @@
 //   {"op":"nonce"}  {"op":"enroll","key":".."}  {"op":"change","do":"end|boot-on|boot-off|undo|tweak-on|tweak-off|plan|clean|power","id":"..","sig":".."}
 //      Changes need all of this: allowed for this phone in RevoScope, and a signature over the nonce, the change and its target, by a key that the
 //      phone only unlocks with a fingerprint. The phone hands over that key's public half once, right after it was allowed. Turning changes off forgets it.
+//   {"op":"unlock"}   answers off, setup (RevoScope waits for this phone's lock key), waiting (key is here, password isn't) or on, whether the lock screen is up, and the wrapped key
+//   {"op":"unlock-key","key":"..","sig":".."}  signed like a change. Only taken while Set Up is open for this phone in RevoScope
+//   {"op":"unlock-go","k":".."}   the unwrapped key. The password is opened, checked, handed to Windows, and locked again with a new key
 // Finding the PC again: UDP 48612, "RevoScope? <first 16 of the fingerprint>" is answered with "RevoScope! <port>".
-// The RevoScope window: pipe RevoScopeLink, one line each way: status, on, off, pair, cancel, remove <id>, allow <id>, deny <id>, forget
+// The RevoScope window: pipe RevoScopeLink, one line each way: status, on, off, pair, cancel, remove <id>, allow <id>, deny <id>, forget, unlock-setup <id>, unlock-set <id> <locked sign-in>, unlock-off <id>
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -34,11 +37,11 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Web.Script.Serialization;
 
-[assembly: AssemblyVersion("1.37.2.0")]
+[assembly: AssemblyVersion("1.38.0.0")]
 [assembly: AssemblyTitle("RevoScope phone link")]
 [assembly: AssemblyProduct("RevoScope")]
 
-class Phone { public string Id { get; set; } public string Name { get; set; } public string Hash { get; set; } public long Added { get; set; } public long Seen { get; set; } public bool Changes { get; set; } public string Signer { get; set; } }
+class Phone { public string Id { get; set; } public string Name { get; set; } public string Hash { get; set; } public long Added { get; set; } public long Seen { get; set; } public bool Changes { get; set; } public string Signer { get; set; } public string Lock { get; set; } public string Unlock { get; set; } }
 class LinkState { public bool On { get; set; } public List<Phone> Phones { get; set; } public LinkState() { Phones = new List<Phone>(); } }
 
 static class Safe
@@ -118,11 +121,13 @@ class Store
     public bool Any { get { lock (gate) return s.Phones.Count > 0; } }
     public bool Has(string id) { lock (gate) return s.Phones.Any(p => p.Id == id); }
     public void Touch(string id) { lock (gate) { Phone p = s.Phones.FirstOrDefault(x => x.Id == id); if (p != null) p.Seen = Safe.Now(); } }
-    public void Allow(string id, bool on) { lock (gate) { Phone p = s.Phones.FirstOrDefault(x => x.Id == id); if (p == null || p.Changes == on) return; p.Changes = on; p.Signer = null; Save(); } }
+    public void Allow(string id, bool on) { lock (gate) { Phone p = s.Phones.FirstOrDefault(x => x.Id == id); if (p == null || p.Changes == on) return; p.Changes = on; p.Signer = p.Lock = p.Unlock = null; Save(); } }
     public Phone Get(string id) { return Phones().FirstOrDefault(p => p.Id == id); }
     public bool Enroll(string id, string key) { if (Signer.Read(key) == null) return false; lock (gate) { Phone p = s.Phones.FirstOrDefault(x => x.Id == id); if (p == null || !p.Changes || !string.IsNullOrEmpty(p.Signer)) return false; p.Signer = key; Save(); return true; } }
+    public bool SetLock(string id, string key) { lock (gate) { Phone p = s.Phones.FirstOrDefault(x => x.Id == id); if (p == null || key != null && (!p.Changes || !Vault.Fits(key))) return false; p.Lock = key; p.Unlock = null; Save(); return true; } }
+    public bool SetUnlock(string id, string was, string now) { lock (gate) { Phone p = s.Phones.FirstOrDefault(x => x.Id == id); if (p == null || !p.Changes || p.Lock == null || p.Unlock != was || now != null && !Vault.Whole(now)) return false; p.Unlock = now; Save(); return true; } }
     public bool Remove(string id) { lock (gate) { bool any = s.Phones.RemoveAll(p => p.Id == id) > 0; if (any) Save(); return any; } }
-    public List<Phone> Phones() { lock (gate) return s.Phones.Select(p => new Phone { Id = p.Id, Name = p.Name, Added = p.Added, Seen = p.Seen, Changes = p.Changes, Signer = p.Signer }).ToList(); }
+    public List<Phone> Phones() { lock (gate) return s.Phones.Select(p => new Phone { Id = p.Id, Name = p.Name, Added = p.Added, Seen = p.Seen, Changes = p.Changes, Signer = p.Signer, Lock = p.Lock, Unlock = p.Unlock }).ToList(); }
     public void Forget() { lock (gate) { s = new LinkState(); foreach (string f in new[] { file, pfx }) try { File.Delete(f); } catch (IOException) { } Cert.Dispose(); LoadCert(); } }
 }
 
@@ -196,12 +201,12 @@ class Link
     public const int Port = 48612; const int MaxClients = 8, PairSecs = 180, MaxWrong = 5;
     readonly Store store; readonly Readings readings = new Readings(); readonly Past past = new Past(); readonly string pipe; readonly int port; readonly IPAddress bind;
     readonly object gate = new object(); readonly Dictionary<TcpClient, string> clients = new Dictionary<TcpClient, string>();
-    TcpListener tcp; UdpClient udp; string trouble = "", code; DateTime codeEnds; int wrong; volatile bool stopping; NamedPipeServerStream waiting;
+    TcpListener tcp; UdpClient udp; string trouble = "", code; DateTime codeEnds; int wrong; volatile bool stopping; NamedPipeServerStream waiting; readonly LockScreen screen; string setup; DateTime setupEnds, triesEnd; int tries; readonly object unlocking = new object();
 
-    public Link(string dir, string pipeName, int p, IPAddress on) { store = new Store(dir); pipe = pipeName; port = p; bind = on; }
+    public Link(string dir, string pipeName, int p, IPAddress on) { store = new Store(dir); pipe = pipeName; port = p; bind = on; screen = new LockScreen(pipeName == "RevoScopeLink" ? "RevoScopeUnlock" : "RevoScopeUnlockTest"); }
 
-    public void Start() { if (store.On) Open(); new Thread(Accept) { IsBackground = true, Name = "window" }.Start(); new Thread(Remember) { IsBackground = true, Name = "history", Priority = ThreadPriority.BelowNormal }.Start(); }
-    public void Stop() { stopping = true; NamedPipeServerStream w = waiting; if (w != null) try { w.Dispose(); } catch (Exception) { } Close(); }
+    public void Start() { if (store.On) Open(); screen.Start(); new Thread(Accept) { IsBackground = true, Name = "window" }.Start(); new Thread(Remember) { IsBackground = true, Name = "history", Priority = ThreadPriority.BelowNormal }.Start(); }
+    public void Stop() { stopping = true; screen.Stop(); NamedPipeServerStream w = waiting; if (w != null) try { w.Dispose(); } catch (Exception) { } Close(); }
 
     void Open()
     {
@@ -313,6 +318,15 @@ class Link
                     else if (!Kinds.Contains(what) || on == "" || on.Length > 600 || string.IsNullOrEmpty(given) || DateTime.UtcNow > nonceEnds || !Signer.Good(me.Signer, "RevoScope change\n" + given + "\n" + what + "\n" + on, Str(q, "sig"))) WriteLine(s, "{\"ok\":false,\"error\":\"signature\"}");
                     else WriteLine(s, Window("change " + what + " " + Convert.ToBase64String(Encoding.UTF8.GetBytes(on)), 1500));
                 }
+                else if (op == "unlock") WriteLine(s, UnlockState(id));
+                else if (op == "unlock-key")
+                {
+                    Phone me = store.Get(id); string k = Str(q, "key") ?? "", given = nonce; nonce = null; bool open; lock (gate) open = setup == id && DateTime.UtcNow < setupEnds;
+                    if (me == null || !me.Changes || !open) WriteLine(s, "{\"ok\":false,\"error\":\"off\"}");
+                    else if (string.IsNullOrEmpty(given) || DateTime.UtcNow > nonceEnds || !Signer.Good(me.Signer, "RevoScope change\n" + given + "\nunlock-key\n" + k, Str(q, "sig"))) WriteLine(s, "{\"ok\":false,\"error\":\"signature\"}");
+                    else { bool ok = store.SetLock(id, k); if (ok) lock (gate) setup = null; WriteLine(s, ok ? "{\"ok\":true}" : "{\"ok\":false,\"error\":\"key\"}"); }
+                }
+                else if (op == "unlock-go") { string r = UnlockGo(id, Str(q, "k")); WriteLine(s, r == null ? "{\"ok\":true}" : "{\"ok\":false,\"error\":\"" + r + "\"}"); }
                 else if (op == "page") { string n = Str(q, "name"); WriteLine(s, Pages.Contains(n) ? Window("page " + n, 1500) : "{\"ok\":false,\"error\":\"page\"}"); }
                 else if (op == "history") { object m; int mins = q.TryGetValue("mins", out m) && m is int ? (int)m : 60; WriteLine(s, past.Get(Str(q, "id"), Math.Max(1, Math.Min(360, mins)))); }
                 else if (op == "alerts") WriteLine(s, Alerts(q, id, cpu, gpu));
@@ -333,6 +347,27 @@ class Link
                 if (d.TryGetValue("frames", out f) && f is Dictionary<string, object> && ((Dictionary<string, object>)f).TryGetValue("fps", out v) && v != null) now["fps"] = Convert.ToDouble(v, CultureInfo.InvariantCulture); past.Add(Past.Slot(), now);
             }
             catch (Exception) { }
+        }
+    }
+
+    // ---- Unlock PC
+    string Unlocking(Phone p) { lock (gate) if (setup == p.Id && DateTime.UtcNow < setupEnds) return "setup"; return !p.Changes || p.Lock == null ? "off" : p.Unlock == null ? "waiting" : "on"; }
+    string UnlockState(string id)
+    {
+        Phone me = store.Get(id); string st = me == null ? "off" : Unlocking(me); Dictionary<string, object> a = new Dictionary<string, object> { { "ok", true }, { "unlock", st }, { "locked", screen.Up } }; if (st == "on") a["wrap"] = Vault.WrapOf(me.Unlock); return new JavaScriptSerializer().Serialize(a);
+    }
+    string UnlockGo(string id, string k)   // null when Windows got the sign-in, otherwise what went wrong
+    {
+        lock (unlocking)
+        {
+            Phone me = store.Get(id); if (me == null || Unlocking(me) != "on") return "off"; if (tries >= 5) { if (DateTime.UtcNow < triesEnd) return "wait"; tries = 0; }
+            if (!screen.Up) return "notlocked"; byte[] key = Vault.Bytes(k), plain = Vault.Open(me.Unlock, key); Array.Clear(key, 0, key.Length); if (plain == null) { tries++; triesEnd = DateTime.UtcNow.AddMinutes(10); return "key"; }
+            try
+            {
+                int bad = LockScreen.Check(plain); if (bad == 1326 || bad == 1330 || bad == 1907) { store.SetUnlock(id, me.Unlock, null); return "password"; }   // it was changed: asked once, then never again, so the account can't be locked out
+                if (bad == 1909) return "account"; if (!screen.Send(plain)) return "notlocked"; tries = 0; store.SetUnlock(id, me.Unlock, Vault.Seal(me.Lock, plain)); return null;   // the key that just went over the network is worth nothing now
+            }
+            finally { Array.Clear(plain, 0, plain.Length); }
         }
     }
 
@@ -431,7 +466,7 @@ class Link
         while (!stopping)
         {
             NamedPipeServerStream p = null;
-            try { p = new NamedPipeServerStream(pipe, PipeDirection.InOut, 4, PipeTransmissionMode.Byte, PipeOptions.Asynchronous, 256, 65536, Security()); waiting = p; p.WaitForConnection(); waiting = null; NamedPipeServerStream q = p; ThreadPool.QueueUserWorkItem(delegate { Window(q); }); }
+            try { p = new NamedPipeServerStream(pipe, PipeDirection.InOut, 4, PipeTransmissionMode.Byte, PipeOptions.Asynchronous, 8192, 65536, Security()); waiting = p; p.WaitForConnection(); waiting = null; NamedPipeServerStream q = p; ThreadPool.QueueUserWorkItem(delegate { Window(q); }); }
             catch (Exception) { if (p != null) p.Dispose(); if (!stopping) Thread.Sleep(500); }
         }
     }
@@ -439,14 +474,15 @@ class Link
     {
         try
         {
-            byte[] b = new byte[256]; IAsyncResult r = p.BeginRead(b, 0, b.Length, null, null); if (!r.AsyncWaitHandle.WaitOne(3000)) return;
-            string[] w = Encoding.UTF8.GetString(b, 0, p.EndRead(r)).Trim().Split(' '); Do(w[0], w.Length > 1 ? w[1] : "");
+            byte[] b = new byte[8192]; IAsyncResult r; int n = 0;
+            do { r = p.BeginRead(b, n, b.Length - n, null, null); if (!r.AsyncWaitHandle.WaitOne(3000)) return; int m = p.EndRead(r); if (m <= 0) return; n += m; } while (n < b.Length && Encoding.ASCII.GetString(b, 0, Math.Min(n, 11)) == "unlock-set " && b[n - 1] != 10);   // the long one ends with a new line
+            string[] w = Encoding.UTF8.GetString(b, 0, n).Trim().Split(' '); Do(w[0], w.Length > 1 ? w[1] : "", w.Length > 2 ? w[2] : "");
             b = Encoding.UTF8.GetBytes(Status() + "\n"); r = p.BeginWrite(b, 0, b.Length, null, null); if (r.AsyncWaitHandle.WaitOne(3000)) { p.EndWrite(r); r = p.BeginRead(new byte[1], 0, 1, null, null); r.AsyncWaitHandle.WaitOne(3000); }   // the window hangs up first
         }
         catch (Exception) { }
         finally { try { p.Dispose(); } catch (Exception) { } }
     }
-    void Do(string what, string arg)
+    void Do(string what, string arg, string more)
     {
         if (what == "on") { store.On = true; Open(); }
         else if (what == "off") { store.On = false; Close(); }
@@ -454,6 +490,9 @@ class Link
         else if (what == "cancel") lock (gate) code = null;
         else if (what == "remove") { store.Remove(arg); lock (gate) foreach (TcpClient c in clients.Where(x => x.Value == arg).Select(x => x.Key).ToList()) c.Close(); }
         else if (what == "allow" || what == "deny") store.Allow(arg, what == "allow");
+        else if (what == "unlock-setup") { Phone p = store.Get(arg); if (p != null && p.Changes) lock (gate) { setup = arg; setupEnds = DateTime.UtcNow.AddSeconds(PairSecs); } }
+        else if (what == "unlock-set") { Phone p = store.Get(arg); if (p != null) store.SetUnlock(arg, p.Unlock, more); }
+        else if (what == "unlock-off") { lock (gate) if (setup == arg) setup = null; store.SetLock(arg, null); }
         else if (what == "forget") { Close(); store.Forget(); }
     }
     string Status()
@@ -465,7 +504,7 @@ class Link
             if (code != null) { left = (int)(codeEnds - DateTime.UtcNow).TotalSeconds; link = "revoscope://pair?a=" + a + "&p=" + port + "&f=" + store.Finger + "&c=" + code; }
         }
         return new JavaScriptSerializer().Serialize(new Dictionary<string, object> { { "on", store.On }, { "open", open }, { "error", bad }, { "address", a }, { "port", port }, { "left", left }, { "link", link },
-            { "phones", store.Phones().Select(p => new Dictionary<string, object> { { "id", p.Id }, { "name", p.Name }, { "added", p.Added }, { "seen", p.Seen }, { "live", live.Contains(p.Id) }, { "changes", p.Changes } }).ToArray() } });
+            { "phones", store.Phones().Select(p => new Dictionary<string, object> { { "id", p.Id }, { "name", p.Name }, { "added", p.Added }, { "seen", p.Seen }, { "live", live.Contains(p.Id) }, { "changes", p.Changes }, { "unlock", Unlocking(p) }, { "lock", p.Lock } }).ToArray() } });
     }
 }
 

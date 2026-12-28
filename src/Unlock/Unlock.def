@@ -1,0 +1,4 @@
+LIBRARY RevoScope.Unlock.dll
+EXPORTS
+ DllGetClassObject PRIVATE
+ DllCanUnloadNow PRIVATE

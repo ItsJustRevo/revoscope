@@ -286,7 +286,7 @@ class MainActivity : Activity() {
         val tests = switch("When a test ends", now.tests)
         fun limit(name: String, start: Int, set: (Int) -> Unit) {
             val picks = intArrayOf(0, 70, 75, 80, 85, 90, 95)
-            fun words(n: Int) = if (n == 0) "Off" else "$n Â°C"
+            fun words(n: Int) = if (n == 0) "Off" else "$n °C"
             val v = label(16f, ACCENT, true).apply { text = words(start) }
             c.addView(row().apply {
                 gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(48); press(this, box(Color.TRANSPARENT, 8))

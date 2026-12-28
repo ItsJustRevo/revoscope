@@ -54,11 +54,17 @@ partial class Form1
     public void RunWei()   // Windows' own test needs admin rights, so Windows asks first
     {
         if (weiBusy) return; string no = game != null ? "Close " + game.Name + " first, because it would slow the test down." : bench.Running || speed.Running ? "Wait until the other test is done." : ""; scoreView.WeiNote = no; if (no.Length > 0) { scoreView.Update(); return; }
-        string w = "\"" + Path.Combine(Environment.SystemDirectory, "winsat.exe") + "\" "; Process p;
-        try { p = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/c \"" + w + "cpuformal & " + w + "dwmformal & " + w + "diskformal & " + w + "mem\"") { Verb = "runas", UseShellExecute = true, WindowStyle = ProcessWindowStyle.Hidden }); }
-        catch (System.ComponentModel.Win32Exception) { scoreView.WeiNote = "Windows' test wasn't started."; scoreView.Update(); return; }
-        weiBusy = true; runWei.Text = "Testing..."; scoreView.WeiNote = "Windows is testing your PC. This takes about 90 seconds."; scoreView.Update();
-        ThreadPool.QueueUserWorkItem(delegate { bool done = p.WaitForExit(300000); try { BeginInvoke((Action)delegate { weiBusy = false; runWei.Text = "Run Windows Test"; scoreView.Win = Wei.Load(); scoreView.WeiNote = done ? scoreView.Win == null ? "Windows' test didn't give any scores on this PC." : "" : "Windows' test is taking too long. Try again after a restart."; scoreView.Update(); }); } catch { } });
+        weiBusy = true; runWei.Text = "Testing..."; scoreView.WeiNote = "Waiting for permission on the PC."; scoreView.Update();
+        Thread t = new Thread(delegate()   // Windows' question can stay open for minutes, so it can't hold up the window
+        {
+            string w = "\"" + Path.Combine(Environment.SystemDirectory, "winsat.exe") + "\" ", said = ""; Process p = null;
+            try { p = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/c \"" + w + "cpuformal & " + w + "dwmformal & " + w + "diskformal & " + w + "mem\"") { Verb = "runas", UseShellExecute = true, WindowStyle = ProcessWindowStyle.Hidden }); }
+            catch (Exception) { }
+            if (p == null) said = "Windows' test wasn't started.";
+            else { try { BeginInvoke((Action)delegate { scoreView.WeiNote = "Windows is testing your PC. This takes about 90 seconds."; scoreView.Update(); }); } catch (InvalidOperationException) { return; } if (!p.WaitForExit(300000)) said = "Windows' test is taking too long. Try again after a restart."; }
+            Wei r = null; if (p != null) try { r = Wei.Load(); } catch (Exception) { }
+            try { BeginInvoke((Action)delegate { weiBusy = false; runWei.Text = "Run Windows Test"; if (p != null) { scoreView.Win = r; if (said == "" && r == null) said = "Windows' test didn't give any scores on this PC."; } scoreView.WeiNote = said; scoreView.Update(); }); } catch (InvalidOperationException) { }
+        }) { IsBackground = true, Name = "winsat" }; t.SetApartmentState(ApartmentState.STA); t.Start();
     }
 
     // test mode: notes frame rate and memory every 30 seconds, to catch anything that slows down over time
@@ -91,11 +97,11 @@ partial class Form1
             for (int left = 2000; left > 0 && !closing; left -= 100) { Thread.Sleep(100); if (showing && view == 7 && left <= 1600) break; }
         }
     }
-    void HealthLoop()   // sends nothing unless the page is open
+    void HealthLoop()   // sends nothing unless the page is open, here or on a phone
     {
         while (!closing)
         {
-            if (!showing || view != 8) { Thread.Sleep(200); continue; }
+            if ((!showing || view != 8) && !PhoneSees(phoneHealthAt)) { Thread.Sleep(200); continue; }
             Stopwatch w = Stopwatch.StartNew(); bool ok = true; try { health.Read(); } catch { ok = false; }
             if (closing) return; try { BeginInvoke((Action)delegate { if (ok) health.Apply(net, netView.Past.LastOrDefault()); if (healthView.Live) healthView.Update(); }); } catch { return; }
             Thread.Sleep(Math.Max(100, 1000 - (int)w.ElapsedMilliseconds));

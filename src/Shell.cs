@@ -60,8 +60,9 @@ partial class Form1
         new Place { View = 18, Name = "Undo Changes", About = "Everything you changed with RevoScope, and the way back", Icon = "\uE7A7" },
         new Place { View = 7, Name = "Network Speed", About = "Live traffic and speed test", Icon = "\uE968", Group = "NETWORK" },
         new Place { View = 8, Name = "Network Health", About = "Router, internet, DNS and cable or Wi-Fi", Icon = "\uE95E" },
-        new Place { View = 10, Name = "Connections", About = "Which programs are connected, and to where", Icon = "\uE71B" } };
-    readonly NavButton[] nav = Enumerable.Range(0, 23).Select(i => new NavButton()).ToArray(); readonly NavButton options = new NavButton { Glyph = "\uE713", Text = "Settings" };
+        new Place { View = 10, Name = "Connections", About = "Which programs are connected, and to where", Icon = "\uE71B" },
+        new Place { View = 23, Name = "Phone Access", About = "See this PC's readings on your phone, on your home network only", Icon = "\uE8EA" } };
+    readonly NavButton[] nav = Enumerable.Range(0, 24).Select(i => new NavButton()).ToArray(); readonly NavButton options = new NavButton { Glyph = "\uE713", Text = "Settings" };
     readonly Panel side = new Panel(), slider = new Panel(), rule = new Panel(), header = new Panel(); readonly Label pageName = new Label(), pageAbout = new Label(); readonly Dictionary<string, Label> groups = new Dictionary<string, Label>();
     readonly System.Windows.Forms.Timer glide = new System.Windows.Forms.Timer { Interval = 15 }; double slideAt = -1; int slideTo;
     static readonly int[] TileOpens = { 1, 1, 3, 3, 3, 4 };   // the page behind each reading

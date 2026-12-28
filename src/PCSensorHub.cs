@@ -17,7 +17,7 @@ using System.Threading;
 using LibreHardwareMonitor.Hardware;
 using Microsoft.Win32;
 
-[assembly: AssemblyVersion("1.34.1.0")]
+[assembly: AssemblyVersion("1.35.0.0")]
 [assembly: AssemblyTitle("RevoScope service")]
 [assembly: AssemblyProduct("RevoScope")]
 
@@ -203,6 +203,7 @@ class PipeHost
         s.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null), PipeAccessRights.FullControl, AccessControlType.Allow));
         s.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null), PipeAccessRights.FullControl, AccessControlType.Allow));
         s.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.InteractiveSid, null), PipeAccessRights.ReadWrite | PipeAccessRights.Synchronize, AccessControlType.Allow));
+        s.AddAccessRule(new PipeAccessRule(new SecurityIdentifier("S-1-5-80-1435438698-503679172-4044784843-1118876067-3681186388"), PipeAccessRights.ReadWrite | PipeAccessRights.Synchronize, AccessControlType.Allow));   // NT SERVICE\RevoScopeLink, the phone link (sc showsid)
         return s;
     }
 

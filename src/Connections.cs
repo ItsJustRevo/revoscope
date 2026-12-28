@@ -93,7 +93,7 @@ partial class Form1
     {
         string name; if (!who.TryGetValue(c.Pid, out name)) name = c.Pid == 0 ? "Closed program" : "Process " + c.Pid; int port = c.Listening ? c.LocalPort : c.Port; string s = Conns.Service(port); ConnRow r = new ConnRow { Program = Tasks.Plain(name), Pid = c.Pid, Num = port, Status = c.Status, Since = c.Since, N = 1, Port = port + (c.Udp ? " UDP" : "") + (s == null ? "" : "  " + s) };
         if (c.Listening) { bool only = IPAddress.IsLoopback(c.Local); r.To = only ? "Only this PC can connect" : "Your network, if the firewall allows it"; r.Address = c.Local.Equals(IPAddress.Any) || c.Local.Equals(IPAddress.IPv6Any) ? "All" : c.Local.ToString(); }
-        else { bool self = IPAddress.IsLoopback(c.Remote), home = Conns.Home(c.Remote); string n = self || home ? null : Conns.NameOf(c.Remote, showing && view == 10); r.To = self ? "This PC" : home ? "Your network" : n == null ? "Looking up..." : n == "" ? "No name" : n; r.Address = c.Remote.ToString(); }
+        else { bool self = IPAddress.IsLoopback(c.Remote), home = Conns.Home(c.Remote); string n = self || home ? null : Conns.NameOf(c.Remote, showing && view == 10 || PhoneSees(phoneConnsAt)); r.To = self ? "This PC" : home ? "Your network" : n == null ? "Looking up..." : n == "" ? "No name" : n; r.Address = c.Remote.ToString(); }
         r.Key = r.Program + "|" + r.Address + "|" + r.Port + "|" + r.Status; return r;
     }
     void ShowConns()

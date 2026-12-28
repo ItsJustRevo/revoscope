@@ -12,4 +12,11 @@ PresentMon 2.6.1 (Intel)        MIT        https://github.com/GameTechDev/Presen
 HidSharp 2.6.4                  Apache-2.0 https://software.seekye.com/hidsharp
 .NET libraries (System.*, Microsoft.*)  MIT  https://github.com/dotnet/runtime
 
+The phone app (a separate download) includes:
+Kotlin standard library         Apache-2.0 https://github.com/JetBrains/kotlin
+AndroidX libraries              Apache-2.0 https://github.com/androidx/androidx
+Google Play services and ML Kit client libraries (code scanner)
+                                Android Software Development Kit License and ML Kit terms
+                                           https://developers.google.com/ml-kit/terms
+
 RevoScope is not affiliated with any of these projects.

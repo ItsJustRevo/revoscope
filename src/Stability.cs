@@ -191,7 +191,11 @@ partial class Form1
     {
         if (firm.Running) return; if (Chip == null) { Message("Stability Test", "The test can't start", "Windows doesn't describe this CPU."); return; } if (game != null) { Message("Stability Test", "Close " + game.Name + " first", "A running game keeps the cores from reaching their highest clock."); return; } int n = -1; if (one && (!int.TryParse(firmPicked, out n) || !Chip.Cores.Any(c => c.Number == n))) return;
         int secs = FirmSecs[Math.Max(0, firmBox.SelectedIndex)]; double mins = secs / 60.0 * (one ? 1 : Chip.Cores.Count); using (AskDialog d = new AskDialog("Stability Test", "Save your work first", "This takes about " + (mins < 90 ? mins.ToString("0") + (mins == 1 ? " minute" : " minutes") : (mins / 60).ToString("0.#") + " hours") + ". If a core isn't stable, the PC can freeze or restart. RevoScope remembers which core it was. You can stop at any time.", "Start Test")) if (d.ShowDialog(this) != DialogResult.Yes) return;
-        firm.Start(Chip, secs, n); firmTick.Start(); ShowFirm();
+        GoFirm(secs, n);
+    }
+    void GoFirm(int secs, int only)
+    {
+        firm.Start(Chip, secs, only); firmTick.Start(); ShowFirm();
     }
     void ShowFirm()
     {

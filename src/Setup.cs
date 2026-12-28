@@ -13,13 +13,13 @@ using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-[assembly: AssemblyVersion("1.34.1.0")]
+[assembly: AssemblyVersion("1.35.0.0")]
 [assembly: AssemblyTitle("RevoScope Setup")]
 [assembly: AssemblyProduct("RevoScope")]
 
 static class Core
 {
-    public const string Version = "1.34.1", Svc = "PCSensorHub", App = "RevoScope", OldApp = "PC Sensor Hub";   // the name before 1.15. The service, registry and pipe ids keep the old name so upgrades and the Claude connector go on working.
+    public const string Version = "1.35.0", Svc = "PCSensorHub", App = "RevoScope", OldApp = "PC Sensor Hub";   // the name before 1.15. The service, registry and pipe ids keep the old name so upgrades and the Claude connector go on working.
     const string Arp = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\PCSensorHub", Own = @"SOFTWARE\PCSensorHub";
     public static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "RevoScope"), OldDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "PCSensorHub");
     static readonly string SvcExe = Path.Combine(Dir, "RevoScope.Service.exe"), OldWindow = Path.Combine(OldDir, OldApp + ".exe");
@@ -59,8 +59,51 @@ static class Core
             return true;
         }
     }
+    // ---- the phone link: a second small service under an account of its own, and the firewall rules for it. RevoScope works without it, so trouble here never stops an install.
+    const string LinkSvc = "RevoScopeLink", LinkRule = "RevoScope phone link"; static readonly string LinkExe = Path.Combine(Dir, "RevoScope.Link.exe");
+    static bool LinkThere()
+    {
+        using (RegistryKey r = Hklm()) using (RegistryKey k = r.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\" + LinkSvc)) return k != null && Convert.ToString(k.GetValue("ImagePath")).IndexOf(LinkExe, StringComparison.OrdinalIgnoreCase) >= 0;
+    }
+    static void StopLink()
+    {
+        if (LinkThere()) using (ServiceController s = new ServiceController(LinkSvc)) if (s.Status != ServiceControllerStatus.Stopped) { s.Stop(); s.WaitForStatus(ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(20)); }
+    }
+    static int Rule(string args) { return Run(Path.Combine(Environment.SystemDirectory, "netsh.exe"), "advfirewall firewall " + args, 30000); }
+    static void AddLink()
+    {
+        Sc((LinkThere() ? "config " : "create ") + LinkSvc + " binPath= \"\\\"" + LinkExe + "\\\"\" start= delayed-auto obj= \"NT SERVICE\\" + LinkSvc + "\" DisplayName= \"" + LinkRule + "\"");
+        Sc("description " + LinkSvc + " \"Lets phones you paired read RevoScope's sensors on your home network. Off until you turn it on in RevoScope.\"");
+        Sc("failure " + LinkSvc + " reset= 86400 actions= restart/5000/restart/30000//0"); Rule("delete rule name=\"" + LinkRule + "\"");
+        foreach (string p in new[] { "TCP", "UDP" }) if (Rule("add rule name=\"" + LinkRule + "\" dir=in action=allow program=\"" + LinkExe + "\" protocol=" + p + " localport=48612 profile=private remoteip=localsubnet") != 0) throw new Exception("Windows Firewall didn't take the rule.");
+        Sc("start " + LinkSvc);
+    }
+    const string LinkSid = "S-1-5-80-1435438698-503679172-4044784843-1118876067-3681186388";   // NT SERVICE\RevoScopeLink (sc showsid)
+    static void DropLinkFolder()   // the folder Windows made for that account. Our own part, with the key, goes first
+    {
+        const string list = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList"; string at = null; using (RegistryKey r = Hklm()) using (RegistryKey k = r.OpenSubKey(list + "\\" + LinkSid)) if (k != null) at = Convert.ToString(k.GetValue("ProfileImagePath"));
+        string want = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "ServiceProfiles", LinkSvc); if (!string.Equals(at, want, StringComparison.OrdinalIgnoreCase)) return;   // only ever this one folder
+        string own = Path.Combine(want, @"AppData\Local\RevoScope");
+        for (int i = 0; i < 6; i++)
+        {
+            try { if (Directory.Exists(own)) Directory.Delete(own, true); bool busy; using (RegistryKey k = Registry.Users.OpenSubKey(LinkSid)) busy = k != null; if (!busy) { if (Directory.Exists(want)) Directory.Delete(want, true); using (RegistryKey r = Hklm()) r.DeleteSubKeyTree(list + "\\" + LinkSid, false); return; } } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            Thread.Sleep(500);
+        }
+    }
+    static void DropLink()   // the phones and the key go too
+    {
+        if (LinkThere())
+        {
+            try { using (System.IO.Pipes.NamedPipeClientStream c = new System.IO.Pipes.NamedPipeClientStream(".", LinkSvc, System.IO.Pipes.PipeDirection.InOut)) { c.Connect(1500); byte[] b = System.Text.Encoding.ASCII.GetBytes("forget\n"); c.Write(b, 0, b.Length); c.ReadByte(); } } catch { }
+            StopLink(); Sc("delete " + LinkSvc);
+            DropLinkFolder();
+        }
+        Rule("delete rule name=\"" + LinkRule + "\"");
+    }
+
     static void StopAll()
     {
+        StopLink();
         if (ServiceExists()) using (ServiceController s = new ServiceController(Svc))
             if (s.Status != ServiceControllerStatus.Stopped) { s.Stop(); s.WaitForStatus(ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(30)); }
         foreach (Process p in Process.GetProcessesByName(App).Concat(Process.GetProcessesByName(OldApp))) try { string at = p.MainModule.FileName; if (string.Equals(at, Exe, StringComparison.OrdinalIgnoreCase) || string.Equals(at, OldWindow, StringComparison.OrdinalIgnoreCase)) { p.Kill(); p.WaitForExit(5000); } } catch { }
@@ -97,6 +140,7 @@ static class Core
         Sc("description " + Svc + " \"Reads hardware sensors for RevoScope. Read-only.\"");
         Sc("failure " + Svc + " reset= 86400 actions= restart/5000/restart/30000//0");
         Sc("start " + Svc);
+        say("Setting up the phone link..."); try { AddLink(); } catch (Exception) { }
 
         shortcut |= File.Exists(Lnk(Environment.SpecialFolder.CommonDesktopDirectory, OldApp)); Shortcut(Lnk(Environment.SpecialFolder.CommonPrograms));
         if (shortcut) Shortcut(Lnk(Environment.SpecialFolder.CommonDesktopDirectory));
@@ -137,7 +181,7 @@ static class Core
 
     public static void Uninstall(bool removeDriver)
     {
-        bool svc = ServiceExists(); StopAll(); if (File.Exists(Exe)) try { Run(Exe, "--walls-off", 60000); } catch { }   // apps behind a wall start by themselves again
+        bool svc = ServiceExists(); try { DropLink(); } catch { } StopAll(); if (File.Exists(Exe)) try { Run(Exe, "--walls-off", 60000); } catch { }   // apps behind a wall start by themselves again
         if (svc) Sc("delete " + Svc);
         if (removeDriver && Driver() != null && File.Exists(Path.Combine(Dir, "PawnIO_setup.exe"))) Run(Path.Combine(Dir, "PawnIO_setup.exe"), "-uninstall -silent", 120000);
         foreach (Environment.SpecialFolder f in new[] { Environment.SpecialFolder.CommonPrograms, Environment.SpecialFolder.CommonDesktopDirectory }) File.Delete(Lnk(f));
@@ -164,7 +208,7 @@ class SetupForm : Form
         FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; StartPosition = FormStartPosition.CenterScreen; ClientSize = new Size(S(500), S(372));
         BackColor = Color.White;
         Label title = new Label { Text = "RevoScope " + Core.Version, Font = new Font("Segoe UI Semibold", 15f), Location = new Point(S(20), S(16)), AutoSize = true };
-        Label intro = new Label { Text = "Shows your PC's temperatures, fans, power, clocks and voltages. It changes Windows only when you click something. A small service runs in the background and starts with Windows.", Location = new Point(S(22), S(56)), Size = new Size(S(456), S(62)) };
+        Label intro = new Label { Text = "Shows your PC's temperatures, fans, power, clocks and voltages. It changes Windows only when you click something. Two small services run in the background and start with Windows. The one for the phone app stays off until you turn it on.", Location = new Point(S(22), S(56)), Size = new Size(S(456), S(62)) };
         Version have = Core.Driver(); bool ok = have != null && have >= new Version(2, 2);
         CheckBox drv = new CheckBox { Text = ok ? "PawnIO driver (already installed)" : "Install the PawnIO driver (recommended)", Checked = true, Enabled = !ok, Location = new Point(S(24), S(126)), AutoSize = true };
         Label why = new Label { Text = "CPU temps and motherboard fans can't be read without it.\r\n\r\nAnti-cheat: FACEIT blocks this driver, so untick it if you play on FACEIT. Other anti-cheats have not published a position on it.", ForeColor = Color.FromArgb(80, 80, 80), Location = new Point(S(42), S(150)), Size = new Size(S(436), S(96)) };

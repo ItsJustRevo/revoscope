@@ -1,0 +1,379 @@
+package com.itsjustrevo.revoscope
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
+import android.content.res.ColorStateList
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import android.text.Editable
+import android.text.TextUtils
+import android.text.TextWatcher
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.view.WindowInsets
+import android.view.WindowManager
+import android.widget.BaseAdapter
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ListView
+import android.widget.PopupMenu
+import android.widget.ScrollView
+import android.widget.Switch
+import android.widget.TextView
+import com.google.mlkit.vision.barcode.common.Barcode
+import org.json.JSONObject
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import kotlin.concurrent.thread
+
+internal const val PANEL = 0xFF1A1628.toInt()
+internal const val LINE = 0xFF2F2945.toInt()
+internal const val TEXT = 0xFFECEAF4.toInt()
+internal const val MUTED = 0xFFA9A4BC.toInt()
+internal const val ACCENT = 0xFFF2A33A.toInt()
+internal const val HOT = 0xFFFF7A6B.toInt()
+internal const val GOOD = 0xFF6FD39A.toInt()
+
+class MainActivity : Activity() {
+    private var pc: Pc? = null
+    private var reader: Reader? = null
+    private var snap: Snap? = null
+    private var shown = false
+    private var busy = false
+    private var tab = 0
+
+    private lateinit var body: FrameLayout
+    private lateinit var name: TextView
+    private lateinit var status: TextView
+    private lateinit var menu: TextView
+    private lateinit var tabs: LinearLayout
+    private lateinit var note: TextView
+    private lateinit var welcome: View
+    private lateinit var scan: TextView
+    private lateinit var hint: TextView
+    private lateinit var live: LivePage
+    private lateinit var sensors: SensorPage
+    private lateinit var tests: TestsPage
+    private lateinit var more: MorePage
+    private lateinit var back: TextView
+    private lateinit var seek: ImageView
+    private lateinit var holder: FrameLayout
+    private var sub: Page? = null
+    private var onBack: Any? = null
+
+    internal fun dp(n: Int) = (n * resources.displayMetrics.density + 0.5f).toInt()
+    internal fun label(size: Float, color: Int, bold: Boolean = false) = TextView(this).apply { textSize = size; setTextColor(color); if (bold) typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL) }
+    internal fun box(color: Int, radius: Int, line: Int = 0) = GradientDrawable().apply { setColor(color); cornerRadius = dp(radius).toFloat(); if (line != 0) setStroke(dp(1), line) }
+    internal fun column() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+    internal fun row() = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+    internal fun press(v: View, back: GradientDrawable) { v.background = RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), back, box(Color.WHITE, 12)); v.isClickable = true; v.isFocusable = true }
+
+    override fun onCreate(state: Bundle?) {
+        super.onCreate(state)
+        tab = state?.getInt("tab") ?: 0
+        pc = Pc.load(this)
+        val root = column()
+        root.setOnApplyWindowInsetsListener { v, i ->
+            if (Build.VERSION.SDK_INT >= 30) { val b = i.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime()); v.setPadding(b.left, b.top, b.right, b.bottom) }
+            else @Suppress("DEPRECATION") v.setPadding(i.systemWindowInsetLeft, i.systemWindowInsetTop, i.systemWindowInsetRight, i.systemWindowInsetBottom)
+            i
+        }
+
+        val head = row().apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(8), dp(12), dp(8), dp(8)) }
+        back = label(26f, TEXT).apply { text = "\u2039"; gravity = Gravity.CENTER; contentDescription = "Back"; press(this, box(Color.TRANSPARENT, 12)); setOnClickListener { close() } }
+        head.addView(back, LinearLayout.LayoutParams(dp(48), dp(48)))
+        val names = column().apply { setPadding(dp(12), 0, 0, 0) }
+        name = label(22f, TEXT, true).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+        status = label(14f, MUTED)
+        names.addView(name); names.addView(status)
+        head.addView(names, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        menu = label(24f, TEXT).apply { text = "⋮"; gravity = Gravity.CENTER; contentDescription = "More options"; press(this, box(Color.TRANSPARENT, 12)); setOnClickListener { options() } }
+        seek = ImageView(this).apply { setImageResource(R.drawable.search); scaleType = ImageView.ScaleType.CENTER; contentDescription = "Search"; press(this, box(Color.TRANSPARENT, 12)); setOnClickListener { search() } }
+        head.addView(seek, LinearLayout.LayoutParams(dp(48), dp(48)))
+        head.addView(menu, LinearLayout.LayoutParams(dp(48), dp(48)))
+        root.addView(head)
+
+        tabs = row().apply { setPadding(dp(16), 0, dp(16), dp(8)) }
+        listOf("Live", "Sensors", "Tests", "More").forEachIndexed { i, t ->
+            tabs.addView(label(15f, TEXT, true).apply { text = t; gravity = Gravity.CENTER; setOnClickListener { tab = i; draw() } }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { if (i > 0) marginStart = dp(8) })
+        }
+        root.addView(tabs)
+        note = label(15f, TEXT).apply { background = box(PANEL, 12, ACCENT); setPadding(dp(16), dp(12), dp(16), dp(12)); accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
+        root.addView(note, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { setMargins(dp(16), 0, dp(16), dp(8)) })
+
+        live = LivePage(); sensors = SensorPage(); tests = TestsPage(this) { reader?.order(it) }; more = MorePage(this); holder = FrameLayout(this); welcome = welcomePage()
+        body = FrameLayout(this)
+        for (v in listOf(live.view, sensors.view, tests.view, more.view, holder, welcome)) body.addView(v, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        root.addView(body, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        setContentView(root)
+        keepOn(getPreferences(MODE_PRIVATE).getBoolean("on", false))
+        draw()
+    }
+
+    override fun onSaveInstanceState(o: Bundle) { super.onSaveInstanceState(o); o.putInt("tab", tab) }
+    override fun onStart() { super.onStart(); shown = true; watchingTests = tab == 2 && sub == null; connect(); AlertService.match(this) }
+    override fun onStop() { super.onStop(); shown = false; watchingTests = false; reader?.finish(); reader = null; tests.connected(false) }
+
+    private fun connect() {
+        reader?.finish(); reader = null
+        val p = pc ?: return
+        if (!shown) return
+        lateinit var r: Reader
+        r = Reader(applicationContext, p) { s, x -> runOnUiThread { if (reader === r) got(s, x) } }.apply { seen = { q, o, bad -> runOnUiThread { if (reader === r) { if (q.optString("op") == "test") tests.got(o?.optJSONObject("data"), bad); sub?.got(q, o, bad) } } } }
+        r.look(asks())
+        reader = r; r.start()
+    }
+
+    private fun got(s: PcState, x: Snap?) {
+        if (x != null) { snap = x; pc = Pc.load(this) ?: pc }
+        status.text = when (s) { PcState.LIVE -> "Live"; PcState.CONNECTING -> "Connecting..."; PcState.REMOVED -> "Not paired anymore"; PcState.SENSORS -> "No new readings"; PcState.LOST -> "Not connected" }
+        status.setTextColor(if (s == PcState.LIVE) GOOD else MUTED)
+        note.text = when (s) {
+            PcState.LOST -> "Can't reach the PC. Check that it's on, that Phone Access is on in RevoScope, and that this phone is on your home Wi-Fi." + if (snap != null) " These readings are old." else ""
+            PcState.REMOVED -> "This phone was removed in RevoScope. To pair it again, open the menu and tap Pair again."
+            PcState.SENSORS -> "The PC is connected, but RevoScope's sensors aren't answering."
+            else -> ""
+        }
+        note.visibility = if (note.text.isEmpty()) View.GONE else View.VISIBLE
+        body.alpha = if (s == PcState.LIVE || s == PcState.CONNECTING) 1f else 0.5f
+        tests.connected(s == PcState.LIVE || s == PcState.SENSORS)
+        if (x != null) fill()
+    }
+
+    // ---- pages on top of the tabs
+    private fun asks(): JSONObject? = sub.let { if (it != null) it.ask else if (tab == 2) JSONObject().put("op", "test").put("do", "state") else null }
+    internal fun reask() { reader?.look(asks()) }
+    private val changer by lazy { Changer(this) }
+    internal fun change(what: String, id: String, title: String, done: (Boolean) -> Unit) { pc?.let { changer.run(it, what, id, title, done) } }
+    internal fun order(q: JSONObject) { reader?.order(q) }
+    private fun search() {
+        fun test(name: String, about: String, words: String) = Entry("Tests", name, about, words) { tab = 2; close() }
+        open(SearchPage(this, pages(this) + listOf(test("PC Checkup", "Finds speed this PC is losing", "test"), test("Performance Score", "How fast this PC is", "test benchmark"), test("Windows Score", "Windows' own test", "winsat experience index benchmark"), test("Stability Test", "Finds a core that makes mistakes", "test stress curve optimizer"),
+            Entry("Settings", "Alerts", "Hear when something is too hot or a test ends", "notifications temperature limit") { close(); alerts() })) { r, about -> history(r, about) })
+    }
+    internal fun open(p: Page) { sub?.closed(); sub = p; holder.removeAllViews(); holder.addView(p.view); draw(); snap?.let { p.snap(it) } }
+    private fun close() { sub?.closed(); sub = null; holder.removeAllViews(); draw() }
+    private fun history(r: Reading?, about: String) { if (r != null && r.value != null) open(GraphPage(this, r, about)) }
+    @android.annotation.SuppressLint("GestureBackNavigation")   // Android 13 and later use catchBack below
+    @Deprecated("Used before Android 13") override fun onBackPressed() { if (sub != null) close() else @Suppress("DEPRECATION") super.onBackPressed() }
+    private fun catchBack(on: Boolean) {   // only while a page is open, so the phone's own way out of the app stays as it is
+        if (Build.VERSION.SDK_INT < 33 || on == (onBack != null)) return
+        if (on) onBack = android.window.OnBackInvokedCallback { close() }.also { onBackInvokedDispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, it) }
+        else { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(onBack as android.window.OnBackInvokedCallback); onBack = null }
+    }
+
+    private fun fill() { val x = snap ?: return; sub?.let { it.snap(x); return }; when (tab) { 0 -> live.show(x.cards()); 1 -> sensors.show(x.hardware) } }
+
+    private fun draw() {
+        val on = pc != null; if (!on) { sub = null; holder.removeAllViews() }
+        val top = on && sub == null
+        name.text = sub?.title ?: pc?.name ?: "RevoScope"; back.visibility = if (sub != null) View.VISIBLE else View.GONE; catchBack(sub != null)
+        if (!on) { note.visibility = View.GONE; body.alpha = 1f }
+        status.visibility = if (on) View.VISIBLE else View.GONE
+        menu.visibility = if (on) View.VISIBLE else View.GONE
+        seek.visibility = if (on && sub !is SearchPage) View.VISIBLE else View.GONE
+        tabs.visibility = if (top) View.VISIBLE else View.GONE
+        if (note.text.isEmpty()) note.visibility = View.GONE
+        for (i in 0 until tabs.childCount) (tabs.getChildAt(i) as TextView).apply { val me = i == tab; isSelected = me; press(this, box(if (me) 0xFF4A3218.toInt() else PANEL, 12, if (me) ACCENT else LINE)) }
+        welcome.visibility = if (on) View.GONE else View.VISIBLE
+        holder.visibility = if (sub != null) View.VISIBLE else View.GONE
+        more.view.visibility = if (top && tab == 3) View.VISIBLE else View.GONE
+        live.view.visibility = if (top && tab == 0) View.VISIBLE else View.GONE
+        sensors.view.visibility = if (top && tab == 1) View.VISIBLE else View.GONE
+        tests.view.visibility = if (top && tab == 2) View.VISIBLE else View.GONE
+        reask()
+        watchingTests = shown && (tab == 2 && sub == null || sub?.ask?.optString("op") == "test")
+        fill()
+    }
+
+    // ---- pairing
+    private fun welcomePage(): View {
+        val c = column().apply { setPadding(dp(24), dp(24), dp(24), dp(24)) }
+        c.addView(label(26f, TEXT, true).apply { text = "Pair with your PC" })
+        c.addView(label(16f, MUTED).apply { text = "See your PC's temperatures, speeds and FPS here while you're at home."; setPadding(0, dp(8), 0, dp(20)) })
+        listOf("On the PC, open RevoScope and click Phone Access.", "Click Turn On, then Pair a Phone.", "Scan the code it shows.").forEachIndexed { i, t ->
+            c.addView(row().apply {
+                setPadding(0, dp(6), 0, dp(6))
+                addView(label(16f, ACCENT, true).apply { text = "${i + 1}" }, LinearLayout.LayoutParams(dp(28), WRAP_CONTENT))
+                addView(label(16f, TEXT).apply { text = t }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            })
+        }
+        scan = label(17f, 0xFF1B1206.toInt(), true).apply { text = "Scan code"; gravity = Gravity.CENTER; press(this, box(ACCENT, 12)); setOnClickListener { scan() } }
+        c.addView(scan, LinearLayout.LayoutParams(MATCH_PARENT, dp(56)).apply { topMargin = dp(24) })
+        hint = label(15f, HOT).apply { setPadding(0, dp(16), 0, 0); accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
+        c.addView(hint)
+        return ScrollView(this).apply { addView(c) }
+    }
+
+    private fun scan() {
+        if (busy) return
+        hint.text = ""
+        val o = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
+        GmsBarcodeScanning.getClient(this, o).startScan()
+            .addOnSuccessListener { b -> val q = PairCode.parse(b.rawValue ?: ""); if (q == null) hint.text = "That isn't a RevoScope code. Scan the one on the Phone Access page." else pair(q) }
+            .addOnFailureListener { hint.text = "The scanner isn't ready yet. Google Play services may still be downloading it, so try again in a minute." }
+    }
+
+    private fun pair(q: PairCode) {
+        busy = true; scan.text = "Pairing..."
+        val phone = Settings.Global.getString(contentResolver, Settings.Global.DEVICE_NAME) ?: Build.MODEL
+        thread {
+            var bad = ""; var p: Pc? = null
+            try { p = Conn.pair(q, phone) }
+            catch (e: Refused) { bad = "The PC didn't accept that code. Each one works once and for three minutes. Click Pair a Phone again for a new one." }
+            catch (e: Exception) { bad = "Can't reach the PC. Check that this phone is on the same home network, then scan again." }
+            runOnUiThread { busy = false; scan.text = "Scan code"; hint.text = bad; if (p != null) { p.save(this); pc = p; snap = null; note.text = ""; draw(); connect(); AlertService.match(this) } }
+        }
+    }
+
+    private fun keepOn(on: Boolean) { if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+
+    private fun options() {
+        val p = getPreferences(MODE_PRIVATE); val on = p.getBoolean("on", false)
+        PopupMenu(this, menu, Gravity.END).apply {
+            getMenu().add(0, 1, 0, "Keep screen on").apply { isCheckable = true; isChecked = on }
+            getMenu().add(0, 3, 1, "Alerts")
+            getMenu().add(0, 2, 2, "Pair again")
+            setOnMenuItemClickListener {
+                if (it.itemId == 1) { p.edit().putBoolean("on", !on).apply(); keepOn(!on) }
+                else if (it.itemId == 3) alerts()
+                else AlertDialog.Builder(this@MainActivity).setTitle("Pair again?").setMessage("This phone forgets ${pc?.name} until you scan a new code.")
+                    .setPositiveButton("Forget") { _, _ -> reader?.finish(); reader = null; Pc.forget(this@MainActivity); AlertService.match(this@MainActivity); pc = null; tests.connected(false); tests.clear(); snap = null; note.text = ""; draw() }.setNegativeButton("Cancel", null).show()
+                true
+            }
+            show()
+        }
+    }
+
+    // ---- alerts
+    private fun alerts() {
+        val now = AlertSettings.load(this)
+        var cpu = now.cpu; var gpu = now.gpu
+        val c = column().apply { setPadding(dp(24), dp(12), dp(24), 0) }
+        fun switch(t: String, on: Boolean) = Switch(this).apply { text = t; textSize = 16f; isChecked = on; minHeight = dp(48); c.addView(this, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
+        val on = switch("Send alerts to this phone", now.on)
+        val tests = switch("When a test ends", now.tests)
+        fun limit(name: String, start: Int, set: (Int) -> Unit) {
+            val picks = intArrayOf(0, 70, 75, 80, 85, 90, 95)
+            fun words(n: Int) = if (n == 0) "Off" else "$n Â°C"
+            val v = label(16f, ACCENT, true).apply { text = words(start) }
+            c.addView(row().apply {
+                gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(48); press(this, box(Color.TRANSPARENT, 8))
+                addView(label(16f, TEXT).apply { text = name }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)); addView(v)
+                setOnClickListener { AlertDialog.Builder(this@MainActivity).setTitle(name).setItems(picks.map { words(it) }.toTypedArray()) { _, i -> set(picks[i]); v.text = words(picks[i]) }.show() }
+            }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        }
+        limit("CPU too hot", cpu) { cpu = it }
+        limit("GPU too hot", gpu) { gpu = it }
+        c.addView(label(14f, MUTED).apply { text = "Works while this phone is on your home Wi-Fi. Android keeps a small silent notification while alerts are on. Test alerts need RevoScope open or in the tray on the PC."; setPadding(0, dp(12), 0, 0) })
+        AlertDialog.Builder(this).setTitle("Alerts").setView(ScrollView(this).apply { addView(c) }).setNegativeButton("Cancel", null).setPositiveButton("Save") { _, _ ->
+            AlertSettings(on.isChecked, cpu, gpu, tests.isChecked).save(this)
+            if (on.isChecked && !AlertService.allowed(this) && Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7) else AlertService.match(this)
+        }.show()
+    }
+
+    override fun onRequestPermissionsResult(code: Int, p: Array<String>, r: IntArray) {
+        super.onRequestPermissionsResult(code, p, r)
+        if (code != 7) return
+        if (AlertService.allowed(this)) { AlertService.match(this); return }
+        val s = AlertSettings.load(this); AlertSettings(false, s.cpu, s.gpu, s.tests).save(this)
+        AlertDialog.Builder(this).setTitle("Alerts are off").setMessage("Android isn't letting RevoScope send notifications. Allow them in Settings > Notifications > App notifications, then turn alerts on again.").setPositiveButton("OK", null).show()
+    }
+
+    companion object { @Volatile var watchingTests = false }
+
+    // ---- live readings. The views stay while the same things are shown, only their texts change
+    inner class LivePage {
+        private val list = column().apply { setPadding(dp(16), 0, dp(16), dp(24)) }
+        val view = ScrollView(this@MainActivity).apply { addView(list) }
+        private var shape = ""
+        private val values = mutableListOf<Pair<TextView, TextView>>()
+        private var stats = listOf<Pair<String, Stat>>()
+        private fun tap(v: View, i: Int) { press(v, box(Color.TRANSPARENT, 8)); v.setOnClickListener { stats.getOrNull(i)?.let { (c, s) -> history(s.reading, c) } } }
+
+        fun show(cards: List<Card>) {
+            stats = cards.flatMap { c -> c.stats.map { (if (c.about == "" || c.title == "Memory") c.title else c.about) to it } }
+            val s = cards.joinToString("|") { c -> c.title + c.about + c.stats.joinToString(",") { it.name + (it.reading != null) } }
+            if (s != shape) { shape = s; list.removeAllViews(); values.clear(); cards.forEach { build(it) } }
+            cards.flatMap { it.stats }.forEachIndexed { i, x ->
+                val (n, v) = values[i]
+                val title = x.name + when (x.heat) { 2 -> " (hot)"; 1 -> " (warm)"; else -> "" }
+                if (n.text.toString() != title) n.text = title
+                if (v.text.toString() != x.value) v.text = x.value
+                v.setTextColor(when (x.heat) { 2 -> HOT; 1 -> ACCENT; else -> TEXT })
+            }
+        }
+
+        private fun build(c: Card) {
+            val box = column().apply { background = box(PANEL, 16, LINE); setPadding(dp(16), dp(14), dp(16), dp(14)) }
+            box.addView(row().apply {
+                gravity = Gravity.CENTER_VERTICAL
+                addView(label(17f, TEXT, true).apply { text = c.title })
+                addView(label(13f, MUTED).apply { text = c.about; maxLines = 1; ellipsize = TextUtils.TruncateAt.END; gravity = Gravity.END }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = dp(12) })
+            })
+            if (c.rows) c.stats.forEach {
+                val n = label(15f, MUTED).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }; val v = label(16f, TEXT, true).apply { fontFeatureSettings = "tnum" }
+                box.addView(row().apply { setPadding(0, dp(8), 0, 0); addView(n, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)); addView(v); minimumHeight = dp(40); gravity = Gravity.CENTER_VERTICAL; setPadding(0, 0, 0, 0); if (it.reading != null) tap(this, values.size) }); values += n to v
+            }
+            else c.stats.chunked(2).forEach { pair ->
+                box.addView(row().apply {
+                    setPadding(0, dp(12), 0, 0)
+                    for (i in 0..1) addView(column().apply { if (i < pair.size) { val n = label(13f, MUTED); val v = label(24f, TEXT, true).apply { fontFeatureSettings = "tnum"; maxLines = 1 }; addView(n); addView(v); if (pair[i].reading != null) tap(this, values.size); values += n to v } }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                })
+            }
+            list.addView(box, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(12) })
+        }
+    }
+
+    // ---- every sensor
+    inner class SensorPage {
+        private var all = listOf<Hw>(); private var items = listOf<Any>()
+        private val find = EditText(this@MainActivity).apply { hint = "Search sensors"; setTextColor(TEXT); setHintTextColor(MUTED); textSize = 16f; background = box(PANEL, 12, LINE); setPadding(dp(16), 0, dp(16), 0); isSingleLine = true; addTextChangedListener(object : TextWatcher { override fun afterTextChanged(e: Editable?) { sift() }; override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}; override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {} }) }
+        private val none = label(15f, MUTED).apply { text = "No sensor matches."; setPadding(dp(20), dp(16), dp(20), 0); visibility = View.GONE }
+        private val adapter = object : BaseAdapter() {
+            override fun getCount() = items.size
+            override fun getItem(i: Int) = items[i]
+            override fun getItemId(i: Int) = i.toLong()
+            override fun getViewTypeCount() = 2
+            override fun getItemViewType(i: Int) = if (items[i] is Hw) 0 else 1
+            override fun isEnabled(i: Int) = (items[i] as? Reading)?.value != null
+            override fun getView(i: Int, old: View?, parent: ViewGroup): View {
+                val x = items[i]
+                if (x is Hw) return ((old as? TextView) ?: label(15f, ACCENT, true).apply { setPadding(dp(20), dp(20), dp(20), dp(6)); if (Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true }).apply { text = x.name }
+                val r = x as Reading
+                val v = (old as? LinearLayout) ?: row().apply {
+                    gravity = Gravity.CENTER_VERTICAL; setPadding(dp(20), dp(8), dp(20), dp(8))
+                    addView(column().apply { addView(label(16f, TEXT)); addView(label(13f, MUTED).apply { fontFeatureSettings = "tnum" }) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                    addView(label(17f, TEXT, true).apply { fontFeatureSettings = "tnum" }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = dp(12) })
+                }
+                val c = v.getChildAt(0) as LinearLayout
+                (c.getChildAt(0) as TextView).text = r.label
+                (c.getChildAt(1) as TextView).text = if (r.avg == null) r.type else "Min ${r.text(r.min)}   Max ${r.text(r.max)}   Avg ${r.text(r.avg)}"
+                (v.getChildAt(1) as TextView).text = r.text()
+                return v
+            }
+        }
+        val view = column().apply {
+            addView(find, LinearLayout.LayoutParams(MATCH_PARENT, dp(52)).apply { setMargins(dp(16), 0, dp(16), dp(4)) }); addView(none)
+            addView(ListView(this@MainActivity).apply { divider = null; adapter = this@SensorPage.adapter; setOnItemClickListener { _, _, i, _ -> (items[i] as? Reading)?.let { r -> history(r, all.firstOrNull { h -> h.readings.contains(r) }?.name ?: "") } } }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        }
+
+        fun show(l: List<Hw>) { all = l; sift() }
+        private fun sift() {
+            val w = find.text.toString().trim().lowercase().split(' ').filter { it.isNotEmpty() }
+            items = all.flatMap { h -> val r = h.readings.filter { x -> w.all { (h.name + " " + x.label + " " + x.type).lowercase().contains(it) } }; if (r.isEmpty()) emptyList() else listOf<Any>(h) + r }
+            none.visibility = if (items.isEmpty() && all.isNotEmpty()) View.VISIBLE else View.GONE
+            adapter.notifyDataSetChanged()
+        }
+    }
+}

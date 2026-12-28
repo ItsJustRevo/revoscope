@@ -45,6 +45,7 @@ RevoScope is free. If it helped you, you can [support it on Ko-fi](https://ko-fi
 - **Network Speed** with live traffic and a speed test that also shows how your ping holds up under load
 - **Network Health** check of the router, internet, DNS, cable or Wi-Fi, in plain language
 - **Benchmark** for the processor, memory, drive and graphics card
+- **[Phone app](#phone-app)** for Android: see your PC's readings, get alerts and start tests from your phone, on your home network only
 - **Updates** from GitHub with one click, checked against the published SHA-256. Nothing installs by itself
 - **System** page you can copy, without serial numbers or network addresses
 
@@ -66,6 +67,31 @@ Download the setup file from [Releases](../../releases). You need 64-bit Windows
 
 The setup file isn't code-signed yet, so Windows SmartScreen will probably warn you. Compare the file's SHA-256 with the one on the release page, or build it yourself. See the [code signing policy](#code-signing-policy).
 
+## Phone app
+
+An Android app (Android 10 or newer) that shows your PC while you're at home. It's optional, and phone access is off until you turn it on.
+
+- **See** live readings with history graphs, processes, CPU cores, drivers, services, installed apps, crash history, network health, connections and game reports
+- **Start** PC Checkup, Stability Test, the benchmarks, a speed test or a capture
+- **Get alerts** when the CPU or GPU runs too hot or a test ends
+- **Change things**, only if you allow it for that phone on the PC: end a program, switch startup apps, tweaks and power plans, free up space, undo changes, or lock, sleep, restart and shut down the PC. Every change needs a fingerprint
+
+**Set it up**
+
+1. Download `RevoScope-Phone-<version>.apk` from [Releases](../../releases) on your phone and open it. Android asks whether your browser may install apps. You can turn that off again afterwards.
+2. On the PC, open **Phone Access**, click **Turn On**, then **Pair a Phone**.
+3. In the phone app, tap **Scan code** and point the camera at the PC.
+
+If the phone can't reach the PC, check that Windows treats your home network as a **Private network** (Settings > Network & internet). The firewall rule doesn't cover public networks on purpose.
+
+**How it's protected**
+
+- The app talks straight to your PC. There's no server in between, and it doesn't work from outside your network.
+- The connection is encrypted, and the phone accepts only the PC whose code it scanned. A code works once and for three minutes.
+- Changes are off for every phone until you allow them. Then the phone signs each one with a key that its security chip only unlocks with your fingerprint, and the PC checks that signature. Windows' own programs can't be ended.
+- Anything that needs administrator rights still makes Windows ask on the PC, or can only be done there.
+- You can remove a phone at any time. It's cut off at once.
+
 ### Read this first if you play online games
 
 CPU temperatures and motherboard fans can't be read without a kernel driver. Setup offers to install [PawnIO](https://pawnio.eu/) for that.
@@ -84,9 +110,10 @@ An overlay on the same screen as the game can add a few milliseconds of response
 | `RevoScope.Service.exe` | Windows service (SYSTEM) | Reads sensors with LibreHardwareMonitorLib and shares them over a local named pipe |
 | `RevoScope.exe` | You, no admin rights | The window, overlay, alerts and session reports |
 | `RevoScope.exe`, second copy | Administrator, after Windows asks you | One change you clicked, such as a repair or a service restart. It accepts only a fixed list of jobs, then closes |
+| `RevoScope.Link.exe` | Windows service with few rights (its own account) | Lets paired phones in, on port 48612. It opens the port only while Phone Access is on |
 | `PresentMon.exe` | Started by the service during games | Frame times |
 
-The pipe refuses network connections. What goes online, and when, is under [Privacy](#privacy).
+The pipes refuse network connections, so the SYSTEM service never faces the network. What goes online, and when, is under [Privacy](#privacy).
 
 ## Build it
 
@@ -118,7 +145,7 @@ C-states and WHEA errors. VRM and chipset temperatures only show on boards that 
 
 ## Privacy
 
-RevoScope has no accounts, ads or usage tracking, and its developer receives nothing from it. Your sensor readings, reports and settings stay on your PC, unless you add the optional Claude connector (last row).
+RevoScope has no accounts, ads or usage tracking, and its developer receives nothing from it. Your sensor readings, reports and settings stay on your PC, unless you pair a phone or add the optional Claude connector (last two rows).
 
 It goes online only in these cases:
 
@@ -131,6 +158,7 @@ It goes online only in these cases:
 | The Connections page is open | Your DNS server, to look up the names of the addresses your programs are connected to |
 | You check for or install app updates | winget contacts Microsoft and the makers of the apps you update |
 | You check drivers or run some repairs | Windows contacts Windows Update |
+| You turn on Phone Access and use the phone app | Only your own phone, on your home network. The phone's QR scanner is part of Google Play services. It reads the code on the phone, and Google may collect usage data about the scanner |
 | You add the Claude connector and ask Claude about your PC | The readings Claude looks up go to Anthropic as part of your chat |
 
 Each service sees your IP address, like any website you visit, and has its own privacy policy: [GitHub](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement), [Cloudflare](https://www.cloudflare.com/privacypolicy/), [LibreSpeed](https://librespeed.org), [Microsoft](https://www.microsoft.com/privacy/privacystatement), [Anthropic](https://www.anthropic.com/legal/privacy).
@@ -144,8 +172,9 @@ Session reports are kept in `Documents\RevoScope\Sessions`. A log of temperature
 - **Where releases come from:** every release after 1.32.0 is built by [GitHub Actions](.github/workflows/build.yml) from the source in this repository, not on a developer's PC. 1.32.0 and older were built on the developer's PC.
 - **Check it yourself:** GitHub keeps a signed record of the commit each of those files was built from. With [GitHub CLI](https://cli.github.com): `gh attestation verify RevoScope-Setup-<version>.exe --repo ItsJustRevo/revoscope`
 - **Author, reviewer and approver:** [ItsJustRevo](https://github.com/ItsJustRevo). Every release is approved by hand, and changes from anyone else are reviewed before they go in.
+- **The phone app** is built on the developer's PC from the source in [`android`](android) and signed with RevoScope's own key. Its certificate's SHA-256 is `8fbdab96760660147a7865d84d498ae1e11a7f5fe2a9e45d8ba8a558ab84c9e7`. Android only installs updates signed with the same key.
 - **Bundled projects** come unmodified from their official releases and are checked against a known SHA-256. They keep their own signature, if they have one.
-- **Changes to your PC:** setup installs a Windows service and, only if you leave it ticked, the PawnIO driver. RevoScope changes Windows settings only when you click something. You can uninstall it from Windows Settings.
+- **Changes to your PC:** setup installs two Windows services, a firewall rule for the phone app (private networks and local devices only) and, only if you leave it ticked, the PawnIO driver. RevoScope changes Windows settings only when you click something. You can uninstall it from Windows Settings.
 - **Privacy:** see [Privacy](#privacy).
 ## License
 

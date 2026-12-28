@@ -2,68 +2,91 @@
 
 <img src="docs/icon.png" width="96" align="right" alt="RevoScope icon">
 
-A free hardware monitor and toolbox for Windows gamers: temperatures, fans, power, clocks and in-game frame times, plus Windows' gaming settings, cleanup and repair tools. It never changes fan speeds, voltages or clocks, and it changes Windows only when you click something.
+**A free PC monitor and toolbox for Windows gamers, with an Android app.** See your temperatures, fans, power, clocks and FPS, find out why a game stuttered, and fix the Windows settings that slow you down.
 
-Formerly called PC Sensor Hub. The setup file updates an older version and moves your settings and saved sessions over.
+It never changes fan speeds, voltages or clocks. It changes Windows only when you click something, or through a rule you set up yourself. No ads, no account, no tracking.
 
-**Beta.** Tested so far on a Ryzen 9 9950X3D with a Radeon RX 7900 XTX, a Ryzen 7 9800X3D with a Radeon RX 9070 XT, and a Core i7-14700K with a GeForce RTX 4070 Ti. Intel graphics cards haven't been tried. Reports are welcome in Issues.
+**[Download](../../releases/latest)** | **[Watch the 74-second video](https://youtu.be/WLxjtYlJ5to)** | **[Discord](https://discord.gg/P2dc452cVe)** | **[Support it on Ko-fi](https://ko-fi.com/itsjustrevo)**
 
-**Questions, ideas or a bug?** Join the [RevoScope Discord](https://discord.gg/P2dc452cVe).
+![RevoScope dashboard, Inside the Chip style](docs/live-inside-the-chip.jpg)
 
-![Dashboard, Inside the Chip style](docs/live-inside-the-chip.png)
+**Beta.** Tested so far on a Ryzen 9 9950X3D with a Radeon RX 7900 XTX, a Ryzen 7 9800X3D with a Radeon RX 9070 XT, and a Core i7-14700K with a GeForce RTX 4070 Ti. Intel graphics cards haven't been tried. Tell us how it runs on yours, on [Discord](https://discord.gg/P2dc452cVe) or in [Issues](../../issues).
 
-RevoScope is free. If it helped you, you can [support it on Ko-fi](https://ko-fi.com/itsjustrevo). Tips help keep it going.
+## See it in action
+
+[![RevoScope video on YouTube](docs/video.jpg)](https://youtu.be/WLxjtYlJ5to)
 
 ## What it does
 
-- **Dashboard** in six styles: Inside the Chip, Event Horizon, Instrument Cluster, Night City, Reactor and Retro Terminal, each with six color schemes
-- **Sensors** with current, lowest, highest and average values, plus graphs that scroll smoothly
-- **CPU usage** overall, per core and per thread, all on one page or one at a time, with the apps and services that use each core, grouped by CCD (AMD) or by P-cores and E-cores (Intel)
-- **GPU page** with usage, power, temperatures, clocks, fan, voltage and video memory
-- **Processes** using your CPU, GPU and memory, with End Task and New Task
-- **Test a Change**: capture a few runs before and after, and see whether a tweak really helped or the difference is just noise
-- **App updates** through winget, one at a time or all at once, only when you ask
-- **Tweaks**: Game Mode, power plans, GPU scheduling and Windows' other gaming settings in one place
-- **Services**, **Startup Apps** and **Installed Apps**, so you rarely need Task Manager
-- **Leftover finder** after you uninstall an app. It looks only for that app, moves folders to the Recycle Bin and saves registry keys first
-- **Crash History**: blue screens, driver resets and app crashes in plain language, next to the temperatures just before
-- **Drivers**: which drivers and BIOS you have, how old they are and what isn't working, with a check through Windows Update and links to the makers. It installs nothing
-- **Stale Entries**: startup entries, tasks, shortcuts and app entries that point to something that's gone, old drivers nothing uses, and devices that are no longer connected (the hidden ones in Device Manager). Everything but the devices can be undone. Bluetooth devices and printers are left alone
-- **Move to Cores**: choose which cores an app may use (a CCD, P-cores or E-cores, one thread per core, or your own pick) and have it remembered
-- **Core Rules**: give every game the V-Cache cores or P-cores and keep background apps on the others, always or only while you play. The service does it, so the window doesn't have to be open. Windows' own programs and anti-cheats are never touched, and you can list games to leave alone. Placing games is at your own risk
-- **Core Walls**: open an app, like Steam, so that it and everything it opens stay on the cores you pick. Games started from it stay inside without RevoScope touching them. Opens from a desktop shortcut or when Windows starts, if you want. At your own risk
-- **FPS Limit** (Gaming page): sets FPS limits per game in RivaTuner Statistics Server (RTSS), so you don't have to open it. RTSS is a separate free app that you install yourself (keep it in Program Files), and RevoScope includes no part of it. RTSS works inside the game, which some anti-cheats restrict. With a Radeon card, Cool and Quiet limits every game in AMD's driver instead, which saves heat but adds more delay
-- **Undo Changes**: a list of everything you changed with RevoScope, and the way back
-- **Disk Cleanup** and **Repair**: SFC, DISM, Windows Update reset and network fixes
-- **Connections**: which programs are connected, and to where
-- **In-game overlay** you can move and resize, showing only what you pick: FPS, 1% low, frame time graph, response time, temperatures, power, clocks and more
-- **Make it yours** on the Dashboard page: Style picks the picture, Colors the colors of the app, and Background puts the background of any other style behind it
-- **Finds out why the FPS is missing**: when Radeon Software's own recording is full, no program can count frames. RevoScope tells you, and **Fix FPS Blocked by Radeon** on the Live page stops that recording when you click it
-- **Session reports** saved after each game, with a graph of every frame and which cores the game ran on
-- **Why Did It Stutter?** After a game, the report says what held up the worst frames: another program, a slow driver, the drive, the graphics card or the game itself. If nothing explains it, it says so
-- **PC Checkup**: finds speed your PC is losing, such as slow memory settings, Resizable BAR off or a screen below its fastest refresh rate. It only looks and changes nothing
-- **Game Profiles**: power plan, HDR, overlay and paused background apps per game. They switch on when it starts and go back when it closes
-- **Stability Test**: works one core at a time at its highest clock, to find an unstable Curve Optimizer value, undervolt or overclock
-- **Captures** of a single match with a hotkey of your choice, exported as CSV, and side-by-side comparison
+### Watch your PC
+
+- **Dashboard** in six styles, each with six color schemes. You can mix the picture, the colors and the background
+- **Sensors** with current, lowest, highest and average values, and smooth graphs
+- **CPU** overall, per core and per thread, with the apps that use each core, grouped by CCD (AMD) or by P-cores and E-cores (Intel)
+- **GPU** usage, power, temperatures, clocks, fan, voltage and video memory
 - **Alerts** when something overheats, a fan or pump stops, or a program is stuck while you are away
-- **Network Speed** with live traffic and a speed test that also shows how your ping holds up under load
-- **Network Health** check of the router, internet, DNS, cable or Wi-Fi, in plain language
-- **Benchmark** for the processor, memory, drive and graphics card
-- **[Phone app](#phone-app)** for Android: see your PC's readings, get alerts and start tests from your phone, on your home network only
-- **Updates** from GitHub with one click, checked against the published SHA-256. Nothing installs by itself
-- **System** page you can copy, without serial numbers or network addresses
+- **[Phone app](#phone-app)** for Android, on your home network only
 
 | Event Horizon | Night City |
 |---|---|
-| ![Event Horizon](docs/live-event-horizon.png) | ![Night City, Cyber colors](docs/live-night-city.png) |
-
-| Reactor | Retro Terminal |
-|---|---|
-| ![Reactor](docs/live-reactor.png) | ![Retro Terminal, Amber CRT colors](docs/live-retro-terminal.png) |
+| ![Event Horizon](docs/live-event-horizon.jpg) | ![Night City](docs/live-night-city.jpg) |
+| **Reactor** | **Retro Terminal** |
+| ![Reactor](docs/live-reactor.jpg) | ![Retro Terminal](docs/live-retro-terminal.jpg) |
+| **Instrument Cluster** | **CPU page** |
+| ![Instrument Cluster](docs/live-instrument-cluster.jpg) | ![CPU page with every core and thread](docs/cpu.png) |
 
 ![Sensors page](docs/sensors.png)
 
-![Tweaks page](docs/tweaks.png)
+### Play
+
+<img src="docs/overlay.png" align="right" alt="In-game overlay with FPS, temperatures and a frame time graph">
+
+- **In-game overlay** you can move and resize, showing only what you pick: FPS, 1% low, frame times, response time, temperatures, power, clocks and more
+- **Session reports** after each game, with a graph of every frame and the cores the game ran on
+- **Why Did It Stutter?** The report says what held up the worst frames: another program, a slow driver, the drive, the graphics card or the game itself. If nothing explains it, it says so
+- **Captures** of a single match with a hotkey, exported as CSV, and side-by-side comparison
+- **Test a Change**: capture a few runs before and after, and see whether a tweak really helped or the difference is just noise
+- **Game Profiles**: power plan, HDR, overlay and paused background apps per game. They switch on when it starts and go back when it closes
+- **FPS Limit** per game through RivaTuner Statistics Server (RTSS), a separate free app that you install yourself in Program Files. RTSS works inside the game, which some anti-cheats restrict. With a Radeon card, Cool and Quiet limits every game in AMD's driver instead, which saves heat but adds more delay
+- **Finds out why the FPS is missing**: when Radeon Software's own recording is full, no program can count frames. RevoScope tells you, and **Fix FPS Blocked by Radeon** stops that recording when you click it
+
+<br clear="right">
+
+![Session report that explains the stutters](docs/stutter-report.png)
+
+### Tune
+
+- **PC Checkup** finds speed your PC is losing, such as slow memory settings, Resizable BAR off or a screen below its fastest refresh rate. It only looks and changes nothing
+- **Tweaks**: Game Mode, power plans, GPU scheduling and Windows' other gaming settings in one place
+- **Stability Test** works one core at a time at its highest clock, to find an unstable Curve Optimizer value, undervolt or overclock
+- **Benchmark** for the processor, memory, drive and graphics card
+- **Move to Cores**: choose which cores an app may use, and have it remembered
+- **Core Rules**: give every game the V-Cache cores or P-cores and keep background apps on the others, always or only while you play. Windows' own programs and anti-cheats are never touched, and you can list games to leave alone. Placing games is at your own risk
+- **Core Walls**: open an app, like Steam, so that it and everything it opens stay on the cores you pick, without RevoScope touching the games. At your own risk
+
+![PC Checkup](docs/pc-checkup.png)
+
+### Look after Windows
+
+- **Processes, Services, Startup Apps and Installed Apps**, so you rarely need Task Manager
+- **App updates** through winget, one at a time or all at once, only when you ask
+- **Drivers**: what you have, how old it is and what isn't working, with links to the makers. It installs nothing
+- **Crash History**: blue screens, driver resets and app crashes in plain language, next to the temperatures just before
+- **Leftover finder** after you uninstall an app. It moves folders to the Recycle Bin and saves registry keys first
+- **Stale Entries**: startup entries, tasks, shortcuts and app entries that point to something that's gone, old drivers and devices that are no longer connected. Everything but the devices can be undone
+- **Disk Cleanup** and **Repair**: SFC, DISM, Windows Update reset and network fixes
+- **Undo Changes**: a list of everything you changed with RevoScope, and the way back
+
+### Check your network
+
+- **Network Speed** with live traffic and a speed test that also shows how your ping holds up under load
+- **Network Health** check of the router, internet, DNS, cable or Wi-Fi, in plain language
+- **Connections**: which programs are connected, and to where
+
+### Keep it current
+
+- **Updates** from GitHub with one click, checked against the published SHA-256. Nothing installs by itself
+- **System** page you can copy, without serial numbers or network addresses
 
 ## Install
 
@@ -71,9 +94,22 @@ Download the setup file from [Releases](../../releases). You need 64-bit Windows
 
 The setup file isn't code-signed yet, so Windows SmartScreen will probably warn you. Compare the file's SHA-256 with the one on the release page, or build it yourself. See the [code signing policy](#code-signing-policy).
 
+## Read this first if you play online games
+
+CPU temperatures and motherboard fans can't be read without a kernel driver. Setup offers to install [PawnIO](https://pawnio.eu/) for that.
+
+- **FACEIT blocks PawnIO.** Untick the driver during setup if you play there.
+- No other anti-cheat has published a position on PawnIO or reviewed this app. Use it at your own risk.
+- The app doesn't inject into games, hook them, or open a handle to them, unless you end one yourself on the Processes page. Frame data comes from Intel PresentMon, which reads Windows' own event tracing, and so does the list of which app uses which core. The overlay is an ordinary click-through window.
+- Without the driver you still get GPU readings, CPU usage, memory, network and frame times.
+
+An overlay on the same screen as the game can add a few milliseconds of response time, because Windows then has to blend it with every frame. RevoScope warns you when the overlay is there, and session and capture reports show the display path that was used. Putting the overlay on a second screen avoids it, and so does hiding it with its hotkey.
+
 ## Phone app
 
 An Android app (Android 10 or newer) that shows your PC while you're at home. It's optional, and phone access is off until you turn it on.
+
+![The phone app: Live, Sensors, Tests and More](docs/phone.png)
 
 - **Live page** with temperature dials, a tile for each reading, and big FPS while you play. The screen stays on while you look at it
 - **See** live readings with history graphs, processes, CPU cores, drivers, services, installed apps, crash history, network health, connections and game reports
@@ -88,7 +124,7 @@ An Android app (Android 10 or newer) that shows your PC while you're at home. It
 2. On the same page, click **Turn On**, then **Pair a Phone**.
 3. In the phone app, tap **Scan code** and point the camera at the PC.
 
-**Updates:** from 1.35.1 on, the app looks for a newer version once a day and tells you when there is one. Your browser downloads it, and Android asks you to confirm. Your phone stays paired. You can turn the daily check off under **App updates** in the app's menu. Older versions of the app can't do this, so install 1.35.1 over them by hand once.
+**Updates:** the app looks for a newer version once a day and tells you when there is one. Your browser downloads it, and Android asks you to confirm. Your phone stays paired. You can turn the daily check off under **App updates** in the app's menu.
 
 If the phone can't reach the PC, check that Windows treats your home network as a **Private network** (Settings > Network & internet). The firewall rule doesn't cover public networks on purpose.
 
@@ -114,17 +150,6 @@ Your PC is on its lock screen, you open the app, touch the fingerprint reader, a
 - Your PIN and password keep working. Know one of them, in case your phone is lost or empty.
 - To change your Windows password, use Ctrl + Alt + Del, then set Unlock PC up again. Don't reset the password: Windows then can't open the logins your apps have saved, and you have to sign in to them again.
 - **Turn it off** on the same page. That deletes the stored password. If the lock screen ever makes trouble, start Windows in Safe Mode, where the part isn't loaded, and run as administrator: `"C:\Program Files\RevoScope\RevoScope.exe" --unlock off`
-
-### Read this first if you play online games
-
-CPU temperatures and motherboard fans can't be read without a kernel driver. Setup offers to install [PawnIO](https://pawnio.eu/) for that.
-
-- **FACEIT blocks PawnIO.** Untick the driver during setup if you play there.
-- No other anti-cheat has published a position on PawnIO or reviewed this app. Use it at your own risk.
-- The app doesn't inject into games, hook them, or open a handle to them, unless you end one yourself on the Processes page. Frame data comes from Intel PresentMon, which reads Windows' own event tracing, and so does the list of which app uses which core. The overlay is an ordinary click-through window.
-- Without the driver you still get GPU readings, CPU usage, memory, network and frame times.
-
-An overlay on the same screen as the game can add a few milliseconds of response time, because Windows then has to blend it with every frame. RevoScope warns you when the overlay is there, and session and capture reports show the display path that was used. Putting the overlay on a second screen avoids it, and so does hiding it with its hotkey.
 
 ## How it works
 

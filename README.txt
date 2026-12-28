@@ -1,4 +1,4 @@
-REVOSCOPE 1.39.2 (called PC Sensor Hub before 1.15)
+REVOSCOPE 1.39.2
 Shows temperatures, fans, power, clocks and voltages. It never changes fan speeds,
 voltages or clocks. Windows settings, services and files change only when you click something that says so.
 

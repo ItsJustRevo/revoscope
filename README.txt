@@ -1,4 +1,4 @@
-REVOSCOPE 1.36.1 (called PC Sensor Hub before 1.15)
+REVOSCOPE 1.37.0 (called PC Sensor Hub before 1.15)
 Shows temperatures, fans, power, clocks and voltages. It never changes fan speeds,
 voltages or clocks. Windows settings, services and files change only when you click something that says so.
 
@@ -6,7 +6,7 @@ REQUIREMENTS
   64-bit Windows 10 or 11. Nothing else to install.
 
 INSTALL
-  Run RevoScope-Setup-1.36.1.exe. The setup file is not code-signed, so Windows
+  Run RevoScope-Setup-1.37.0.exe. The setup file is not code-signed, so Windows
   SmartScreen may warn you: choose More info, then Run anyway, only if you got the
   file from someone you trust.
 
@@ -49,7 +49,7 @@ USING IT
   Night city, Reactor, Retro terminal or
   Event horizon. The rest of the app takes on the same colors.
   Colors gives that style another color scheme: Amber CRT, Cyber cyan and magenta, Nord frost, Submarine sonar or
-  Blood moon. They stay when you pick another style. Look picks the shape of the buttons.
+  Blood moon. They stay when you pick another style. Background puts the background of another style behind it. Look picks the shape of the buttons.
   CPU: every core with its threads and the app that uses it most. Click a core to see everything on it. Turn it off under
   Settings, Show Which Apps Use Each Core. Game reports show which cores the game ran on.
   Processes: click a program and choose End Task, or right-click it. New Task opens a program, folder or website.

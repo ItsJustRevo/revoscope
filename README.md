@@ -35,7 +35,7 @@ RevoScope is free. If it helped you, you can [support it on Ko-fi](https://ko-fi
 - **Disk Cleanup** and **Repair**: SFC, DISM, Windows Update reset and network fixes
 - **Connections**: which programs are connected, and to where
 - **In-game overlay** you can move and resize, showing only what you pick: FPS, 1% low, frame time graph, response time, temperatures, power, clocks and more
-- **Make it yours** on the Dashboard page: Style picks the picture, Colors the colors of the whole app, and Look the shape of its buttons (Classic Soft, Pill or Cut Corners)
+- **Make it yours** on the Dashboard page: Style picks the picture, Colors the colors of the app, Background puts the background of any other style behind it, and Look sets the shape of the buttons (Classic Soft, Pill or Cut Corners)
 - **Finds out why the FPS is missing**: when Radeon Software's own recording is full, no program can count frames. RevoScope tells you, and **Fix FPS Blocked by Radeon** on the Live page stops that recording when you click it
 - **Session reports** saved after each game, with a graph of every frame and which cores the game ran on
 - **Why Did It Stutter?** After a game, the report says what held up the worst frames: another program, a slow driver, the drive, the graphics card or the game itself. If nothing explains it, it says so

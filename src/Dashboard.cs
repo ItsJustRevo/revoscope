@@ -19,7 +19,7 @@ using System.Windows.Forms;
 using System.Windows.Forms.Integration;
 using Microsoft.Win32;
 
-[assembly: AssemblyVersion("1.36.1.0")]
+[assembly: AssemblyVersion("1.37.0.0")]
 [assembly: AssemblyTitle("RevoScope")]
 [assembly: AssemblyProduct("RevoScope")]
 
@@ -132,7 +132,8 @@ static class Hub
 
 static class Skin
 {
-    public static Color Back, Panel, Line, Text, Muted, Accent, Pick; public static int Style, Scheme, Look, Next;   // Look is only the shape of buttons and selections: 1 rounded, 2 pill, 3 cut corners. Next is taken over with the next Use
+    public static Color Back, Panel, Line, Text, Muted, Accent, Pick; public static int Ground; public static bool Grounded;   // Ground: 0 the background that belongs to style and scheme, 1 to 6 the one of that style. Grounded: it is really another one
+    public static int Style, Scheme, Look, Next;   // Look is only the shape of buttons and selections: 1 rounded, 2 pill, 3 cut corners. Next is taken over with the next Use
     public static readonly Color Warm = Color.FromArgb(250, 214, 84), Hot = Color.FromArgb(255, 104, 94);
     static Color C(int r, int g, int b) { return Color.FromArgb(r, g, b); }
     static Skin() { Use(2, 0); }
@@ -152,14 +153,21 @@ static class Skin
     {
         Look = Math.Max(1, Math.Min(3, Next));   // colors come from the style and the scheme alone, so every menu changes something of its own
         Style = style; Scheme = Math.Max(0, Math.Min(Sets.Length - 1, scheme)); tones.Clear();
-        Color[] c = style == 0 ? new[] { C(18, 20, 27), C(30, 34, 44), C(48, 54, 70), C(236, 239, 245), C(163, 171, 189), C(111, 221, 225), C(38, 62, 70) }
+        Color[] c = Own(style);
+        if (Scheme > 0) { Color[] s = Sets[Scheme]; c = new[] { s[0], Blend(s[0], s[4], 0.75), Blend(s[4], s[1], 0.18), s[5], s[6], s[1], Blend(s[4], s[1], 0.25) }; }
+        plain = new[] { c[0], c[1] }; Grounded = Ground > 0 && Ground <= 6 && !Alike(Ground); if (Grounded) { Color[] g = Own(Ground - 1); c[0] = g[0]; c[1] = g[1]; c[2] = g[2]; c[6] = Blend(g[2], c[5], 0.25); }   // text, bars and graphs keep their colors
+        Back = c[0]; Panel = c[1]; Line = c[2]; Text = c[3]; Muted = c[4]; Accent = c[5]; Pick = c[6];
+    }
+    static Color[] plain; static int Off(Color a, Color b) { return Math.Abs(a.R - b.R) + Math.Abs(a.G - b.G) + Math.Abs(a.B - b.B); }
+    public static bool Alike(int ground) { Color[] g = Own(ground - 1); return Off(g[0], plain[0]) <= 14 && Off(g[1], plain[1]) <= 16; }   // nobody could tell it from the background that is there anyway
+    static Color[] Own(int style)   // the colors a style comes with
+    {
+        return style == 0 ? new[] { C(18, 20, 27), C(30, 34, 44), C(48, 54, 70), C(236, 239, 245), C(163, 171, 189), C(111, 221, 225), C(38, 62, 70) }
             : style == 1 ? new[] { C(38, 36, 33), C(52, 48, 44), C(78, 72, 65), C(243, 239, 232), C(196, 188, 176), C(255, 138, 79), C(88, 60, 44) }
             : style == 3 ? new[] { C(9, 13, 28), C(22, 29, 54), C(46, 58, 98), C(238, 243, 255), C(164, 177, 208), C(255, 200, 110), C(48, 58, 94) }
             : style == 4 ? new[] { C(5, 14, 20), C(13, 31, 41), C(30, 62, 78), C(232, 248, 251), C(148, 184, 194), C(92, 226, 255), C(16, 70, 88) }
             : style == 5 ? new[] { C(4, 12, 6), C(10, 27, 14), C(28, 68, 36), C(200, 255, 206), C(116, 184, 126), C(118, 255, 140), C(22, 74, 34) }
             : new[] { C(10, 8, 16), C(27, 22, 40), C(56, 47, 80), C(244, 240, 250), C(176, 166, 196), C(255, 180, 92), C(74, 50, 30) };
-        if (Scheme > 0) { Color[] s = Sets[Scheme]; c = new[] { s[0], Blend(s[0], s[4], 0.75), Blend(s[4], s[1], 0.18), s[5], s[6], s[1], Blend(s[4], s[1], 0.25) }; }
-        Back = c[0]; Panel = c[1]; Line = c[2]; Text = c[3]; Muted = c[4]; Accent = c[5]; Pick = c[6];
     }
     public static Color Key(int n) { return Sets[Scheme][n]; }   // 1 main, 2 second, 3 third
     static Color Blend(Color a, Color b, double t) { t = Math.Max(0, Math.Min(1, t)); return Color.FromArgb((int)(a.R + (b.R - a.R) * t), (int)(a.G + (b.G - a.G) * t), (int)(a.B + (b.B - a.B) * t)); }
@@ -196,6 +204,7 @@ class Pick : Button
     readonly ContextMenuStrip menu = new ContextMenuStrip(); int index = -1; public event EventHandler SelectedIndexChanged;
     public Pick() { menu.ShowImageMargin = false; menu.Renderer = new ToolStripProfessionalRenderer(new MenuColors()); menu.BackColor = Skin.Panel; Click += delegate { menu.Show(this, 0, Height); }; }
     public void Fill(string[] items) { menu.Items.Clear(); index = -1; for (int i = 0; i < items.Length; i++) { int n = i; menu.Items.Add(items[i], null, delegate { SelectedIndex = n; }); } }
+    public void Offer(int i, bool on) { menu.Items[i].Visible = on; }
     public void Repaint() { menu.BackColor = Skin.Panel; for (int i = 0; i < menu.Items.Count; i++) { menu.Items[i].BackColor = Skin.Panel; menu.Items[i].ForeColor = i == index ? Skin.Accent : Skin.Text; } }
     public int SelectedIndex
     {
@@ -252,7 +261,7 @@ partial class Form1 : Form
     public Form1(bool startHidden)
     {
         using (Graphics g = Graphics.FromHwnd(IntPtr.Zero)) Skin.Scale = g.DpiX / 96f;
-        int look = Math.Max(0, Math.Min(5, Setting("Style", 2))); Skin.Next = Setting("Look", 1); Skin.Use(look, Setting("Colors", Setting("Colors" + look, 0)));   // before 1.36.1 every style had colors of its own graphs[0].Tint = Skin.Accent;
+        int look = Math.Max(0, Math.Min(5, Setting("Style", 2))); Skin.Next = Setting("Look", 1); Skin.Ground = Setting("Background", 0); Skin.Use(look, Setting("Colors", Setting("Colors" + look, 0)));   // before 1.36.1 every style had colors of its own graphs[0].Tint = Skin.Accent;
         Text = "RevoScope"; BackColor = Skin.Back; ForeColor = Skin.Text; Font = new Font("Segoe UI", 9.5f);
         using (Stream s = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("app.ico")) Icon = new Icon(s);
         Rectangle desk = Screen.PrimaryScreen.WorkingArea; ClientSize = new Size(Math.Min(Skin.S(1330), desk.Width - Skin.S(40)), Math.Min(Skin.S(850), desk.Height - Skin.S(60))); MinimumSize = new Size(Skin.S(1240), Skin.S(724)); StartPosition = FormStartPosition.CenterScreen;
@@ -273,7 +282,7 @@ partial class Form1 : Form
         rateBox.SelectedIndexChanged += delegate { SetRate(Rates[rateBox.SelectedIndex]); Remember("Rate", rate); }; spanBox.SelectedIndexChanged += delegate { SetSpan(); Remember("GraphMinutes", Spans[spanBox.SelectedIndex]); };
         copyButton.Click += delegate { CopySpecs(); }; saveButton.Click += delegate { SaveSpecs(); };
         reset.Click += delegate { local.Clear(); useLocal = true; if (snap != null) Accumulate(snap); grid.Invalidate(); };
-        RadeonInit(); bar.Controls.AddRange(barOrder = new Control[] { radeonFix, find, hide, endTask, newTask, moveCores, coreRules, coreWalls, connBox, connNote, svcBox, svcStart, svcStop, svcRestart, svcType, bootSwitch, bootFile, bootNote, softBox, softRemove, softFolder, upOne, upAll, softNote, cleanRun, cleanScan, cleanMore, cleanNote, runJob, stopJob, copyJob, jobNote, planBox, tweakSwitch, tweakGpu, tweakPower, firmBox, firmRun, firmOne, firmCopy, firmNote, checkRun, checkOpen, checkMine, checkCopy, checkNote, phoneSwitch, phonePair, phoneGet, phoneAllow, phoneDrop, phoneNote, crashBox, crashCopy, crashDumps, crashLogs, crashNote, undoButton, pointButton, restoreButton, undoNote, drvBox, drvCheck, drvPage, drvCopy, drvNote, deadRun, deadScan, deadNote, spanBox, reset, modes[0], modes[1], modes[2], copyButton, saveButton, captureButton, testButton, profButton, limitButton, keysButton, overlayBox, dataButton, preview, folder, moreButton, styleBox, colorBox, lookBox, siteBox, runSpeed, runScore, copyScore, runWei }); foreach (Button b in barOrder.OfType<Button>()) b.Margin = new Padding(Skin.S(3), Skin.S(3), Skin.S(3), 0);
+        RadeonInit(); bar.Controls.AddRange(barOrder = new Control[] { radeonFix, find, hide, endTask, newTask, moveCores, coreRules, coreWalls, connBox, connNote, svcBox, svcStart, svcStop, svcRestart, svcType, bootSwitch, bootFile, bootNote, softBox, softRemove, softFolder, upOne, upAll, softNote, cleanRun, cleanScan, cleanMore, cleanNote, runJob, stopJob, copyJob, jobNote, planBox, tweakSwitch, tweakGpu, tweakPower, firmBox, firmRun, firmOne, firmCopy, firmNote, checkRun, checkOpen, checkMine, checkCopy, checkNote, phoneSwitch, phonePair, phoneGet, phoneAllow, phoneDrop, phoneNote, crashBox, crashCopy, crashDumps, crashLogs, crashNote, undoButton, pointButton, restoreButton, undoNote, drvBox, drvCheck, drvPage, drvCopy, drvNote, deadRun, deadScan, deadNote, spanBox, reset, modes[0], modes[1], modes[2], copyButton, saveButton, captureButton, testButton, profButton, limitButton, keysButton, overlayBox, dataButton, preview, folder, moreButton, styleBox, colorBox, groundBox, lookBox, siteBox, runSpeed, runScore, copyScore, runWei }); foreach (Button b in barOrder.OfType<Button>()) b.Margin = new Padding(Skin.S(3), Skin.S(3), Skin.S(3), 0);
 
         grid.Dock = DockStyle.Fill; grid.VirtualMode = true; grid.ReadOnly = true; grid.AllowUserToAddRows = false; grid.AllowUserToDeleteRows = false; grid.AllowUserToResizeRows = false;
         grid.RowHeadersVisible = false; grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect; grid.MultiSelect = false; grid.BorderStyle = BorderStyle.None;

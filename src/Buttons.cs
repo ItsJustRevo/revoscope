@@ -3,6 +3,7 @@
 using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Linq;
 using System.Windows.Forms;
 
 class Button : System.Windows.Forms.Button
@@ -57,12 +58,14 @@ class Button : System.Windows.Forms.Button
 
 partial class Form1
 {
-    readonly Pick lookBox = new Pick(); readonly Button moreButton = new Button(); readonly ContextMenuStrip moreMenu = new ContextMenuStrip();
+    readonly Pick lookBox = new Pick(), groundBox = new Pick(); readonly Button moreButton = new Button(); readonly ContextMenuStrip moreMenu = new ContextMenuStrip();
 
     void BuildLooks()
     {
-        Drop(lookBox, "Shape of buttons and selections", new[] { "Look - Classic Soft", "Look - Pill", "Look - Cut Corners" }, Skin.S(190)); lookBox.SelectedIndex = Skin.Look - 1;
+        Drop(lookBox, "Shape of buttons and selections", new[] { "Look - Classic Soft", "Look - Pill", "Look - Cut Corners" }, Skin.S(160)); lookBox.SelectedIndex = Skin.Look - 1;
         lookBox.SelectedIndexChanged += delegate { if (TestMode == 0) Remember("Look", lookBox.SelectedIndex + 1); ChangeLook(lookBox.SelectedIndex + 1); };
+        Drop(groundBox, "Background of the whole app", new[] { "Original", "Inside the Chip", "Instrument Cluster", "Event Horizon", "Night City", "Reactor", "Retro Terminal" }.Select(s => "Background - " + s).ToArray(), Skin.S(215)); groundBox.SelectedIndex = Math.Max(0, Math.Min(6, Skin.Ground)); GroundMenu();
+        groundBox.SelectedIndexChanged += delegate { if (groundBox.SelectedIndex == Skin.Ground) return; Skin.Ground = groundBox.SelectedIndex; if (TestMode == 0) Remember("Background", Skin.Ground); SetLook(Skin.Style, Skin.Scheme); };
         moreButton.Text = "More  \u25BE"; moreButton.AutoSize = true; moreButton.Visible = false; moreButton.AccessibleName = "More: hotkeys, overlay data, preview and the reports folder"; Flat(moreButton);
         moreMenu.ShowImageMargin = false; moreMenu.Renderer = new ToolStripProfessionalRenderer(new MenuColors());
         moreButton.Click += delegate
@@ -74,6 +77,7 @@ partial class Form1
         foreach (Button b in new[] { captureButton, checkRun, firmRun, cleanRun, runJob }) b.Role = 1;
         foreach (Button b in new[] { delReport, softRemove, endTask, phoneDrop }) b.Role = 2;
     }
+    void GroundMenu() { for (int i = 1; i <= 6; i++) groundBox.Offer(i, !Skin.Alike(i)); }   // only what makes a visible difference
     public void ChangeLook(int n) { Skin.Next = n; SetLook(Skin.Style, Skin.Scheme); MoreView(view); }
     void MoreView(int v) { bool on = v == 5; moreButton.Visible = on; if (v == 5) keysButton.Visible = dataButton.Visible = preview.Visible = folder.Visible = !on; if (v == 5) GlanceView(); }
 }

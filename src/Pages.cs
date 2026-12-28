@@ -38,7 +38,7 @@ partial class Form1
     {
         Color[] old = Skin.All; Skin.Use(n, scheme); foreach (LiveView v in styles) v.Live = false; styles[n] = NewStyle(n); styles[n].D = live; styles[n].Delay = rate + 300; styles[n].Span = Spans[spanBox.SelectedIndex] * 60000;   // a fresh view, so nothing keeps the old colors
         Color[] now = Skin.All; Dictionary<int, Color> map = new Dictionary<int, Color>(); for (int i = 0; i < old.Length; i++) map[old[i].ToArgb()] = now[i];
-        SuspendLayout(); Recolor(this, map); ResumeLayout(); graphs[0].Tint = Skin.Accent; liveHost.Child = styles[n]; styleBox.Repaint(); lookBox.Repaint(); rateBox.Repaint(); spanBox.Repaint(); overlayBox.Repaint(); siteBox.Repaint(); if (styleBox.SelectedIndex != n) styleBox.SelectedIndex = n; colorBox.Repaint(); if (colorBox.SelectedIndex != Skin.Scheme) colorBox.SelectedIndex = Skin.Scheme;
+        SuspendLayout(); Recolor(this, map); ResumeLayout(); graphs[0].Tint = Skin.Accent; liveHost.Child = styles[n]; GroundMenu(); styleBox.Repaint(); groundBox.Repaint(); lookBox.Repaint(); rateBox.Repaint(); spanBox.Repaint(); overlayBox.Repaint(); siteBox.Repaint(); if (styleBox.SelectedIndex != n) styleBox.SelectedIndex = n; colorBox.Repaint(); if (colorBox.SelectedIndex != Skin.Scheme) colorBox.SelectedIndex = Skin.Scheme;
         foreach (Plots p in new Plots[] { graphs[0], graphs[1], gpuView, cpuView, netView, healthView, scoreView, cutView }) if (p != null) p.Update(); Invalidate(true);
     }
     static Color To(Color c, Dictionary<int, Color> m) { Color n; return m.TryGetValue(c.ToArgb(), out n) ? n : c; }
@@ -59,7 +59,7 @@ partial class Form1
     {
         live.Data = hist; foreach (LiveView v in styles) v.D = live; liveHost = new ElementHost { Dock = DockStyle.Fill, Visible = false, BackColor = Skin.Back, AccessibleName = "Live overview", Child = styles[Skin.Style] };
         Drop(styleBox, "Dashboard style", new[] { "Style - Inside the Chip", "Style - Instrument Cluster", "Style - Event Horizon", "Style - Night City", "Style - Reactor", "Style - Retro Terminal" }, Skin.S(210)); styleBox.SelectedIndex = Skin.Style; styleBox.SelectedIndexChanged += delegate { if (styleBox.SelectedIndex != Skin.Style) SetStyle(styleBox.SelectedIndex); if (TestMode == 0) Remember("Style", Skin.Style); };
-        Drop(colorBox, "Colors of the whole app", Skin.Schemes.Select(s => "Colors - " + s).ToArray(), Skin.S(230)); colorBox.SelectedIndex = Skin.Scheme; colorBox.SelectedIndexChanged += delegate { if (colorBox.SelectedIndex == Skin.Scheme) return; if (TestMode == 0) Remember("Colors", colorBox.SelectedIndex); SetLook(Skin.Style, colorBox.SelectedIndex); };
+        Drop(colorBox, "Colors of text, bars and graphs", Skin.Schemes.Select(s => "Colors - " + s).ToArray(), Skin.S(230)); colorBox.SelectedIndex = Skin.Scheme; colorBox.SelectedIndexChanged += delegate { if (colorBox.SelectedIndex == Skin.Scheme) return; if (TestMode == 0) Remember("Colors", colorBox.SelectedIndex); SetLook(Skin.Style, colorBox.SelectedIndex); };
         BuildLooks(); gpuView.Data = hist; gpuHost = new ElementHost { Dock = DockStyle.Fill, Visible = false, BackColor = Skin.Back, AccessibleName = "GPU graphs", Child = gpuView };
         Table(procGrid, "Running programs"); string[] cols = { "Program", "CPU", "Threads Busy", "GPU", "Memory", "Runs On" };
         for (int i = 0; i < 6; i++)
@@ -100,7 +100,7 @@ partial class Form1
 
     void PagesView(int v)
     {
-        liveHost.Visible = v == 6 && snap != null; styleBox.Visible = colorBox.Visible = lookBox.Visible = v == 6; gpuHost.Visible = v == 3; procGrid.Visible = v == 4; gamesPanel.Visible = v == 5; spanBox.Visible = v == 0 || v == 3 || v == 6;
+        liveHost.Visible = v == 6 && snap != null; styleBox.Visible = colorBox.Visible = groundBox.Visible = lookBox.Visible = v == 6; gpuHost.Visible = v == 3; procGrid.Visible = v == 4; gamesPanel.Visible = v == 5; spanBox.Visible = v == 0 || v == 3 || v == 6;
         radeonFix.Visible = radeonOn && v == 6; testButton.Visible = profButton.Visible = limitButton.Visible = captureButton.Visible = keysButton.Visible = overlayBox.Visible = preview.Visible = dataButton.Visible = folder.Visible = v == 5; MoreView(v); bar.Visible = v != 8; NetView2(v); ManageView(v); SoftView(v); TweakView(v); CheckView(v); PhoneView(v); FirmView(v); CrashView(v); UndoView(v); DrvView(v); DeadView(v); for (int i = 0; i < barOrder.Length; i++) bar.Controls.SetChildIndex(barOrder[i], i);   // Windows reorders buttons when they are first shown
         connGrid.Visible = v == 10; if (v == 4) ShowProcs(); if (v == 10) ShowConns(); if (v == 4 || v == 10) procNudge.Set(); if (v == 5) ShowSessions(null);
     }

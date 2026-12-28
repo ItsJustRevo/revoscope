@@ -19,7 +19,7 @@ using System.Windows.Forms;
 using System.Windows.Forms.Integration;
 using Microsoft.Win32;
 
-[assembly: AssemblyVersion("1.36.0.0")]
+[assembly: AssemblyVersion("1.36.1.0")]
 [assembly: AssemblyTitle("RevoScope")]
 [assembly: AssemblyProduct("RevoScope")]
 
@@ -132,7 +132,7 @@ static class Hub
 
 static class Skin
 {
-    public static Color Back, Panel, Line, Text, Muted, Accent, Pick; public static int Style, Scheme, Look, Next;   // Look: 0 classic, 1 soft, 2 event horizon, 3 reactor. Next is taken over with the next Use, so old and new colors never mix
+    public static Color Back, Panel, Line, Text, Muted, Accent, Pick; public static int Style, Scheme, Look, Next;   // Look is only the shape of buttons and selections: 1 rounded, 2 pill, 3 cut corners. Next is taken over with the next Use
     public static readonly Color Warm = Color.FromArgb(250, 214, 84), Hot = Color.FromArgb(255, 104, 94);
     static Color C(int r, int g, int b) { return Color.FromArgb(r, g, b); }
     static Skin() { Use(2, 0); }
@@ -150,13 +150,13 @@ static class Skin
 
     public static void Use(int style, int scheme)   // 0 inside the chip, 1 instrument cluster, 2 event horizon, 3 night city, 4 reactor, 5 retro terminal. All seven colors must differ: recoloring goes by color.
     {
-        Look = Math.Max(0, Math.Min(3, Next)); int own = Look == 2 ? 2 : Look == 3 ? 4 : style;   // these two looks bring their own colors
+        Look = Math.Max(1, Math.Min(3, Next));   // colors come from the style and the scheme alone, so every menu changes something of its own
         Style = style; Scheme = Math.Max(0, Math.Min(Sets.Length - 1, scheme)); tones.Clear();
-        Color[] c = own == 0 ? new[] { C(18, 20, 27), C(30, 34, 44), C(48, 54, 70), C(236, 239, 245), C(163, 171, 189), C(111, 221, 225), C(38, 62, 70) }
-            : own == 1 ? new[] { C(38, 36, 33), C(52, 48, 44), C(78, 72, 65), C(243, 239, 232), C(196, 188, 176), C(255, 138, 79), C(88, 60, 44) }
-            : own == 3 ? new[] { C(9, 13, 28), C(22, 29, 54), C(46, 58, 98), C(238, 243, 255), C(164, 177, 208), C(255, 200, 110), C(48, 58, 94) }
-            : own == 4 ? new[] { C(5, 14, 20), C(13, 31, 41), C(30, 62, 78), C(232, 248, 251), C(148, 184, 194), C(92, 226, 255), C(16, 70, 88) }
-            : own == 5 ? new[] { C(4, 12, 6), C(10, 27, 14), C(28, 68, 36), C(200, 255, 206), C(116, 184, 126), C(118, 255, 140), C(22, 74, 34) }
+        Color[] c = style == 0 ? new[] { C(18, 20, 27), C(30, 34, 44), C(48, 54, 70), C(236, 239, 245), C(163, 171, 189), C(111, 221, 225), C(38, 62, 70) }
+            : style == 1 ? new[] { C(38, 36, 33), C(52, 48, 44), C(78, 72, 65), C(243, 239, 232), C(196, 188, 176), C(255, 138, 79), C(88, 60, 44) }
+            : style == 3 ? new[] { C(9, 13, 28), C(22, 29, 54), C(46, 58, 98), C(238, 243, 255), C(164, 177, 208), C(255, 200, 110), C(48, 58, 94) }
+            : style == 4 ? new[] { C(5, 14, 20), C(13, 31, 41), C(30, 62, 78), C(232, 248, 251), C(148, 184, 194), C(92, 226, 255), C(16, 70, 88) }
+            : style == 5 ? new[] { C(4, 12, 6), C(10, 27, 14), C(28, 68, 36), C(200, 255, 206), C(116, 184, 126), C(118, 255, 140), C(22, 74, 34) }
             : new[] { C(10, 8, 16), C(27, 22, 40), C(56, 47, 80), C(244, 240, 250), C(176, 166, 196), C(255, 180, 92), C(74, 50, 30) };
         if (Scheme > 0) { Color[] s = Sets[Scheme]; c = new[] { s[0], Blend(s[0], s[4], 0.75), Blend(s[4], s[1], 0.18), s[5], s[6], s[1], Blend(s[4], s[1], 0.25) }; }
         Back = c[0]; Panel = c[1]; Line = c[2]; Text = c[3]; Muted = c[4]; Accent = c[5]; Pick = c[6];
@@ -252,7 +252,7 @@ partial class Form1 : Form
     public Form1(bool startHidden)
     {
         using (Graphics g = Graphics.FromHwnd(IntPtr.Zero)) Skin.Scale = g.DpiX / 96f;
-        int look = Math.Max(0, Math.Min(5, Setting("Style", 2))); Skin.Next = Setting("Look", 0); Skin.Use(look, Setting("Colors" + look, 0)); graphs[0].Tint = Skin.Accent;
+        int look = Math.Max(0, Math.Min(5, Setting("Style", 2))); Skin.Next = Setting("Look", 1); Skin.Use(look, Setting("Colors", Setting("Colors" + look, 0)));   // before 1.36.1 every style had colors of its own graphs[0].Tint = Skin.Accent;
         Text = "RevoScope"; BackColor = Skin.Back; ForeColor = Skin.Text; Font = new Font("Segoe UI", 9.5f);
         using (Stream s = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("app.ico")) Icon = new Icon(s);
         Rectangle desk = Screen.PrimaryScreen.WorkingArea; ClientSize = new Size(Math.Min(Skin.S(1330), desk.Width - Skin.S(40)), Math.Min(Skin.S(850), desk.Height - Skin.S(60))); MinimumSize = new Size(Skin.S(1240), Skin.S(724)); StartPosition = FormStartPosition.CenterScreen;

@@ -33,7 +33,7 @@ partial class Form1
     readonly LiveData live = new LiveData(); readonly LiveView[] styles = Enumerable.Range(0, 6).Select(NewStyle).ToArray(); readonly Pick colorBox = new Pick(); ElementHost liveHost; readonly Pick styleBox = new Pick();
 
     static LiveView NewStyle(int n) { return n == 0 ? new ChipView() : n == 1 ? new ClusterView() : n == 2 ? new HorizonView() : n == 3 ? new CityView() : n == 4 ? (LiveView)new ReactorView() : new TerminalView(); }
-    public void SetStyle(int n) { SetLook(n, Setting("Colors" + n, 0)); }
+    public void SetStyle(int n) { SetLook(n, Skin.Scheme); }
     public void SetLook(int n, int scheme)
     {
         Color[] old = Skin.All; Skin.Use(n, scheme); foreach (LiveView v in styles) v.Live = false; styles[n] = NewStyle(n); styles[n].D = live; styles[n].Delay = rate + 300; styles[n].Span = Spans[spanBox.SelectedIndex] * 60000;   // a fresh view, so nothing keeps the old colors
@@ -59,7 +59,7 @@ partial class Form1
     {
         live.Data = hist; foreach (LiveView v in styles) v.D = live; liveHost = new ElementHost { Dock = DockStyle.Fill, Visible = false, BackColor = Skin.Back, AccessibleName = "Live overview", Child = styles[Skin.Style] };
         Drop(styleBox, "Dashboard style", new[] { "Style - Inside the Chip", "Style - Instrument Cluster", "Style - Event Horizon", "Style - Night City", "Style - Reactor", "Style - Retro Terminal" }, Skin.S(210)); styleBox.SelectedIndex = Skin.Style; styleBox.SelectedIndexChanged += delegate { if (styleBox.SelectedIndex != Skin.Style) SetStyle(styleBox.SelectedIndex); if (TestMode == 0) Remember("Style", Skin.Style); };
-        Drop(colorBox, "Colors of this style", Skin.Schemes.Select(s => "Colors - " + s).ToArray(), Skin.S(230)); colorBox.SelectedIndex = Skin.Scheme; colorBox.SelectedIndexChanged += delegate { if (colorBox.SelectedIndex == Skin.Scheme) return; if (TestMode == 0) Remember("Colors" + Skin.Style, colorBox.SelectedIndex); SetLook(Skin.Style, colorBox.SelectedIndex); };
+        Drop(colorBox, "Colors of the whole app", Skin.Schemes.Select(s => "Colors - " + s).ToArray(), Skin.S(230)); colorBox.SelectedIndex = Skin.Scheme; colorBox.SelectedIndexChanged += delegate { if (colorBox.SelectedIndex == Skin.Scheme) return; if (TestMode == 0) Remember("Colors", colorBox.SelectedIndex); SetLook(Skin.Style, colorBox.SelectedIndex); };
         BuildLooks(); gpuView.Data = hist; gpuHost = new ElementHost { Dock = DockStyle.Fill, Visible = false, BackColor = Skin.Back, AccessibleName = "GPU graphs", Child = gpuView };
         Table(procGrid, "Running programs"); string[] cols = { "Program", "CPU", "Threads Busy", "GPU", "Memory", "Runs On" };
         for (int i = 0; i < 6; i++)

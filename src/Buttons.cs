@@ -1,5 +1,5 @@
 // RevoScope - every button of the app. This class carries the same name as the one of Windows, so all windows use it without a change.
-// Look 0, Classic, is drawn by Windows exactly as before. The other looks only draw the button differently, nothing about it works differently.
+// The look only decides the shape: rounded, pill or cut corners. Colors always come from Skin.
 using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -19,7 +19,7 @@ class Button : System.Windows.Forms.Button
     public static Color Mix(Color a, Color b, double t) { return Color.FromArgb((int)(a.R + (b.R - a.R) * t), (int)(a.G + (b.G - a.G) * t), (int)(a.B + (b.B - a.B) * t)); }
     static bool Same(Color a, Color b) { return a.ToArgb() == b.ToArgb(); }
 
-    // 1 Soft: rounded, 2 Event Horizon: a pill, 3 Reactor: two cut corners
+    // 1 Classic Soft: rounded, 2 a pill, 3 two cut corners
     public static GraphicsPath Shape(RectangleF r)
     {
         GraphicsPath p = new GraphicsPath(); float most = Math.Min(r.Width, r.Height) / 2;
@@ -61,8 +61,8 @@ partial class Form1
 
     void BuildLooks()
     {
-        Drop(lookBox, "Look of the whole app", new[] { "Look - Classic", "Look - Soft", "Look - Event Horizon", "Look - Reactor" }, Skin.S(190)); lookBox.SelectedIndex = Skin.Look;
-        lookBox.SelectedIndexChanged += delegate { if (TestMode == 0) Remember("Look", lookBox.SelectedIndex); ChangeLook(lookBox.SelectedIndex); };
+        Drop(lookBox, "Shape of buttons and selections", new[] { "Look - Classic Soft", "Look - Pill", "Look - Cut Corners" }, Skin.S(190)); lookBox.SelectedIndex = Skin.Look - 1;
+        lookBox.SelectedIndexChanged += delegate { if (TestMode == 0) Remember("Look", lookBox.SelectedIndex + 1); ChangeLook(lookBox.SelectedIndex + 1); };
         moreButton.Text = "More  \u25BE"; moreButton.AutoSize = true; moreButton.Visible = false; moreButton.AccessibleName = "More: hotkeys, overlay data, preview and the reports folder"; Flat(moreButton);
         moreMenu.ShowImageMargin = false; moreMenu.Renderer = new ToolStripProfessionalRenderer(new MenuColors());
         moreButton.Click += delegate
@@ -75,6 +75,5 @@ partial class Form1
         foreach (Button b in new[] { delReport, softRemove, endTask, phoneDrop }) b.Role = 2;
     }
     public void ChangeLook(int n) { Skin.Next = n; SetLook(Skin.Style, Skin.Scheme); MoreView(view); }
-    // Classic keeps every button in the row
-    void MoreView(int v) { bool on = v == 5 && Skin.Look > 0; moreButton.Visible = on; if (v == 5) keysButton.Visible = dataButton.Visible = preview.Visible = folder.Visible = !on; if (v == 5) GlanceView(); }
+    void MoreView(int v) { bool on = v == 5; moreButton.Visible = on; if (v == 5) keysButton.Visible = dataButton.Visible = preview.Visible = folder.Visible = !on; if (v == 5) GlanceView(); }
 }

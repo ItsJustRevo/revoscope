@@ -8,6 +8,8 @@ Formerly called PC Sensor Hub. The setup file updates an older version and moves
 
 **Beta.** Tested so far on a Ryzen 9 9950X3D with a Radeon RX 7900 XTX, a Ryzen 7 9800X3D with a Radeon RX 9070 XT, and a Core i7-14700K with a GeForce RTX 4070 Ti. Intel graphics cards haven't been tried. Reports are welcome in Issues.
 
+**Questions, ideas or a bug?** Join the [RevoScope Discord](https://discord.gg/P2dc452cVe).
+
 ![Dashboard, Inside the Chip style](docs/live-inside-the-chip.png)
 
 RevoScope is free. If it helped you, you can [support it on Ko-fi](https://ko-fi.com/itsjustrevo). Tips help keep it going.

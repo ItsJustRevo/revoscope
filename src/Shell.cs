@@ -17,7 +17,8 @@ class NavButton : Button
     static Color Mix(Color a, Color b, double t) { return Color.FromArgb((int)(a.R + (b.R - a.R) * t), (int)(a.G + (b.G - a.G) * t), (int)(a.B + (b.B - a.B) * t)); }
     protected override void OnPaint(PaintEventArgs e)
     {
-        Graphics g = e.Graphics; g.Clear(On ? Skin.Pick : over ? Mix(Skin.Panel, Skin.Pick, 0.5) : Skin.Panel); TextFormatFlags f = TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis;
+        Graphics g = e.Graphics; Color fill = On ? Skin.Pick : over ? Mix(Skin.Panel, Skin.Pick, 0.5) : Skin.Panel; g.Clear(Skin.Look == 0 ? fill : Skin.Panel);
+        if (Skin.Look > 0 && (On || over)) { g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias; using (System.Drawing.Drawing2D.GraphicsPath q = Shape(new RectangleF(Skin.S(8), Skin.S(1), Width - Skin.S(16), Height - Skin.S(2)))) using (SolidBrush b = new SolidBrush(fill)) g.FillPath(b, q); g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.Default; } TextFormatFlags f = TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis;
         TextRenderer.DrawText(g, Glyph, Icons, new Rectangle(Skin.S(18), Skin.S(1), Skin.S(24), Height), On ? Skin.Accent : Skin.Muted, f); TextRenderer.DrawText(g, Text, On ? Bold : Normal, new Rectangle(Skin.S(48), 0, Width - Skin.S(52), Height), Skin.Text, f);
         if (Focused && ShowFocusCues) using (Pen p = new Pen(Skin.Accent) { DashStyle = System.Drawing.Drawing2D.DashStyle.Dot }) g.DrawRectangle(p, 2, 2, Width - 5, Height - 5);
     }

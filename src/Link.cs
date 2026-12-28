@@ -34,7 +34,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Web.Script.Serialization;
 
-[assembly: AssemblyVersion("1.35.1.0")]
+[assembly: AssemblyVersion("1.35.2.0")]
 [assembly: AssemblyTitle("RevoScope phone link")]
 [assembly: AssemblyProduct("RevoScope")]
 
@@ -126,7 +126,7 @@ class Store
     public void Forget() { lock (gate) { s = new LinkState(); foreach (string f in new[] { file, pfx }) try { File.Delete(f); } catch (IOException) { } Cert.Dispose(); LoadCert(); } }
 }
 
-// the latest readings, fetched from the sensor service at most once a second however many phones ask.
+// the latest readings, fetched from the sensor service at most three times a second however many phones ask.
 // It never asks for a faster rate, so a phone can't change how the Dashboard updates.
 class Readings
 {
@@ -135,7 +135,7 @@ class Readings
     {
         lock (gate)
         {
-            if (line == null || unchecked(Environment.TickCount - at) >= 1000)
+            if (line == null || unchecked(Environment.TickCount - at) >= 300)
             {
                 line = null;
                 using (NamedPipeClientStream p = new NamedPipeClientStream(".", "PCSensorHub", PipeDirection.InOut, PipeOptions.Asynchronous))
@@ -152,7 +152,8 @@ class Readings
                     Match u = Regex.Match(line.Substring(0, Math.Min(600, line.Length)), "\"updated_ms\":(\\d+)"); updated = u.Success ? long.Parse(u.Groups[1].Value, CultureInfo.InvariantCulture) : 0;
                 }
             }
-            return updated != 0 && updated == since ? "{\"ok\":true,\"same\":true}" : "{\"ok\":true,\"data\":" + line + "}";
+            Match game = updated != 0 && updated == since ? Regex.Match(line, "\"frames\":(\\{\"pid\":.*?),\"graph\":") : null;   // between two readings only the frames are new
+            return updated != 0 && updated == since ? "{\"ok\":true,\"same\":true" + (game.Success ? ",\"frames\":" + game.Groups[1].Value + "}" : "") + "}" : "{\"ok\":true,\"data\":" + line + "}";
         }
     }
 }

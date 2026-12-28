@@ -56,6 +56,8 @@ class Snap(val hardware: List<Hw>, private val frames: JSONObject?) {
                 n("ms")?.let { s += Stat("Frame time", Reading.f(1, it) + " ms") }
                 n("lag")?.let { s += Stat("Frame to screen", Reading.f(1, it) + " ms") }
                 out += Card("Game", "", s)
+            } ?: run {
+                if (q.optBoolean("blocked")) out += Card("Game", "", listOf(Stat("FPS", "Blocked by Radeon"), Stat("To fix it", "Live page on the PC")), true)
             }
         }
         hardware.firstOrNull { it.type == "Cpu" }?.let { h ->

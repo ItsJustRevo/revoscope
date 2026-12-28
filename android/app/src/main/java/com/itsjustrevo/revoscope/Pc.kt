@@ -129,7 +129,7 @@ class Conn(host: String, port: Int, finger: String) : Closeable {
 
 enum class PcState { CONNECTING, LIVE, LOST, REMOVED, SENSORS }
 
-/** Reads the PC every two seconds while the app is on screen, and finds its way back after a break. */
+/** Reads the PC twice a second while the app is on screen, and finds its way back after a break. */
 class Reader(private val c: Context, private var pc: Pc, private val tell: (PcState, Snap?) -> Unit) : Thread("pc") {
     @Volatile private var done = false
     @Volatile private var conn: Conn? = null
@@ -164,15 +164,18 @@ class Reader(private val c: Context, private var pc: Pc, private val tell: (PcSt
                     orders.clear()   // a tap from before the break must not start a test now
                     var since = 0L
                     var fresh = System.nanoTime()
+                    var last: Snap? = null
+                    var looked = 0L
                     while (!done) {
                         try {
                             val a = k.ask(JSONObject().put("op", "read").put("since", since))
                             val d = a.optJSONObject("data")
-                            if (d != null && d.optBoolean("ready")) { since = d.optLong("updated_ms"); fresh = System.nanoTime(); tell(PcState.LIVE, Snap.parse(d)) }
+                            if (d != null && d.optBoolean("ready")) { since = d.optLong("updated_ms"); fresh = System.nanoTime(); last = Snap.parse(d); tell(PcState.LIVE, last) }
                             else if (System.nanoTime() - fresh > 15_000_000_000L) tell(PcState.SENSORS, null)
+                            else a.optJSONObject("frames")?.let { f -> last?.let { x -> tell(PcState.LIVE, Snap(x.hardware, f)) } }   // only the FPS is new
                         } catch (e: Refused) { tell(PcState.SENSORS, null) }
-                        watch?.let { askOne(k, it) }
-                        orders.poll(2, TimeUnit.SECONDS)?.let { q -> askOne(k, q) }
+                        if (System.nanoTime() - looked > 1_900_000_000L) watch?.let { looked = System.nanoTime(); askOne(k, it) }
+                        orders.poll(500, TimeUnit.MILLISECONDS)?.let { q -> askOne(k, q) }
                     }
                 }
             }

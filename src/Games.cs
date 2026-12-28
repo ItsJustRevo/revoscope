@@ -117,6 +117,7 @@ static class GameFinder
 
 class FrameStats
 {
+    public bool Blocked;   // Radeon Software's full trace session keeps the frame events away
     public int Pid; public double? Fps, Ms, Low, Input, Lag, Cpu, Gpu, SFps, SLow, SInput, SLag; public string Mode = "", SMode = ""; public long SFrames, SStutters; public List<IDictionary<string, object>> Longs = new List<IDictionary<string, object>>(); public double GapMs; public string Trace = ""; public long RecFirst; public byte[] Rec = new byte[0]; public double[] Graph = new double[0];   // shortest and longest frame of every 50 ms
     public string Limit { get { return !Ms.HasValue || !Gpu.HasValue ? "" : Gpu.Value > Ms.Value * 0.88 ? "GPU" : "CPU or cap"; } }
 }

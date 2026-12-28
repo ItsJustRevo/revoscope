@@ -7,19 +7,44 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading;
+using System.Diagnostics.Eventing.Reader;
+using System.Runtime.InteropServices;
+
+// Radeon Software keeps a trace session of its own. Once that is full, Windows stops handing out the frame events to everybody,
+// until the session is stopped (seen 27 Dec 2026). Only looked for while a game's frames have gone silent.
+static class RadeonBlock
+{
+    public const string Name = "RSXTraceSession";
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode)] static extern uint ControlTraceW(ulong h, string name, IntPtr props, uint code);
+    public static uint Ask(string name, uint code)   // 0: is it there, 3: hand over what has been collected so far
+    {
+        const int size = 120 + 4096; IntPtr p = Marshal.AllocHGlobal(size);
+        try { for (int i = 0; i < size; i += 4) Marshal.WriteInt32(p, i, 0); Marshal.WriteInt32(p, 0, size); Marshal.WriteInt32(p, 112, 120 + 2048); Marshal.WriteInt32(p, 116, 120); return ControlTraceW(0, name, p, code); }
+        finally { Marshal.FreeHGlobal(p); }
+    }
+    // back: how many seconds ago Windows may have written down that the session is full
+    public static bool On(double back)
+    {
+        if (Ask(Name, 0) != 0) return false;
+        EventLogQuery q = new EventLogQuery("Microsoft-Windows-Kernel-EventTracing/Admin", PathType.LogName, "*[System[(EventID=1) and TimeCreated[timediff(@SystemTime) <= " + (long)(back * 1000) + "]]]") { ReverseDirection = true };
+        using (EventLogReader r = new EventLogReader(q)) for (int i = 0; i < 50; i++) using (EventRecord e = r.ReadEvent()) { if (e == null) return false; if (e.Properties.Any(v => (v.Value as string) == Name)) return true; }
+        return false;
+    }
+}
 
 class FrameWatch
 {
     class Long { public long N, At; public double Ms, Usual, Cpu, Gpu, Seen; public string Text; }   // At: on the performance counter
     readonly List<Long> longs = new List<Long>(); public Func<long, long, string> Look; long zero; static readonly double PerMs = Stopwatch.Frequency / 1000.0;
     struct Frame { public double T, At, Ms, Lag, Input, Cpu, Gpu; }
-    const string Session = "PCSensorHubFrames";
+    const string Session = "PCSensorHubFrames"; public static int FlushMs = 250; Timer early;   // Windows holds the events back for a second or two, unless it is asked for them
     readonly object gate = new object(); readonly Queue<Frame> recent = new Queue<Frame>();
     readonly int[] hist = new int[5001];   // whole session, 0.1 ms steps
     readonly Dictionary<string, int> chains = new Dictionary<string, int>(), modes = new Dictionary<string, int>();
     static readonly string Exe = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "PresentMon.exe");
     readonly Stopwatch clock = Stopwatch.StartNew(); readonly double[] gpus = new double[5];
-    int pid, stutters, inputs, lags; long count; double sum, inputSum, lagSum, avg; string[] head; string mode = ""; Process tool; double asked = -1e9;
+    int pid, stutters, inputs, lags; long count; double sum, inputSum, lagSum, avg; string[] head; string mode = ""; Process tool; double asked = -1e9, heard, revived = -1e9, looked = -1e9; bool blocked, looking, sure;
 
     public void Want(int id)
     {
@@ -39,20 +64,41 @@ class FrameWatch
                 Process p = new Process { StartInfo = new ProcessStartInfo(Exe, "--output_stdout --no_console_stats --stop_existing_session --session_name " + Session + " --qpc_time --process_id " + id)
                     { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true } };
                 p.OutputDataReceived += delegate(object o, DataReceivedEventArgs e) { if (e.Data != null) Line(p, e.Data); };
-                p.Start(); p.BeginOutputReadLine(); tool = p;
+                p.Start(); p.BeginOutputReadLine(); tool = p; heard = clock.Elapsed.TotalSeconds; if (early == null && FlushMs > 0) early = new Timer(delegate { try { RadeonBlock.Ask(Session, 3); } catch { } }, null, FlushMs, FlushMs);
             }
             catch { pid = 0; }
         }
     }
 
     // called on every poll: ends the measurement when nobody asks any more
-    public void Tick() { lock (gate) if (pid != 0 && clock.Elapsed.TotalSeconds - asked > 12) Stop(); }
+    public void Tick()
+    {
+        lock (gate)
+        {
+            double now = clock.Elapsed.TotalSeconds; if (pid == 0) return; if (now - asked > 12) { Stop(); return; }
+            if (now - heard <= 6) { blocked = sure = false; return; }
+            if (!looking && now - looked > 10)
+            {
+                looking = true; looked = now; double back = count > 0 ? now - heard + 120 : 43200;
+                ThreadPool.QueueUserWorkItem(delegate { bool b = false; try { b = RadeonBlock.On(back); } catch { } lock (gate) { looking = false; sure = true; blocked = b && clock.Elapsed.TotalSeconds - heard > 6; } });
+            }
+            if (sure && !blocked && now - revived > 30) Revive(now);
+        }
+    }
+
+    // PresentMon can go silent in the middle of a game (seen when Radeon Software restarted, 27 Dec 2026). A new one takes over and the session's numbers stay.
+    void Revive(double now)
+    {
+        revived = now; Process p = tool; tool = null; head = null; chains.Clear();
+        if (p != null) try { if (!p.HasExited) p.Kill(); } catch { }
+        Begin(pid);   // also ends the trace session the old one left behind
+    }
 
     public void Stop()
     {
         lock (gate)
         {
-            Process p = tool; tool = null; pid = 0; if (p == null) return;
+            Process p = tool; tool = null; pid = 0; if (early != null) { early.Dispose(); early = null; } if (p == null) return;
             try
             {
                 using (Process q = Process.Start(new ProcessStartInfo(Exe, "--terminate_existing_session --session_name " + Session) { UseShellExecute = false, CreateNoWindow = true })) q.WaitForExit(3000);
@@ -67,7 +113,7 @@ class FrameWatch
         string[] c = s.Split(',');
         lock (gate)
         {
-            if (from != tool) return;
+            if (from != tool) return; heard = clock.Elapsed.TotalSeconds;
             if (head == null) { if (Array.IndexOf(c, "MsBetweenPresents") >= 0) head = c; return; }
             string chain = Text(c, "SwapChainAddress"); int n; chains.TryGetValue(chain, out n); chains[chain] = n + 1;
             if (chains.Values.Max() > n + 1) return;   // follow the busiest swap chain only
@@ -122,12 +168,12 @@ class FrameWatch
         lock (gate)
         {
             if (pid == 0) return "null";
-            double now = clock.Elapsed.TotalSeconds; Frame[] a = recent.ToArray(), last = a.Where(f => f.At > now - 1).ToArray();
+            double now = clock.Elapsed.TotalSeconds; Frame[] a = recent.ToArray(); double end = a.Length > 0 && now - a[a.Length - 1].At < 3 ? a[a.Length - 1].At : now; Frame[] last = a.Where(f => f.At > end - 1).ToArray();   // frames can arrive late, so a short gap keeps the last value
             double ms = Mean(last.Select(f => f.Ms)), low = double.NaN, sessionLow = double.NaN;
             if (a.Length >= 200) { double[] t = a.Select(f => f.Ms).ToArray(); Array.Sort(t); low = 1000 / t[(int)(t.Length * 0.99)]; }
             if (count >= 1000) { long left = count / 100; for (int i = hist.Length - 1; i >= 0; i--) { left -= hist[i]; if (left <= 0) { sessionLow = 1000 / (i / 10.0 + 0.05); break; } } }
             string main = modes.Count == 0 ? "" : modes.OrderByDescending(m => m.Value).First().Key;
-            return "{\"pid\":" + pid + ",\"fps\":" + V(1000 / ms) + ",\"ms\":" + V(ms) + ",\"low\":" + V(low) + ",\"input\":" + V(Mean(a.Where(f => f.At > now - 3).Select(f => f.Input))) + ",\"lag\":" + V(Mean(last.Select(f => f.Lag)))
+            return "{\"pid\":" + pid + ",\"blocked\":" + (blocked ? "true" : "false") + ",\"fps\":" + V(1000 / ms) + ",\"ms\":" + V(ms) + ",\"low\":" + V(low) + ",\"input\":" + V(Mean(a.Where(f => f.At > now - 3).Select(f => f.Input))) + ",\"lag\":" + V(Mean(last.Select(f => f.Lag)))
                 + ",\"cpu\":" + V(Mean(last.Select(f => f.Cpu))) + ",\"gpu\":" + V(Mean(last.Select(f => f.Gpu))) + ",\"mode\":\"" + mode.Replace("\"", "") + "\",\"s_mode\":\"" + main.Replace("\"", "") + "\",\"s_frames\":" + count
                 + ",\"s_fps\":" + V(count == 0 ? double.NaN : 1000 * count / sum) + ",\"s_low\":" + V(sessionLow) + ",\"s_stutters\":" + stutters + ",\"s_input\":" + V(inputs == 0 ? double.NaN : inputSum / inputs) + ",\"s_lag\":" + V(lags == 0 ? double.NaN : lagSum / lags) + ",\"graph\":" + Graph(a) + ",\"longs\":" + Longs(now) + ",\"rec\":" + Raw(now) + "}";
         }

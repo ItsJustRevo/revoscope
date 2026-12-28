@@ -101,7 +101,7 @@ partial class Form1
     void PagesView(int v)
     {
         liveHost.Visible = v == 6 && snap != null; styleBox.Visible = colorBox.Visible = v == 6; gpuHost.Visible = v == 3; procGrid.Visible = v == 4; gamesPanel.Visible = v == 5; spanBox.Visible = v == 0 || v == 3 || v == 6;
-        testButton.Visible = profButton.Visible = limitButton.Visible = captureButton.Visible = keysButton.Visible = overlayBox.Visible = preview.Visible = dataButton.Visible = folder.Visible = v == 5; bar.Visible = v != 8; NetView2(v); ManageView(v); SoftView(v); TweakView(v); CheckView(v); PhoneView(v); FirmView(v); CrashView(v); UndoView(v); DrvView(v); DeadView(v); for (int i = 0; i < barOrder.Length; i++) bar.Controls.SetChildIndex(barOrder[i], i);   // Windows reorders buttons when they are first shown
+        radeonFix.Visible = radeonOn && v == 6; testButton.Visible = profButton.Visible = limitButton.Visible = captureButton.Visible = keysButton.Visible = overlayBox.Visible = preview.Visible = dataButton.Visible = folder.Visible = v == 5; bar.Visible = v != 8; NetView2(v); ManageView(v); SoftView(v); TweakView(v); CheckView(v); PhoneView(v); FirmView(v); CrashView(v); UndoView(v); DrvView(v); DeadView(v); for (int i = 0; i < barOrder.Length; i++) bar.Controls.SetChildIndex(barOrder[i], i);   // Windows reorders buttons when they are first shown
         connGrid.Visible = v == 10; if (v == 4) ShowProcs(); if (v == 10) ShowConns(); if (v == 4 || v == 10) procNudge.Set(); if (v == 5) ShowSessions(null);
     }
 
@@ -207,7 +207,7 @@ partial class Form1
         live.Cpu = new[] { ct == null ? "-" : ct.Value.Value.ToString("0") + "°", cpu == null ? "" : Short(cpu.Name), (cp == null ? "" : cp.Value.Value.ToString("0") + " W, ") + use.ToString("0") + "% busy" };
         live.Gpu = new[] { gt == null ? "-" : gt.Value.Value.ToString("0") + "°", gpu == null ? "" : Short(gpu.Name), (gp == null ? "" : gp.Value.Value.ToString("0") + " W") + (gl == null ? "" : ", " + gl.Value.Value.ToString("0") + "% busy") + (hs == null ? "" : ", hot spot " + hs.Value.Value.ToString("0") + "°") };
         bool play = f != null && f.Fps.HasValue; live.MidId = play ? "fps" : "use"; live.MidType = play ? "Fps" : "Load";
-        live.Middle = play ? new[] { f.Fps.Value.ToString("0"), "frames per second", f.Input.HasValue ? f.Input.Value.ToString("0.0") + " ms to screen" : f.Lag.HasValue ? f.Lag.Value.ToString("0.0") + " ms frame to screen" : "" } : new[] { use.ToString("0") + "%", "processor use", game == null ? "No game running" : "Waiting for frames" };
+        live.Middle = play ? new[] { f.Fps.Value.ToString("0"), "frames per second", f.Input.HasValue ? f.Input.Value.ToString("0.0") + " ms to screen" : f.Lag.HasValue ? f.Lag.Value.ToString("0.0") + " ms frame to screen" : "" } : new[] { use.ToString("0") + "%", "processor use", game == null ? "No game running" : f != null && f.Blocked ? "Radeon is blocking the FPS" : "Waiting for frames" }; RadeonLook(f != null && f.Blocked);
         if (styles[Skin.Style].Live) styles[Skin.Style].Update();
 
         if (overlayPos > 0)
@@ -299,6 +299,26 @@ partial class Form1
 
     protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); SetKeys(); }
     protected override void OnHandleDestroyed(EventArgs e) { HotKey.Clear(Handle, 1); HotKey.Clear(Handle, 2); base.OnHandleDestroyed(e); }
+    // Radeon Software's own recording can fill up and keep every program from counting frames. Never cleared without a click.
+    readonly Button radeonFix = new Button(); bool radeonOn, radeonTold;
+    void RadeonInit() { radeonFix.Text = "Fix FPS Blocked by Radeon"; radeonFix.AutoSize = true; radeonFix.Visible = false; Flat(radeonFix); radeonFix.Click += delegate { RadeonClear(); }; }
+    void RadeonLook(bool on)
+    {
+        if (on != radeonOn) { radeonOn = on; radeonFix.Enabled = true; radeonFix.Visible = on && view == 6; }
+        if (on && !radeonTold && TestMode == 0) { radeonTold = true; tray.ShowBalloonTip(8000, "Radeon is blocking the FPS", "Radeon Software's own recording is full, so no program can count frames. Open the Live page and click Fix FPS Blocked by Radeon.", ToolTipIcon.Info); }
+        if (!on) radeonTold = false;
+    }
+    void RadeonClear()
+    {
+        radeonFix.Enabled = false; string exe = System.IO.Path.Combine(Environment.SystemDirectory, "logman.exe"), ask = "stop RSXTraceSession -ets";
+        System.Threading.ThreadPool.QueueUserWorkItem(delegate
+        {
+            bool ok = false; try { using (Process p = Process.Start(new ProcessStartInfo(exe, ask) { UseShellExecute = false, CreateNoWindow = true })) ok = p.WaitForExit(10000) && p.ExitCode == 0; } catch { }
+            if (!ok) try { using (Process p = Process.Start(new ProcessStartInfo(exe, ask) { UseShellExecute = true, Verb = "runas", WindowStyle = ProcessWindowStyle.Hidden })) p.WaitForExit(10000); } catch { }
+            try { BeginInvoke((MethodInvoker)delegate { radeonFix.Enabled = true; }); } catch { }
+        });
+    }
+
     protected override void WndProc(ref Message m) { if (m.Msg == 0x312) { if (m.WParam == (IntPtr)2) ToggleCapture(); else { overlayOff = !overlayOff; OverlayTick(); } } base.WndProc(ref m); }
 
     // ---- alerts

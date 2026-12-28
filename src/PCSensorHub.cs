@@ -17,7 +17,7 @@ using System.Threading;
 using LibreHardwareMonitor.Hardware;
 using Microsoft.Win32;
 
-[assembly: AssemblyVersion("1.35.1.0")]
+[assembly: AssemblyVersion("1.35.2.0")]
 [assembly: AssemblyTitle("RevoScope service")]
 [assembly: AssemblyProduct("RevoScope")]
 
@@ -45,11 +45,11 @@ class Poller
     readonly Dictionary<string, double> cost = new Dictionary<string, double>();
     readonly ManualResetEvent stop = new ManualResetEvent(false);
     readonly DateTime started = DateTime.UtcNow;
-    volatile string json = "{\"ready\":false}";
+    volatile string[] json = { "{\"ready\":false}" };   // the readings, cut in two where the frames go
     Thread worker; bool spd;
     DateTime lastStorage = DateTime.MinValue;
 
-    public string Json { get { return json; } }
+    public string Json { get { string[] j = json; return j.Length < 2 ? j[0] : j[0] + Frames.Json() + j[1]; } }   // frames are as new as the question, however slowly the sensors are read
 
     public void Start()
     {
@@ -83,7 +83,7 @@ class Poller
             {
                 List<IHardware> all = new List<IHardware>();
                 foreach (IHardware h in pc.Hardware) Refresh(h, storage, all);
-                Frames.Tick(); json = Build(all, (DateTime.UtcNow - t0).TotalMilliseconds);
+                Frames.Tick(); json = Build(all, (DateTime.UtcNow - t0).TotalMilliseconds).Split('\u0001');
             }
             catch (Exception e) { errors["poll"] = e.GetType().Name + ": " + e.Message; }
             int left = PollMs - (int)(DateTime.UtcNow - t0).TotalMilliseconds;
@@ -114,7 +114,7 @@ class Poller
         b.Append(",\"pawnio\":").Append(Q(PawnIoVersion()));
         b.Append(",\"started_ms\":").Append(Ms(started)).Append(",\"updated_ms\":").Append(Ms(DateTime.UtcNow));
         b.Append(",\"polling_ms\":").Append(PollMs).Append(",\"poll_cost_ms\":").Append(Num(pollCost));
-        b.Append(",\"frames\":").Append(Frames.Json()).Append(",\"cores\":").Append(Cores.Json()).Append(",\"errors\":[");
+        b.Append(",\"frames\":").Append('\u0001').Append(",\"cores\":").Append(Cores.Json()).Append(",\"errors\":[");
         bool first = true;
         foreach (string e in errors.Values) { if (!first) b.Append(','); first = false; b.Append(Q(e)); }
         b.Append("],\"hardware\":[");

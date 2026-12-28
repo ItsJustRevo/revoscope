@@ -128,8 +128,8 @@ class PhoneStatus
 
 partial class Form1
 {
-    readonly Panel phonePanel = new Panel(); readonly Grid phoneGrid = new Grid(); readonly TextBox phoneText = new TextBox(); readonly QrView phoneCode = new QrView(); readonly Button phoneSwitch = new Button(), phonePair = new Button(), phoneDrop = new Button(), phoneAllow = new Button(); readonly Label phoneNote = new Label(); readonly ContextMenuStrip phoneMenu = new ContextMenuStrip();
-    readonly System.Windows.Forms.Timer phoneTick = new System.Windows.Forms.Timer { Interval = 1000 }; PhoneStatus phones; string phonePicked, phoneShown = null; bool phoneBusy, phonePublic, phoneAsked; int phoneCount = -1;
+    readonly Panel phonePanel = new Panel(); readonly Grid phoneGrid = new Grid(); readonly TextBox phoneText = new TextBox(); readonly QrView phoneCode = new QrView(); readonly Button phoneSwitch = new Button(), phonePair = new Button(), phoneDrop = new Button(), phoneAllow = new Button(), phoneGet = new Button(); readonly Label phoneNote = new Label(); readonly ContextMenuStrip phoneMenu = new ContextMenuStrip();
+    readonly System.Windows.Forms.Timer phoneTick = new System.Windows.Forms.Timer { Interval = 1000 }; PhoneStatus phones; string phonePicked, phoneShown = null; bool phoneBusy, phonePublic, phoneAsked, phoneApp; int phoneCount = -1;
 
     void BuildPhone()
     {
@@ -138,14 +138,14 @@ partial class Form1
         Panel edge = new Panel { Dock = DockStyle.Bottom, Height = Skin.S(130), BackColor = Skin.Panel, Padding = new Padding(Skin.S(12), Skin.S(10), Skin.S(4), Skin.S(8)) }; edge.Controls.Add(phoneText);
         phoneCode.Dock = DockStyle.Right; phoneCode.Width = Skin.S(330); phoneCode.BackColor = Skin.Back; phoneCode.Visible = false;
         phonePanel.Dock = DockStyle.Fill; phonePanel.Visible = false; phonePanel.BackColor = Skin.Back; phonePanel.Controls.Add(phoneGrid); phonePanel.Controls.Add(phoneCode); phonePanel.Controls.Add(edge);
-        phoneSwitch.Text = "Turn On"; phonePair.Text = "Pair a Phone"; phoneDrop.Text = "Remove Phone"; phoneAllow.Text = "Allow Changes"; phoneAllow.Click += delegate { AllowPhone(); }; foreach (Button b in new[] { phoneSwitch, phonePair, phoneAllow, phoneDrop }) { b.AutoSize = true; Flat(b); b.Visible = false; } phoneNote.AutoSize = true; phoneNote.Visible = false; phoneNote.Margin = new Padding(Skin.S(10), Skin.S(10), 0, 0); phoneNote.ForeColor = Skin.Muted;
-        phoneSwitch.Click += delegate { if (phones != null) AskPhones(phones.On ? "off" : "on"); }; phonePair.Click += delegate { if (phones == null) return; AskPhones(phones.Left > 0 ? "cancel" : "pair"); }; phoneDrop.Click += delegate { DropPhone(); };
+        phoneSwitch.Text = "Turn On"; phonePair.Text = "Pair a Phone"; phoneDrop.Text = "Remove Phone"; phoneAllow.Text = "Allow Changes"; phoneAllow.Click += delegate { AllowPhone(); }; phoneGet.Text = "Get the App"; phoneGet.Click += delegate { phoneApp = !phoneApp; if (phoneApp && phones != null && phones.Left > 0) AskPhones("cancel"); ShowPhones(); }; foreach (Button b in new[] { phoneSwitch, phonePair, phoneGet, phoneAllow, phoneDrop }) { b.AutoSize = true; Flat(b); b.Visible = false; } phoneNote.AutoSize = true; phoneNote.Visible = false; phoneNote.Margin = new Padding(Skin.S(10), Skin.S(10), 0, 0); phoneNote.ForeColor = Skin.Muted;
+        phoneSwitch.Click += delegate { if (phones != null) AskPhones(phones.On ? "off" : "on"); }; phonePair.Click += delegate { if (phones == null) return; phoneApp = false; AskPhones(phones.Left > 0 ? "cancel" : "pair"); }; phoneDrop.Click += delegate { DropPhone(); };
         phoneTick.Tick += delegate { if (view != 23) phoneTick.Stop(); else if (showing) AskPhones("status"); };
     }
     void PhoneView(int v)
     {
         bool on = v == 23; if (!on && phones != null && phones.Left > 0) AskPhones("cancel");   // the code goes when its page does
-        phonePanel.Visible = phoneNote.Visible = on; phoneSwitch.Visible = phonePair.Visible = phoneAllow.Visible = phoneDrop.Visible = false; if (!on) return; phoneCount = -1; phoneShown = null; ShowPhones(); AskPhones("status"); phoneTick.Start();
+        phonePanel.Visible = phoneNote.Visible = on; phoneSwitch.Visible = phonePair.Visible = phoneGet.Visible = phoneAllow.Visible = phoneDrop.Visible = phoneApp = false; if (!on) return; phoneCount = -1; phoneShown = null; ShowPhones(); AskPhones("status"); phoneTick.Start();
     }
     void AllowPhone()
     {
@@ -157,6 +157,7 @@ partial class Form1
         PhoneRow p = phones == null ? null : phones.Phones.FirstOrDefault(x => x.Id == phonePicked); if (p == null) return;
         using (AskDialog d = new AskDialog("Phone Access", "Remove " + p.Name + "?", "It's disconnected at once and has to be paired again to get back in.", "Remove")) if (d.ShowDialog(this) != DialogResult.Yes) return; AskPhones("remove " + p.Id);
     }
+    public void TestPhoneApp() { phoneApp = true; ShowPhones(); }
     string phoneNext;
     internal void AskPhones(string what)
     {
@@ -170,13 +171,14 @@ partial class Form1
         List<string[]> rows = l.Select(p => new[] { p.Name, p.Live ? "Connected" : "Not connected", p.Live ? "Now" : PhoneTime(p.Seen), p.Added.ToString("d"), p.Changes ? "Allowed" : "Off" }).ToList(); string now = phonePicked + "|" + string.Join("|", rows.Select(r => string.Join(",", r)));
         if (now != phoneShown) { phoneShown = now; Fill(phoneGrid, l.Select(p => p.Id).ToList(), rows, l.Select(p => !p.Live).ToList(), l.Select(p => p.Name).ToArray(), -1, phonePicked); }
         phoneSwitch.Visible = s != null; phonePair.Visible = s != null && s.On && s.Open; PhoneRow me = l.FirstOrDefault(p => p.Id == phonePicked); phoneDrop.Visible = phoneAllow.Visible = me != null; if (me != null) phoneAllow.Text = me.Changes ? "Stop Changes" : "Allow Changes"; phoneSwitch.Text = s != null && s.On ? "Turn Off" : "Turn On"; phonePair.Text = pairing ? "Cancel" : "Pair a Phone";
-        phoneCode.Code = pairing ? s.Link : ""; phoneCode.Visible = pairing;
+        bool get = phoneApp && !pairing; phoneGet.Visible = phoneAsked; phoneGet.Text = get ? "Hide Code" : "Get the App";   // the page of this very version, so the app and RevoScope fit together
+        phoneCode.Code = pairing ? s.Link : get ? "https://github.com/ItsJustRevo/revoscope/releases/tag/v" + System.Reflection.Assembly.GetExecutingAssembly().GetName().Version.ToString(3) : ""; phoneCode.Visible = pairing || get;
         phoneNote.Text = s == null ? (phoneAsked ? "The phone link isn't running" : "") : !s.On ? "Phone access is off" : !s.Open ? s.Error : pairing ? "Waiting for the phone: " + s.Left / 60 + ":" + (s.Left % 60).ToString("00") : grew ? "Paired" : "On at " + s.Address;
-        string t = s == null ? (phoneAsked ? "The phone link is part of RevoScope and runs in the background. Install RevoScope again to put it back." : "")
+        string t = get ? "Scan the code with your phone's camera. It opens the download page on GitHub. Under Assets, tap the file that starts with RevoScope-Phone, then open it. Android asks whether your browser may install apps.\r\n\r\nThe app is free, for Android 10 or newer." : s == null ? (phoneAsked ? "The phone link is part of RevoScope and runs in the background. Install RevoScope again to put it back." : "")
             : phonePublic ? "Windows treats this network as public, so its firewall keeps phones out. At home, open Settings > Network & internet, click your network, and pick Private network."
             : pairing ? "Scan the code with the RevoScope app on your phone. The phone has to be on the same home network. The code works once."
-            : !s.On ? "See this PC's temperatures, speeds and FPS on your phone while you're at home, and start its tests from there. Turn it on, then pair your phone.\r\n\r\nOnly phones you pair can connect, only from your own network, and the connection is encrypted. Nothing goes over the internet."
-            : l.Count == 0 ? "Get the app first: on your phone, open github.com/ItsJustRevo/revoscope/releases and download the file that starts with RevoScope-Phone. It needs Android 10 or newer.\r\n\r\nThen click Pair a Phone to show a code, and scan it with the app." : "Paired phones can see this PC's readings and start its tests while they're on your home network. Tests need RevoScope open or in the tray. Click a phone to remove it, or to let it change things on this PC.";
+            : !s.On ? "See this PC's temperatures, speeds and FPS on your phone while you're at home, and start its tests from there. Turn it on, then pair your phone.\r\n\r\nOnly phones you pair can connect, only from your own network, and the connection is encrypted. Nothing goes over the internet.\r\n\r\nThe phone app is a separate, free download for Android 10 or newer. Click Get the App."
+            : l.Count == 0 ? "No app on your phone yet? Click Get the App and scan the code with your phone's camera. It needs Android 10 or newer.\r\n\r\nThen click Pair a Phone and scan that code with the app." : "Paired phones can see this PC's readings and start its tests while they're on your home network. Tests need RevoScope open or in the tray. Click a phone to remove it, or to let it change things on this PC.";
         if (phoneText.Text != t) phoneText.Text = t;
     }
 }

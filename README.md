@@ -78,8 +78,8 @@ An Android app (Android 10 or newer) that shows your PC while you're at home. It
 
 **Set it up**
 
-1. Download `RevoScope-Phone-<version>.apk` from [Releases](../../releases) on your phone and open it. Android asks whether your browser may install apps. You can turn that off again afterwards.
-2. On the PC, open **Phone Access**, click **Turn On**, then **Pair a Phone**.
+1. On the PC, open **Phone Access**, click **Get the App** and scan the code with your phone's camera. Or open [Releases](../../releases) on your phone. Download `RevoScope-Phone-<version>.apk` and open it. Android asks whether your browser may install apps. You can turn that off again afterwards.
+2. On the same page, click **Turn On**, then **Pair a Phone**.
 3. In the phone app, tap **Scan code** and point the camera at the PC.
 
 If the phone can't reach the PC, check that Windows treats your home network as a **Private network** (Settings > Network & internet). The firewall rule doesn't cover public networks on purpose.

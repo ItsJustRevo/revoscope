@@ -16,7 +16,7 @@ UPDATES
   Turn the check off under Settings. The version you have is shown in the bottom right corner.
 
 PHONE APP (Android 10 or newer, optional)
-  Shows your PC on your phone while you're at home. Get RevoScope-Phone-1.35.0.apk from the release page on GitHub. On the
+  Shows your PC on your phone while you're at home. On the PC, open Phone Access and click Get the App for the download. On the
   PC, open Phone Access, click Turn On, then Pair a Phone, and scan the code with the app. It works on your home network
   only. Windows has to treat that network as private. Phones can't change anything on the PC until you click Allow Changes.
 

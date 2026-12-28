@@ -1,4 +1,4 @@
-# RevoScope
+# RevoScope™
 
 <img src="docs/icon.png" width="96" align="right" alt="RevoScope icon">
 
@@ -204,6 +204,6 @@ Session reports are kept in `Documents\RevoScope\Sessions`. A log of temperature
 
 Copyright (C) 2026 ItsJustRevo. RevoScope is free software under the [GNU General Public License, version 3](LICENSE): you can use it, read it, change it and share it. If you share a changed version, you have to share its source under the same license.
 
-The name RevoScope and its icon aren't part of that. [COPYRIGHT.txt](COPYRIGHT.txt) has the details, and an extra permission for Google's code scanner in the phone app. Versions up to 1.39.0 were released under the MIT License and keep it.
+RevoScope™ and its icon are trademarks of ItsJustRevo and aren't part of that. A changed version needs a name and an icon of its own. [COPYRIGHT.txt](COPYRIGHT.txt) has the details, and an extra permission for Google's code scanner in the phone app. Versions up to 1.39.0 were released under the MIT License and keep it.
 
 RevoScope bundles other open source projects under their own licenses, listed in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt). This project isn't affiliated with any of them.

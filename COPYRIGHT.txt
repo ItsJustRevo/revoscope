@@ -1,4 +1,4 @@
-RevoScope, for Windows and Android
+RevoScope™, for Windows and Android
 Copyright (C) 2026 ItsJustRevo
 
 This program is free software: you can redistribute it and/or modify it under the terms of the
@@ -18,6 +18,8 @@ ML Kit Terms of Service, the licensors of this Program grant you additional perm
 the resulting work.
 
 Name and icon
+
+RevoScope™ and the RevoScope icon are trademarks of ItsJustRevo.
 
 The license covers the code. It does not give you any right to use the name RevoScope or its icon
 as the name or icon of another product. If you share a changed version, please give it a name and

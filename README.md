@@ -63,6 +63,7 @@ It never changes fan speeds, voltages or clocks. It changes Windows only when yo
 - **Move to Cores**: choose which cores an app may use, and have it remembered
 - **Core Rules**: give every game the V-Cache cores or P-cores and keep background apps on the others, always or only while you play. Windows' own programs and anti-cheats are never touched, and you can list games to leave alone. Placing games is at your own risk
 - **Core Walls**: open an app, like Steam, so that it and everything it opens stay on the cores you pick, without RevoScope touching the games. At your own risk
+- **[Revo's Way](docs/revos-way.md)**: a step-by-step guide to setting up your cores for games, for Ryzen chips with two CCDs and Intel chips with P-cores and E-cores
 
 ![PC Checkup](docs/pc-checkup.png)
 

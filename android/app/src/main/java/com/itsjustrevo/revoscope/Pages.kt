@@ -58,42 +58,30 @@ abstract class Page(protected val a: MainActivity, val title: String) {
 
 /** Everything the More tab lists. */
 fun pages(a: MainActivity): List<Entry> {
-    fun e(group: String, name: String, about: String, words: String, make: () -> Page) = Entry(group, name, about, words) { a.open(make()) }
+    fun e(group: String, name: String, about: String, words: String, icon: Int, make: () -> Page) = Entry(group, name, about, words, icon) { a.open(make()) }
     return listOf(
-        e("Hardware", "CPU Cores", "How busy each core is, and its clock", "processor usage threads") { CoresPage(a) },
-        e("Hardware", "System", "What's inside this PC", "specs specifications motherboard bios windows version") { SpecsPage(a) },
-        e("Hardware", "Drivers", "Which drivers this PC uses, and how old they are", "") { ListPage(a, "Drivers", "drivers", listOf("Important" to 1, "Not Microsoft" to 2, "All" to 0)) },
-        e("Performance", "Game Reports", "FPS and stutters from your past sessions", "history sessions captures frames") { ListPage(a, "Game Reports", "reports", listOf("All" to 0, "Sessions" to 1, "Captures" to 2)) },
-        e("Performance", "Capture", "Record FPS and stutters while you play", "start stop frames game") { CapturePage(a) },
-        e("Performance", "Tweaks", "Windows' gaming settings and power plans", "game mode hdr vrr mouse balanced ultimate settings") { ListPage(a, "Tweaks", "tweaks", listOf("Settings" to 1, "Power Plans" to 2)) },
-        e("Windows", "Processes", "What's using your PC right now", "programs tasks task manager") { ProcsPage(a) },
-        e("Windows", "Services", "What Windows runs in the background", "") { ListPage(a, "Services", "svcs", listOf("All" to 0, "Running" to 1, "Not Microsoft" to 2)) },
-        e("Windows", "Startup Apps", "What starts when you sign in to Windows", "boot autostart") { ListPage(a, "Startup Apps", "boots", listOf("All" to 0, "Enabled" to 1, "Disabled" to 2)) },
-        e("Windows", "Installed Apps", "Everything installed on this PC", "programs software") { ListPage(a, "Installed Apps", "apps", listOf("All" to 0, "Desktop" to 1, "Store" to 2)) },
-        e("Windows", "Disk Cleanup", "Free up space. Your documents and saves are never touched", "temp files recycle bin shader cache delete") { ListPage(a, "Disk Cleanup", "clean", listOf()) },
-        e("Windows", "Undo Changes", "Everything changed with RevoScope, and the way back", "restore revert") { ListPage(a, "Undo Changes", "undo", listOf("All" to 0, "Can Undo" to 1)) },
-        e("Windows", "Crash History", "Blue screens and app crashes, and what they mean", "bsod errors") { ListPage(a, "Crash History", "crashes", listOf("All" to 0, "PC" to 1, "Apps" to 2)) },
-        e("Network", "Speed Test", "How fast the PC's internet connection is", "download upload ping internet") { SpeedPage(a) },
-        e("Network", "Network Health", "Router, internet, DNS and cable or Wi-Fi", "ping wifi lag") { ListPage(a, "Network Health", "health", listOf(), true) },
-        e("Network", "Connections", "Which programs are connected, and to where", "ports addresses") { ListPage(a, "Connections", "conns", listOf("Connected" to 1, "Waiting" to 2, "All" to 0), true) },
-        e("Power", "Unlock PC", "With your fingerprint, when the PC is locked", "sign in password lock screen login") { UnlockPage(a) },
-        e("Power", "Lock, Sleep, Restart, Shut Down", "Each one asks for your fingerprint", "turn off reboot power") { ListPage(a, "Power", "power", listOf()) })
+        e("Hardware", "CPU Cores", "How busy each core is, and its clock", "processor usage threads", R.drawable.go_cores) { CoresPage(a) },
+        e("Hardware", "System", "What's inside this PC", "specs specifications motherboard bios windows version", R.drawable.go_specs) { SpecsPage(a) },
+        e("Hardware", "Drivers", "Which drivers this PC uses, and how old they are", "", R.drawable.go_drivers) { ListPage(a, "Drivers", "drivers", listOf("Important" to 1, "Not Microsoft" to 2, "All" to 0)) },
+        e("Performance", "Game Reports", "FPS and stutters from your past sessions", "history sessions captures frames", R.drawable.go_reports) { ListPage(a, "Game Reports", "reports", listOf("All" to 0, "Sessions" to 1, "Captures" to 2)) },
+        e("Performance", "Capture", "Record FPS and stutters while you play", "start stop frames game", R.drawable.go_capture) { CapturePage(a) },
+        e("Performance", "Tweaks", "Windows' gaming settings and power plans", "game mode hdr vrr mouse balanced ultimate settings", R.drawable.go_tweaks) { ListPage(a, "Tweaks", "tweaks", listOf("Settings" to 1, "Power Plans" to 2)) },
+        e("Windows", "Processes", "What's using your PC right now", "programs tasks task manager", R.drawable.go_procs) { ProcsPage(a) },
+        e("Windows", "Services", "What Windows runs in the background", "", R.drawable.go_svcs) { ListPage(a, "Services", "svcs", listOf("All" to 0, "Running" to 1, "Not Microsoft" to 2)) },
+        e("Windows", "Startup Apps", "What starts when you sign in to Windows", "boot autostart", R.drawable.go_boots) { ListPage(a, "Startup Apps", "boots", listOf("All" to 0, "Enabled" to 1, "Disabled" to 2)) },
+        e("Windows", "Installed Apps", "Everything installed on this PC", "programs software", R.drawable.go_apps) { ListPage(a, "Installed Apps", "apps", listOf("All" to 0, "Desktop" to 1, "Store" to 2)) },
+        e("Windows", "Disk Cleanup", "Free up space. Your documents and saves are never touched", "temp files recycle bin shader cache delete", R.drawable.go_clean) { ListPage(a, "Disk Cleanup", "clean", listOf()) },
+        e("Windows", "Crash History", "Blue screens and app crashes, and what they mean", "bsod errors", R.drawable.go_crashes) { ListPage(a, "Crash History", "crashes", listOf("All" to 0, "PC" to 1, "Apps" to 2)) },
+        e("Network", "Speed Test", "How fast the PC's internet connection is", "download upload ping internet", R.drawable.go_speed) { SpeedPage(a) },
+        e("Network", "Network Health", "Router, internet, DNS and cable or Wi-Fi", "ping wifi lag", R.drawable.go_health) { ListPage(a, "Network Health", "health", listOf(), true) },
+        e("Network", "Connections", "Which programs are connected, and to where", "ports addresses", R.drawable.go_conns) { ListPage(a, "Connections", "conns", listOf("Connected" to 1, "Waiting" to 2, "All" to 0), true) },
+        e("RevoScope", "Undo Changes", "Everything changed with RevoScope, and the way back", "restore revert", R.drawable.go_undo) { ListPage(a, "Undo Changes", "undo", listOf("All" to 0, "Can Undo" to 1)) },
+        Entry("RevoScope", "Alerts", "Hear when something is too hot or a test ends", "notifications temperature limit settings", R.drawable.go_alerts) { a.alertsHere() },
+        Entry("RevoScope", "App Updates", "Look for a newer version of this app", "version upgrade download check settings", R.drawable.go_updates) { a.updates() },
+        e("Power", "Unlock PC", "With your fingerprint, when the PC is locked", "sign in password lock screen login", R.drawable.go_unlock) { UnlockPage(a) },
+        e("Power", "Lock, Sleep, Restart, Shut Down", "Each one asks for your fingerprint", "turn off reboot power", R.drawable.go_power) { powerPage(a) })
 }
-
-/** The list behind the More tab. */
-class MorePage(a: MainActivity) {
-    val view: View = ScrollView(a).apply {
-        val c = a.column().apply { setPadding(a.dp(16), 0, a.dp(16), a.dp(24)) }
-        pages(a).groupBy { it.group }.forEach { (name, l) ->
-            c.addView(a.label(13f, MUTED, true).apply { text = name; isAccessibilityHeading = true; setPadding(a.dp(4), a.dp(4), 0, a.dp(6)) })
-            val box = a.column().apply { background = a.box(PANEL, 16, LINE); clipToOutline = true }
-            l.forEach { e -> box.addView(a.column().apply { setPadding(a.dp(16), a.dp(10), a.dp(16), a.dp(10)); a.press(this, a.box(Color.TRANSPARENT, 0)); setOnClickListener { e.go() }; addView(a.label(16f, TEXT, true).apply { text = e.name }); addView(a.label(13f, MUTED).apply { text = e.about }) }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
-            c.addView(box, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = a.dp(14) })
-        }
-        c.addView(a.label(14f, MUTED).apply { text = "Tap any reading on Live or Sensors to see its history."; setPadding(a.dp(4), 0, a.dp(4), 0) })
-        addView(c)
-    }
-}
+fun powerPage(a: MainActivity): Page = ListPage(a, "Power", "power", listOf())
 
 class ProcsPage(a: MainActivity) : Page(a, "Processes") {
     private class P(val name: String, val cpu: Double, val gpu: Double, val mem: Double, val key: String, val no: String, val warn: String)

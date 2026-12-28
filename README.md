@@ -73,6 +73,7 @@ The setup file isn't code-signed yet, so Windows SmartScreen will probably warn 
 
 An Android app (Android 10 or newer) that shows your PC while you're at home. It's optional, and phone access is off until you turn it on.
 
+- **Live page** with temperature dials, a tile for each reading, and big FPS while you play. The screen stays on while you look at it
 - **See** live readings with history graphs, processes, CPU cores, drivers, services, installed apps, crash history, network health, connections and game reports
 - **Start** PC Checkup, Stability Test, the benchmarks, a speed test or a capture
 - **Get alerts** when the CPU or GPU runs too hot or a test ends
@@ -151,7 +152,7 @@ The code sticks to C# 5 for that reason, so please keep newer syntax out of pull
 
 ```
 RevoScope-Setup-<version>.exe /quiet [/nodriver] [/noshortcut]
-"C:\Program Files\RevoScope\Setup.exe" /uninstall /quiet [/removedriver]
+"C:\Program Files\RevoScope\Setup.exe" /uninstall /quiet [/removedriver] [/removesettings]
 ```
 
 Exit codes: 0 done, 3010 restart needed, 1602 cancelled, 1603 failed.

@@ -19,7 +19,7 @@ using System.Windows.Forms;
 using System.Windows.Forms.Integration;
 using Microsoft.Win32;
 
-[assembly: AssemblyVersion("1.38.0.0")]
+[assembly: AssemblyVersion("1.39.0.0")]
 [assembly: AssemblyTitle("RevoScope")]
 [assembly: AssemblyProduct("RevoScope")]
 
@@ -232,7 +232,7 @@ partial class Form1 : Form
     readonly Grid grid = new Grid();
     readonly Graph[] graphs = { new Graph(), new Graph { Tint = Color.FromArgb(178, 144, 246) } };   // left: anything but GPU, right: GPU
     readonly TableLayoutPanel graphPanel = new TableLayoutPanel(); readonly Pick rateBox = new Pick(), spanBox = new Pick(); readonly Hist hist = new Hist();
-    readonly System.Windows.Forms.Timer tick = new System.Windows.Forms.Timer(), anim = new System.Windows.Forms.Timer(); volatile int rate = 500; volatile bool showing; bool still;
+    readonly System.Windows.Forms.Timer tick = new System.Windows.Forms.Timer(), anim = new System.Windows.Forms.Timer(); volatile int rate = 500; volatile bool showing; bool still, drawn;
     readonly TextBox find = new TextBox();
     readonly CheckBox hide = new CheckBox(); readonly ContextMenuStrip optionMenu = new ContextMenuStrip(); bool quit;
     readonly Label status = new Label(), message = new Label();
@@ -305,7 +305,7 @@ partial class Form1 : Form
         BuildPages(); BuildNet(); StyleSpecs();
         graphPanel.Dock = DockStyle.Bottom; graphPanel.Height = Skin.S(172); graphPanel.ColumnCount = 2; graphPanel.RowCount = 1; graphPanel.Padding = new Padding(Skin.S(6), Skin.S(6), Skin.S(6), 0);
         for (int i = 0; i < 2; i++) { graphPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50)); graphs[i].Data = hist; graphPanel.Controls.Add(new ElementHost { Dock = DockStyle.Fill, Margin = new Padding(Skin.S(3)), BackColor = Skin.Panel, AccessibleName = i == 0 ? "Left graph" : "Right graph", Child = graphs[i] }, i, 0); }
-        anim.Interval = 100; anim.Tick += delegate { showing = Visible && WindowState != FormWindowState.Minimized; Beat.Calm = still && TestMode == 0 && game != null && GameFinder.WindowOf(game.Pid) != IntPtr.Zero; foreach (Graph q in graphs) q.Live = showing && view == 0; if (cpuView != null) cpuView.Live = showing && view == 1; gpuView.Live = showing && view == 3; NetLive(); if (live.Model != null) for (int i = 0; i < styles.Length; i++) styles[i].Live = showing && view == 6 && i == Skin.Style && snap != null; if (++beat % 4 == 0) OverlayTick(); }; anim.Start();
+        anim.Interval = 100; anim.Tick += delegate { showing = Visible && WindowState != FormWindowState.Minimized; drawn = showing && (TestMode != 0 || Sight.Seen(Handle)); Beat.Calm = still && TestMode == 0 && game != null && GameFinder.WindowOf(game.Pid) != IntPtr.Zero; foreach (Graph q in graphs) q.Live = drawn && view == 0; if (cpuView != null) cpuView.Live = drawn && view == 1; gpuView.Live = drawn && view == 3; NetLive(); if (live.Model != null) for (int i = 0; i < styles.Length; i++) styles[i].Live = drawn && view == 6 && i == Skin.Style && snap != null; if (++beat % 4 == 0) OverlayTick(); }; anim.Start();
         status.Dock = DockStyle.Bottom; status.Height = Skin.S(26); status.ForeColor = Skin.Muted; status.TextAlign = ContentAlignment.MiddleLeft; status.Padding = new Padding(Skin.S(8), 0, 0, 0);
 
         offline.Dock = DockStyle.Fill; offline.BackColor = Skin.Back;
@@ -622,6 +622,7 @@ partial class Form1 : Form
         catch { message.Text = "The service wasn't started."; }
     }
 
+    public static void StartAgain() { if (Setting("StartAgain", 0) == 0) return; Remember("StartAgain", 0); SetAutoStart(true); }   // it started with Windows before it was uninstalled
     static bool AutoStart() { using (RegistryKey k = Registry.CurrentUser.OpenSubKey(RunKey)) return k != null && k.GetValue(RunName) != null; }
     static void SetAutoStart(bool on) { using (RegistryKey k = Registry.CurrentUser.CreateSubKey(RunKey)) { if (on) k.SetValue(RunName, "\"" + Application.ExecutablePath + "\"" + (Setting("StartHidden", 1) == 1 ? " --tray" : "")); else k.DeleteValue(RunName, false); } }
 }
@@ -638,6 +639,7 @@ static class App
         if (args.Length >= 2 && args[0] == "--wall") { Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false); return Walls.Open(args[1], args.Contains("--start")); }
         if (args.Length >= 5 && args[0] == "--steady") return Work.Run(args);
         if (args.Length == 2 && args[0] == "--after") { int rc = 0; Thread t = new Thread(delegate() { rc = Profiles.Guard(args[1]); }); t.SetApartmentState(ApartmentState.STA); t.Start(); t.Join(); return rc; }
+        if (args.Length == 1 && args[0] == "--walls-rest") { Walls.Rest(); return 0; }
         if (args.Length == 1 && args[0] == "--walls-off") { Walls.DropAll(); return 0; }
         if (args.Length == 5 && args[0] == "--rtss") return Rtss.Elevated(args[1], args[2], args[3], args[4]);
         if (args.Length == 2 && args[0] == "--plan") return Pins.Save(args[1]);
@@ -662,7 +664,7 @@ static class App
         using (EventWaitHandle show = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\PCSensorHubShow"))
         {
             if (!first) { show.Set(); return; }
-            Form1 f = new Form1(args.Contains("--tray"));
+            Walls.Wake(); Form1.StartAgain(); Form1 f = new Form1(args.Contains("--tray"));
             new Thread(delegate() { while (true) { show.WaitOne(); try { f.BeginInvoke((Action)f.Reveal); } catch { return; } } }) { IsBackground = true }.Start();
             Application.Run(f);
             GC.KeepAlive(m);

@@ -166,7 +166,9 @@ class Reader(private val c: Context, private var pc: Pc, private val tell: (PcSt
                     var fresh = System.nanoTime()
                     var last: Snap? = null
                     var looked = 0L
+                    var next = System.nanoTime()
                     while (!done) {
+                        next = maxOf(next + 500_000_000L, System.nanoTime() + 100_000_000L)   // an even beat, however long the answers take
                         try {
                             val a = k.ask(JSONObject().put("op", "read").put("since", since))
                             val d = a.optJSONObject("data")
@@ -175,7 +177,7 @@ class Reader(private val c: Context, private var pc: Pc, private val tell: (PcSt
                             else a.optJSONObject("frames")?.let { f -> last?.let { x -> tell(PcState.LIVE, Snap(x.hardware, f)) } }   // only the FPS is new
                         } catch (e: Refused) { tell(PcState.SENSORS, null) }
                         if (System.nanoTime() - looked > 1_900_000_000L) watch?.let { looked = System.nanoTime(); askOne(k, it) }
-                        orders.poll(500, TimeUnit.MILLISECONDS)?.let { q -> askOne(k, q) }
+                        orders.poll(maxOf(0L, next - System.nanoTime()), TimeUnit.NANOSECONDS)?.let { q -> askOne(k, q) }
                     }
                 }
             }

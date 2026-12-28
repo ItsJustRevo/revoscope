@@ -149,4 +149,4 @@ class SearchPage(a: MainActivity, private val entries: List<Entry>, private val 
 }
 
 /** Something you can open, from More or from the search. */
-class Entry(val group: String, val name: String, val about: String, val words: String, val go: () -> Unit)
+class Entry(val group: String, val name: String, val about: String, val words: String, val icon: Int = 0, val go: () -> Unit)

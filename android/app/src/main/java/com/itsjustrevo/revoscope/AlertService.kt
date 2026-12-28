@@ -52,7 +52,8 @@ class AlertService : Service() {
     }
 
     override fun onStartCommand(i: Intent?, flags: Int, id: Int): Int {
-        startForeground(1, waiting("Looking for your PC"), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+        said = "Looking for your PC"   // so that Connected is written again after a restart
+        startForeground(1, waiting(said), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
         worker?.finish()
         val pc = Pc.load(this); val s = AlertSettings.load(this)
         if (pc == null || !s.on) { stopSelf(); return START_NOT_STICKY }
@@ -65,7 +66,7 @@ class AlertService : Service() {
     private fun open() = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE)
     private fun note(channel: String, title: String, text: String) = Notification.Builder(this, channel).setSmallIcon(R.drawable.note).setColor(ACCENT).setContentTitle(title).setContentText(text).setStyle(Notification.BigTextStyle().bigText(text)).setContentIntent(open())
     private fun waiting(t: String): Notification = note("watch", "RevoScope alerts are on", t).setOngoing(true).build()
-    private var said = ""
+    @Volatile private var said = ""
     private fun say(t: String) { if (t != said) { said = t; notes.notify(1, waiting(t)) } }
 
     private inner class Worker(private var pc: Pc, private val s: AlertSettings) : Thread("alerts") {

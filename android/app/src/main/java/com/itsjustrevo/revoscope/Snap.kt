@@ -32,12 +32,15 @@ class Hw(val name: String, val type: String, val id: String, val readings: List<
 }
 
 /** heat: 0 fine, 1 warm, 2 hot */
-class Stat(val name: String, val value: String, val heat: Int = 0, val reading: Reading? = null)
+class Stat(val name: String, val value: String, val heat: Int = 0, val reading: Reading? = null, full: Double? = null) {
+    /** How full its bar is: of 100 for loads and temperatures, else of the total or the highest value seen. */
+    val part: Float? = reading?.value?.let { v -> (full ?: if (reading.type == "Load" || reading.type == "Temperature") 100.0 else reading.max)?.takeIf { it > 0 }?.let { (v / it).toFloat().coerceIn(0f, 1f) } }
+}
 class Card(val title: String, val about: String, val stats: List<Stat>, val rows: Boolean = false)
 
 class Snap(val hardware: List<Hw>, private val frames: JSONObject?) {
     private fun heat(r: Reading?, warm: Int, hot: Int): Int { val v = r?.value ?: return 0; return if (v >= hot) 2 else if (v >= warm) 1 else 0 }
-    private fun MutableList<Stat>.put(name: String, r: Reading?, heat: Int = 0) { if (r != null) add(Stat(name, r.text(), heat, r)) }
+    private fun MutableList<Stat>.put(name: String, r: Reading?, heat: Int = 0, full: Double? = null) { if (r != null) add(Stat(name, r.text(), heat, r, full)) }
 
     fun find(id: String): Reading? {
         if (id == "fps") return frames?.takeIf { !it.isNull("fps") }?.let { Reading("FPS", "Frames", "fps", it.optDouble("fps"), null, null, null) }
@@ -69,14 +72,14 @@ class Snap(val hardware: List<Hw>, private val frames: JSONObject?) {
             val t = h.pick("Temperature", "GPU Core", "GPU"); val spot = h.pick("Temperature", "Hot Spot")
             out += Card("GPU", h.name, buildList {
                 put("Temperature", t, heat(t, 80, 90)); put("Load", h.pick("Load", "GPU Core")); put("Power", h.pick("Power", "Package", "GPU Core"))
-                put("Clock", h.pick("Clock", "GPU Core")); put("Hot spot", spot, heat(spot, 95, 105)); put("Memory used", h.pick("SmallData", "GPU Memory Used"))
+                put("Clock", h.pick("Clock", "GPU Core")); put("Hot spot", spot, heat(spot, 95, 105)); put("Memory used", h.pick("SmallData", "GPU Memory Used"), 0, h.pick("SmallData", "GPU Memory Total")?.value)
             })
         }
         hardware.firstOrNull { it.id == "/ram" }?.let { h ->
             val used = h.pick("Data", "Used"); val free = h.pick("Data", "Available")
             val stick = hardware.filter { it.id.startsWith("/memory/dimm") }.mapNotNull { it.pick("Temperature", "DIMM") }.maxByOrNull { it.value!! }
             val total = if (used != null && free != null) Reading.f(0, used.value!! + free.value!!) + " GB" else ""
-            out += Card("Memory", total, buildList { put("In use", h.pick("Load", "Memory")); put("Used", used); put("Hottest stick", stick, heat(stick, 70, 85)) })
+            out += Card("Memory", total, buildList { put("In use", h.pick("Load", "Memory")); put("Used", used, 0, free?.value?.let { f -> used?.value?.plus(f) }); put("Hottest stick", stick, heat(stick, 70, 85)) })
         }
         val drives = hardware.filter { it.type == "Storage" }.mapNotNull { h -> h.readings.firstOrNull { it.type == "Temperature" && it.value != null && !it.label.contains("Warning") && !it.label.contains("Critical") }?.let { Stat(h.name, it.text(), heat(it, 65, 75), it) } }
         if (drives.isNotEmpty()) out += Card("Drives", "", drives, true)

@@ -38,7 +38,7 @@ partial class Form1
         netHost.Visible = v == 7; healthHost.Visible = v == 8; scoreHost.Visible = v == 9; runSpeed.Visible = siteBox.Visible = v == 7; runScore.Visible = copyScore.Visible = runWei.Visible = v == 9; copyScore.ForeColor = bench.Result != null ? Skin.Text : Skin.Muted; if (v == 7) spanBox.Visible = true;
         if (!speed.Running) netView.Note = ""; if (!bench.Running) scoreView.Note = "";
     }
-    void NetLive() { netView.Live = showing && view == 7; healthView.Live = showing && view == 8; scoreView.Live = showing && view == 9; }
+    void NetLive() { netView.Live = drawn && view == 7; healthView.Live = drawn && view == 8; scoreView.Live = drawn && view == 9; }
 
     public void RunSpeed()
     {

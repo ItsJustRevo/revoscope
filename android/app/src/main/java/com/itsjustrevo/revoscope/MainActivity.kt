@@ -51,6 +51,7 @@ class MainActivity : Activity() {
     private var snap: Snap? = null
     private var shown = false
     private var busy = false
+    private var linked = false
     private var tab = 0
 
     private lateinit var body: FrameLayout
@@ -58,6 +59,8 @@ class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var menu: TextView
     private lateinit var tabs: LinearLayout
+    private lateinit var root: LinearLayout
+    private val edge = IntArray(4)
     private lateinit var note: TextView
     private lateinit var news: TextView
     private lateinit var lockBar: TextView
@@ -78,6 +81,7 @@ class MainActivity : Activity() {
     internal fun dp(n: Int) = (n * resources.displayMetrics.density + 0.5f).toInt()
     internal fun label(size: Float, color: Int, bold: Boolean = false) = TextView(this).apply { textSize = size; setTextColor(color); if (bold) typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL) }
     internal fun box(color: Int, radius: Int, line: Int = 0) = GradientDrawable().apply { setColor(color); cornerRadius = dp(radius).toFloat(); if (line != 0) setStroke(dp(1), line) }
+    internal fun wide() = resources.configuration.run { screenWidthDp > screenHeightDp }
     internal fun column() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
     internal fun row() = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
     internal fun press(v: View, back: GradientDrawable) { v.background = RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), back, box(Color.WHITE, 12)); v.isClickable = true; v.isFocusable = true }
@@ -86,14 +90,14 @@ class MainActivity : Activity() {
         super.onCreate(state)
         tab = state?.getInt("tab") ?: 0
         pc = Pc.load(this)
-        val root = column()
-        root.setOnApplyWindowInsetsListener { v, i ->
-            if (Build.VERSION.SDK_INT >= 30) { val b = i.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime()); v.setPadding(b.left, b.top, b.right, b.bottom) }
-            else @Suppress("DEPRECATION") v.setPadding(i.systemWindowInsetLeft, i.systemWindowInsetTop, i.systemWindowInsetRight, i.systemWindowInsetBottom)
-            i
+        root = column()
+        root.setOnApplyWindowInsetsListener { _, i ->
+            if (Build.VERSION.SDK_INT >= 30) { val b = i.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime()); edge[0] = b.left; edge[1] = b.top; edge[2] = b.right; edge[3] = b.bottom }
+            else { @Suppress("DEPRECATION") val b = intArrayOf(i.systemWindowInsetLeft, i.systemWindowInsetTop, i.systemWindowInsetRight, i.systemWindowInsetBottom); b.copyInto(edge) }
+            edges(); i
         }
 
-        val head = row().apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(8), dp(12), dp(8), dp(8)) }
+        val head = row().apply { gravity = Gravity.CENTER_VERTICAL; if (wide()) setPadding(dp(8), 0, dp(8), dp(4)) else setPadding(dp(8), dp(12), dp(8), dp(8)) }
         back = label(26f, TEXT).apply { text = "\u2039"; gravity = Gravity.CENTER; contentDescription = "Back"; press(this, box(Color.TRANSPARENT, 12)); setOnClickListener { close() } }
         head.addView(back, LinearLayout.LayoutParams(dp(48), dp(48)))
         val names = column().apply { setPadding(dp(12), 0, 0, 0) }
@@ -107,11 +111,14 @@ class MainActivity : Activity() {
         head.addView(menu, LinearLayout.LayoutParams(dp(48), dp(48)))
         root.addView(head)
 
-        tabs = row().apply { setPadding(dp(16), 0, dp(16), dp(8)) }
-        listOf("Live", "Sensors", "Tests", "More").forEachIndexed { i, t ->
-            tabs.addView(label(15f, TEXT, true).apply { text = t; gravity = Gravity.CENTER; setOnClickListener { tab = i; draw() } }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { if (i > 0) marginStart = dp(8) })
+        tabs = row().apply { setBackgroundColor(PANEL) }
+        listOf("Live" to R.drawable.tab_live, "Sensors" to R.drawable.tab_sensors, "Tests" to R.drawable.tab_tests, "More" to R.drawable.tab_more).forEachIndexed { i, (t, icon) ->
+            tabs.addView((if (wide()) row() else column()).apply {
+                gravity = Gravity.CENTER; press(this, box(Color.TRANSPARENT, 12)); setOnClickListener { if (tab != i) { tab = i; draw(); slide(tabView(), 0) } }
+                addView(ImageView(this@MainActivity).apply { setImageResource(icon) }, LinearLayout.LayoutParams(dp(24), dp(24)))
+                addView(label(13f, MUTED, true).apply { text = t; maxLines = 1; if (wide()) setPadding(dp(8), 0, 0, 0) else setPadding(0, dp(3), 0, 0) }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+            }, LinearLayout.LayoutParams(0, dp(if (wide()) 48 else 58), 1f))
         }
-        root.addView(tabs)
         note = label(15f, TEXT).apply { background = box(PANEL, 12, ACCENT); setPadding(dp(16), dp(12), dp(16), dp(12)); accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
         root.addView(note, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { setMargins(dp(16), 0, dp(16), dp(8)) })
 
@@ -121,20 +128,21 @@ class MainActivity : Activity() {
         lockBar = label(17f, 0xFF1B1206.toInt(), true).apply { gravity = Gravity.CENTER; press(this, box(ACCENT, 12)); setOnClickListener { if (lockState == "setup") open(UnlockPage(this@MainActivity)) else locker { l, p -> l.unlock(p) { reask() } } } }
         root.addView(lockBar, LinearLayout.LayoutParams(MATCH_PARENT, dp(56)).apply { setMargins(dp(16), 0, dp(16), dp(8)) })
 
-        live = LivePage(); sensors = SensorPage(); tests = TestsPage(this) { reader?.order(it) }; more = MorePage(this); holder = FrameLayout(this); welcome = welcomePage()
+        live = LivePage(this); sensors = SensorPage(); tests = TestsPage(this) { reader?.order(it) }; more = MorePage(this); holder = FrameLayout(this); welcome = welcomePage()
         body = FrameLayout(this)
         for (v in listOf(live.view, sensors.view, tests.view, more.view, holder, welcome)) body.addView(v, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        root.addView(body, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        root.addView(body, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f)); root.addView(tabs)
         setContentView(root)
-        keepOn(getPreferences(MODE_PRIVATE).getBoolean("on", false))
         draw()
         if (state == null) wanted(intent)
     }
+    /** Keeps clear of the phone's own bars. The tabs run down to the edge of the screen. */
+    private fun edges() { val on = tabs.visibility == View.VISIBLE; root.setPadding(edge[0], edge[1], edge[2], if (on) 0 else edge[3]); tabs.setPadding(dp(8), if (wide()) 0 else dp(4), dp(8), (if (wide()) 0 else dp(4)) + if (on) edge[3] else 0) }
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); wanted(i) }
     private fun wanted(i: Intent?) { if (i?.getBooleanExtra("updates", false) == true) updates() }
 
     // ---- updates of this app
-    private fun updates() { if (sub !is UpdatePage) open(UpdatePage(this)) }
+    internal fun updates() { if (sub !is UpdatePage) open(UpdatePage(this)) }
     private fun lookForUpdates() {
         Updates.opened(this)
         Updates.seen = { (sub as? UpdatePage)?.draw(); offer() }; Updates.seen?.invoke(); Updates.match(this)
@@ -158,6 +166,7 @@ class MainActivity : Activity() {
 
     private fun got(s: PcState, x: Snap?) {
         if (x != null) { snap = x; pc = Pc.load(this) ?: pc }
+        if (linked != (s == PcState.LIVE)) { linked = !linked; awake() }
         status.text = when (s) { PcState.LIVE -> "Live"; PcState.CONNECTING -> "Connecting..."; PcState.REMOVED -> "Not paired anymore"; PcState.SENSORS -> "No new readings"; PcState.LOST -> "Not connected" }
         status.setTextColor(if (s == PcState.LIVE) GOOD else MUTED)
         note.text = when (s) {
@@ -182,16 +191,18 @@ class MainActivity : Activity() {
     private val lock by lazy { Locker(this, changer) }
     internal fun locker(go: (Locker, Pc) -> Unit) { pc?.let { go(lock, it) } }
     private fun lockSeen(o: JSONObject?) { lockState = when (o?.optString("unlock")) { "setup" -> "setup"; "on" -> if (o.optBoolean("locked")) "locked" else ""; else -> "" }; offerLock() }
-    private fun offerLock() { lockBar.visibility = if (pc != null && sub == null && tab != 2 && lockState != "") View.VISIBLE else View.GONE; val t = if (lockState == "setup") "Set Up Unlock PC" else "Unlock PC"; if (lockBar.text.toString() != t) lockBar.text = t }
+    private fun offerLock() { more.locked(lockState); lockBar.visibility = if (pc != null && sub == null && tab < 2 && lockState != "") View.VISIBLE else View.GONE; val t = if (lockState == "setup") "Set Up Unlock PC" else "Unlock PC"; if (lockBar.text.toString() != t) lockBar.text = t }
     internal fun order(q: JSONObject) { reader?.order(q) }
     private fun search() {
         fun test(name: String, about: String, words: String) = Entry("Tests", name, about, words) { tab = 2; close() }
-        open(SearchPage(this, pages(this) + listOf(test("PC Checkup", "Finds speed this PC is losing", "test"), test("Performance Score", "How fast this PC is", "test benchmark"), test("Windows Score", "Windows' own test", "winsat experience index benchmark"), test("Stability Test", "Finds a core that makes mistakes", "test stress curve optimizer"),
-            Entry("Settings", "Alerts", "Hear when something is too hot or a test ends", "notifications temperature limit") { close(); alerts() }, Entry("Settings", "App Updates", "Look for a newer version of this app", "version upgrade download check") { updates() })) { r, about -> history(r, about) })
+        open(SearchPage(this, pages(this) + listOf(test("PC Checkup", "Finds speed this PC is losing", "test"), test("Performance Score", "How fast this PC is", "test benchmark"), test("Windows Score", "Windows' own test", "winsat experience index benchmark"), test("Stability Test", "Finds a core that makes mistakes", "test stress curve optimizer"))) { r, about -> history(r, about) })
     }
-    internal fun open(p: Page) { sub?.closed(); sub = p; holder.removeAllViews(); holder.addView(p.view); draw(); snap?.let { p.snap(it) } }
-    private fun close() { sub?.closed(); sub = null; holder.removeAllViews(); draw() }
-    private fun history(r: Reading?, about: String) { if (r != null && r.value != null) open(GraphPage(this, r, about)) }
+    internal fun open(p: Page) { sub?.closed(); sub = p; holder.removeAllViews(); holder.addView(p.view); draw(); slide(holder, 1); snap?.let { p.snap(it) } }
+    private fun close() { sub?.closed(); sub = null; holder.removeAllViews(); draw(); slide(tabView(), -1) }
+    private fun tabView() = listOf(live.view, sensors.view, tests.view, more.view)[tab]
+    /** Pages come in from the right, and the page under them comes back from the left. 0 only fades, for the tabs. */
+    private fun slide(v: View, from: Int) { v.animate().cancel(); v.alpha = 0f; v.translationX = dp(40).toFloat() * from; v.animate().alpha(1f).translationX(0f).setDuration(if (from == 0) 120 else 200).start() }
+    internal fun history(r: Reading?, about: String) { if (r != null && r.value != null) open(GraphPage(this, r, about)) }
     @android.annotation.SuppressLint("GestureBackNavigation")   // Android 13 and later use catchBack below
     @Deprecated("Used before Android 13") override fun onBackPressed() { if (sub != null) close() else @Suppress("DEPRECATION") super.onBackPressed() }
     private fun catchBack(on: Boolean) {   // only while a page is open, so the phone's own way out of the app stays as it is
@@ -207,13 +218,13 @@ class MainActivity : Activity() {
         val top = on && sub == null
         name.text = sub?.title ?: pc?.name ?: "RevoScope"; back.visibility = if (sub != null) View.VISIBLE else View.GONE; catchBack(sub != null)
         if (!on) { note.visibility = View.GONE; body.alpha = 1f } else if (sub is UpdatePage) body.alpha = 1f
-        offer(); offerLock()
+        offer(); offerLock(); awake()
         status.visibility = if (on) View.VISIBLE else View.GONE
         menu.visibility = if (on) View.VISIBLE else View.GONE
         seek.visibility = if (on && sub !is SearchPage) View.VISIBLE else View.GONE
-        tabs.visibility = if (top) View.VISIBLE else View.GONE
+        tabs.visibility = if (top) View.VISIBLE else View.GONE; edges()
         if (note.text.isEmpty()) note.visibility = View.GONE
-        for (i in 0 until tabs.childCount) (tabs.getChildAt(i) as TextView).apply { val me = i == tab; isSelected = me; press(this, box(if (me) 0xFF4A3218.toInt() else PANEL, 12, if (me) ACCENT else LINE)) }
+        for (i in 0 until tabs.childCount) (tabs.getChildAt(i) as LinearLayout).apply { val me = i == tab; isSelected = me; val c = if (me) ACCENT else MUTED; (getChildAt(0) as ImageView).imageTintList = ColorStateList.valueOf(c); (getChildAt(1) as TextView).setTextColor(c) }
         welcome.visibility = if (on || sub != null) View.GONE else View.VISIBLE
         holder.visibility = if (sub != null) View.VISIBLE else View.GONE
         more.view.visibility = if (top && tab == 3) View.VISIBLE else View.GONE
@@ -266,17 +277,23 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun keepOn(on: Boolean) { if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+    /** The screen stays on in Live while the PC answers, and on every page if chosen in the menu. */
+    private fun awake() {
+        val p = getPreferences(MODE_PRIVATE)
+        if (p.getBoolean("on", false) || linked && pc != null && tab == 0 && sub == null && p.getBoolean("onLive", true)) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
 
     private fun options() {
-        val p = getPreferences(MODE_PRIVATE); val on = p.getBoolean("on", false)
+        val p = getPreferences(MODE_PRIVATE); val on = p.getBoolean("on", false); val onLive = p.getBoolean("onLive", true)
         PopupMenu(this, menu, Gravity.END).apply {
-            getMenu().add(0, 1, 0, "Keep screen on").apply { isCheckable = true; isChecked = on }
-            getMenu().add(0, 3, 1, "Alerts")
-            getMenu().add(0, 4, 2, "App updates")
-            getMenu().add(0, 2, 3, "Pair again")
+            getMenu().add(0, 5, 0, "Keep screen on in Live").apply { isCheckable = true; isChecked = on || onLive; isEnabled = !on }
+            getMenu().add(0, 1, 1, "Keep screen on everywhere").apply { isCheckable = true; isChecked = on }
+            getMenu().add(0, 3, 2, "Alerts")
+            getMenu().add(0, 4, 3, "App updates")
+            getMenu().add(0, 2, 4, "Pair again")
             setOnMenuItemClickListener {
-                if (it.itemId == 1) { p.edit().putBoolean("on", !on).apply(); keepOn(!on) }
+                if (it.itemId == 1) { p.edit().putBoolean("on", !on).apply(); awake() }
+                else if (it.itemId == 5) { p.edit().putBoolean("onLive", !onLive).apply(); awake() }
                 else if (it.itemId == 3) alerts()
                 else if (it.itemId == 4) updates()
                 else AlertDialog.Builder(this@MainActivity).setTitle("Pair again?").setMessage("This phone forgets ${pc?.name} until you scan a new code.")
@@ -288,6 +305,7 @@ class MainActivity : Activity() {
     }
 
     // ---- alerts
+    internal fun alertsHere() { if (sub != null) close(); alerts() }
     private fun alerts() {
         val now = AlertSettings.load(this)
         var cpu = now.cpu; var gpu = now.gpu
@@ -323,49 +341,6 @@ class MainActivity : Activity() {
     }
 
     companion object { @Volatile var watchingTests = false }
-
-    // ---- live readings. The views stay while the same things are shown, only their texts change
-    inner class LivePage {
-        private val list = column().apply { setPadding(dp(16), 0, dp(16), dp(24)) }
-        val view = ScrollView(this@MainActivity).apply { addView(list) }
-        private var shape = ""
-        private val values = mutableListOf<Pair<TextView, TextView>>()
-        private var stats = listOf<Pair<String, Stat>>()
-        private fun tap(v: View, i: Int) { press(v, box(Color.TRANSPARENT, 8)); v.setOnClickListener { stats.getOrNull(i)?.let { (c, s) -> history(s.reading, c) } } }
-
-        fun show(cards: List<Card>) {
-            stats = cards.flatMap { c -> c.stats.map { (if (c.about == "" || c.title == "Memory") c.title else c.about) to it } }
-            val s = cards.joinToString("|") { c -> c.title + c.about + c.stats.joinToString(",") { it.name + (it.reading != null) } }
-            if (s != shape) { shape = s; list.removeAllViews(); values.clear(); cards.forEach { build(it) } }
-            cards.flatMap { it.stats }.forEachIndexed { i, x ->
-                val (n, v) = values[i]
-                val title = x.name + when (x.heat) { 2 -> " (hot)"; 1 -> " (warm)"; else -> "" }
-                if (n.text.toString() != title) n.text = title
-                if (v.text.toString() != x.value) v.text = x.value
-                v.setTextColor(when (x.heat) { 2 -> HOT; 1 -> ACCENT; else -> TEXT })
-            }
-        }
-
-        private fun build(c: Card) {
-            val box = column().apply { background = box(PANEL, 16, LINE); setPadding(dp(16), dp(14), dp(16), dp(14)) }
-            box.addView(row().apply {
-                gravity = Gravity.CENTER_VERTICAL
-                addView(label(17f, TEXT, true).apply { text = c.title })
-                addView(label(13f, MUTED).apply { text = c.about; maxLines = 1; ellipsize = TextUtils.TruncateAt.END; gravity = Gravity.END }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = dp(12) })
-            })
-            if (c.rows) c.stats.forEach {
-                val n = label(15f, MUTED).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }; val v = label(16f, TEXT, true).apply { fontFeatureSettings = "tnum" }
-                box.addView(row().apply { setPadding(0, dp(8), 0, 0); addView(n, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)); addView(v); minimumHeight = dp(40); gravity = Gravity.CENTER_VERTICAL; setPadding(0, 0, 0, 0); if (it.reading != null) tap(this, values.size) }); values += n to v
-            }
-            else c.stats.chunked(2).forEach { pair ->
-                box.addView(row().apply {
-                    setPadding(0, dp(12), 0, 0)
-                    for (i in 0..1) addView(column().apply { if (i < pair.size) { val n = label(13f, MUTED); val v = label(24f, TEXT, true).apply { fontFeatureSettings = "tnum"; maxLines = 1 }; addView(n); addView(v); if (pair[i].reading != null) tap(this, values.size); values += n to v } }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-                })
-            }
-            list.addView(box, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(12) })
-        }
-    }
 
     // ---- every sensor
     inner class SensorPage {

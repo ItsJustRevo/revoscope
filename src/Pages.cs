@@ -297,7 +297,7 @@ partial class Form1
         if (on) { if (!overlay.Visible) overlay.Show(); if (!overlay.Dragging) overlay.Guide = look; overlay.Movable = look || overlay.Dragging || Elsewhere(g); overlay.Place(g == null ? IntPtr.Zero : g.Window, overlayPos, overlayAt); } else if (overlay.Visible) overlay.Hide();
     }
 
-    protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); SetKeys(); }
+    protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); SetKeys(); Sight.Hook(Handle); }
     protected override void OnHandleDestroyed(EventArgs e) { HotKey.Clear(Handle, 1); HotKey.Clear(Handle, 2); base.OnHandleDestroyed(e); }
     // Radeon Software's own recording can fill up and keep every program from counting frames. Never cleared without a click.
     readonly Button radeonFix = new Button(); bool radeonOn, radeonTold;
@@ -319,7 +319,7 @@ partial class Form1
         });
     }
 
-    protected override void WndProc(ref Message m) { if (m.Msg == 0x312) { if (m.WParam == (IntPtr)2) ToggleCapture(); else { overlayOff = !overlayOff; OverlayTick(); } } base.WndProc(ref m); }
+    protected override void WndProc(ref Message m) { Sight.Power(m); if (m.Msg == 0x312) { if (m.WParam == (IntPtr)2) ToggleCapture(); else { overlayOff = !overlayOff; OverlayTick(); } } base.WndProc(ref m); }
 
     // ---- alerts
     void Tell(string key, string title, string text)

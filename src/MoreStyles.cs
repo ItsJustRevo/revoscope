@@ -37,7 +37,7 @@ class CityView : LiveView
             double gx = z.Width * 0.77 + 26, gw = Math.Min(150, z.Width - gx - m), gh = ground - sky - 22; gx += (z.Width - m - gx - gw) / 2; int gc = Math.Max(4, (int)(gw / 12)), gr = Math.Max(5, (int)(gh / 12)); gpu = new Tower { Cols = gc, Rows = gr, R = new Rect(gx, ground - gh, gw, gh) }; Body(d, gpu, Big); d.DrawRectangle(Solid(96, 100, 140), null, new Rect(gx + gw / 2 - 1.5, ground - gh - 20, 3, 18));
             d.DrawRectangle(Down(DC.FromArgb(14, 17, 32), DC.FromArgb(9, 11, 22)), null, new Rect(0, ground, z.Width, h - ground)); d.DrawRectangle(Solid(24, 28, 46), null, new Rect(0, road - 13, z.Width, 26)); Pen dash = new Pen(Solid(92, 98, 130), 1.4) { DashStyle = new DashStyle(new double[] { 9, 9 }, 0) }; dash.Freeze(); d.DrawLine(dash, new Point(0, road), new Point(z.Width, road));
         }
-        using (DrawingContext d = Layer()) { } lights = Last; using (DrawingContext d = Layer()) { } cars = Last;
+        Still(Last); using (DrawingContext d = Layer()) { } lights = Last; Still(lights); using (DrawingContext d = Layer()) { } cars = Last;   // the town and its lights are kept as pictures, only the cars are drawn with every frame
         using (DrawingContext d = Layer())
         {
             Put(d, Cpu[1], m, 26, 14 * q + 1, Muted, true, 0); Put(d, Cpu[0], m, 26 + 60 * q, 58 * q, Text, true, 0); Put(d, Cpu[2], m, 26 + 84 * q, 14 * q + 1, Muted, false, 0); double r = z.Width - m;
@@ -53,14 +53,17 @@ class CityView : LiveView
     protected override void Tick(double dt) { time += dt; Paint(dt); }
     void Paint(double dt)
     {
-        if (lights == null || towers == null) return; double[] goal = towers.Select(t => t.Core.Use).Concat(new[] { D.GpuUse }).ToArray(); bool moved = Glide(ref aim, ref shown, goal, dt, 8);
-        if (moved || dt <= 0) using (DrawingContext d = lights.RenderOpen())
+        if (lights == null || towers == null) return; double[] goal = towers.Select(t => t.Core.Use).Concat(new[] { D.GpuUse }).ToArray(); Glide(ref aim, ref shown, goal, dt, 8); int[] now = shown.Select((v, i) => { Tower t = i == towers.Count ? gpu : towers[i]; int all = t.Cols * t.Rows; return Math.Min(all, (int)Math.Ceiling(v / 100 * all)); }).ToArray(); bool change = dt <= 0 || lit == null || !lit.SequenceEqual(now); lit = now;
+        if (change) using (DrawingContext d = lights.RenderOpen())
+        {
+            d.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, wide, ground));   // keeps the picture the same size and on whole pixels
             for (int g = 0; g <= Model.Clusters.Count; g++)
             {
                 bool big = g == Model.Clusters.Count; StreamGeometry s = new StreamGeometry();
                 using (StreamGeometryContext c = s.Open()) for (int i = 0; i <= towers.Count; i++) { Tower t = i == towers.Count ? gpu : towers[i]; if (i == towers.Count ? !big : big || t.Group != g) continue; int all = t.Cols * t.Rows, on = Math.Min(all, (int)Math.Ceiling(shown[i] / 100 * all)); for (int n = 0; n < on; n++) Add(c, Window(t, t.Order[n])); }
                 s.Freeze(); d.DrawGeometry(Fill(big ? Big : Tints[g % Tints.Length], 255), null, s);
             }
+        }
         using (DrawingContext d = cars.RenderOpen())
         {
             double hot = double.IsNaN(D.HotT) ? 0 : Math.Max(0, Math.Min(1, (D.HotT - 50) / 45)); DC lamp = Mix(DC.FromArgb(120, 230, 160), DC.FromArgb(255, 84, 72), hot); Point p = new Point(gpu.R.X + gpu.R.Width / 2, gpu.R.Y - 22); double beat = 0.55 + 0.45 * Math.Sin(time * 2.2); d.DrawEllipse(Fill(lamp, (byte)(70 * beat)), null, p, 11, 11); d.DrawEllipse(Fill(lamp, 255), null, p, 3.6, 3.6);   // the light on the roof goes from green to red with the hot spot
@@ -68,7 +71,7 @@ class CityView : LiveView
             for (int i = 0; i < 16; i++) { bool right = i % 2 == 0; double run = (travel * (0.8 + i % 5 * 0.12) + i * 173.0) % (wide + 80) - 40, x = right ? run : wide - run, y = road + (right ? 7 : -7), tail = right ? -1 : 1; d.DrawRoundedRectangle(Solid(58, 66, 98), null, new Rect(x - 9, y - 3, 18, 6), 2, 2); d.DrawRectangle(Fill(DC.FromArgb(255, 240, 200), 235), null, new Rect(x - tail * 9 - 1.5, y - 2, 3, 4)); d.DrawRectangle(Fill(DC.FromArgb(255, 70, 70), 220), null, new Rect(x + tail * 9 - 1.5, y - 2, 3, 4)); d.DrawRectangle(Fill(DC.FromArgb(255, 240, 200), 40), null, right ? new Rect(x + 11, y - 2.5, 26, 5) : new Rect(x - 37, y - 2.5, 26, 5)); }
         }
     }
-    double travel;
+    double travel; int[] lit;
 }
 
 // cores are fuel rods in a glowing pool, the graphics card is a plasma ring

@@ -43,6 +43,9 @@ static class Walls
     static void Clear(Wall w) { try { File.Delete(Link(w)); } catch (IOException) { } catch (UnauthorizedAccessException) { } using (RegistryKey k = Registry.CurrentUser.OpenSubKey(RunKey, true)) if (k != null) k.DeleteValue(RunName + w.Name, false); }
     public static void Drop(string name) { List<Wall> l = All(); Wall w = l.FirstOrDefault(x => x.Name.Equals(name, StringComparison.OrdinalIgnoreCase)); if (w == null) return; Clear(w); Own(w, true); l.Remove(w); Save(l); }
     public static void DropAll() { foreach (Wall w in All()) try { Drop(w.Name); } catch (Exception) { } }   // when RevoScope is uninstalled
+    static string Nap { get { return Path.Combine(Home, "Walls at rest"); } }
+    public static void Rest() { List<Wall> l = All(); foreach (Wall w in l) try { Clear(w); Own(w, true); } catch (Exception) { } if (l.Count > 0) File.WriteAllText(Nap, ""); }   // RevoScope is uninstalled, but the walls are kept for the next time
+    public static void Wake() { try { if (!File.Exists(Nap)) return; File.Delete(Nap); } catch (Exception) { return; } foreach (Wall w in All()) try { if (w.Off != null) Own(w, false); Put(w); } catch (Exception) { } }
     public static bool Own(Wall w, bool on)   // the app's own startup entry: Windows would open the app outside the wall
     {
         string[] p = (w.Off ?? "").Split(new[] { '|' }, 3); if (p.Length < 3) return true; bool all = p[0] == "M"; int rc; try { rc = all ? Svcs.AsAdmin("--startup " + p[1] + " " + (on ? "on" : "off") + " \"" + p[2] + "\"") : Boots.Set(false, p[1], p[2], on); } catch (Win32Exception) { rc = 5; } return rc == 0;

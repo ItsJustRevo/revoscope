@@ -13,13 +13,13 @@ using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-[assembly: AssemblyVersion("1.38.0.0")]
+[assembly: AssemblyVersion("1.39.0.0")]
 [assembly: AssemblyTitle("RevoScope Setup")]
 [assembly: AssemblyProduct("RevoScope")]
 
 static class Core
 {
-    public const string Version = "1.38.0", Svc = "PCSensorHub", App = "RevoScope", OldApp = "PC Sensor Hub";   // the name before 1.15. The service, registry and pipe ids keep the old name so upgrades and the Claude connector go on working.
+    public const string Version = "1.39.0", Svc = "PCSensorHub", App = "RevoScope", OldApp = "PC Sensor Hub";   // the name before 1.15. The service, registry and pipe ids keep the old name so upgrades and the Claude connector go on working.
     const string Arp = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\PCSensorHub", Own = @"SOFTWARE\PCSensorHub";
     public static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "RevoScope"), OldDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "PCSensorHub");
     static readonly string SvcExe = Path.Combine(Dir, "RevoScope.Service.exe"), OldWindow = Path.Combine(OldDir, OldApp + ".exe");
@@ -183,15 +183,15 @@ static class Core
 
     public static void Launch() { try { Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), "\"" + Exe + "\"")); } catch { } }   // via Explorer so it isn't elevated
 
-    public static void Uninstall(bool removeDriver)
+    public static void Uninstall(bool removeDriver, bool keep)
     {
-        DropUnlock(); bool svc = ServiceExists(); try { DropLink(); } catch { } StopAll(); if (File.Exists(Exe)) try { Run(Exe, "--walls-off", 60000); } catch { }   // apps behind a wall start by themselves again
+        DropUnlock(); bool svc = ServiceExists(); try { DropLink(); } catch { } StopAll(); if (File.Exists(Exe)) try { Run(Exe, keep ? "--walls-rest" : "--walls-off", 60000); } catch { }   // apps behind a wall start by themselves again
         if (svc) Sc("delete " + Svc);
         if (removeDriver && Driver() != null && File.Exists(Path.Combine(Dir, "PawnIO_setup.exe"))) Run(Path.Combine(Dir, "PawnIO_setup.exe"), "-uninstall -silent", 120000);
         foreach (Environment.SpecialFolder f in new[] { Environment.SpecialFolder.CommonPrograms, Environment.SpecialFolder.CommonDesktopDirectory }) File.Delete(Lnk(f));
-        using (RegistryKey k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true)) if (k != null) k.DeleteValue("PCSensorHub", false);
-        Registry.CurrentUser.DeleteSubKeyTree(@"Software\PCSensorHub", false);
-        using (RegistryKey r = Hklm()) { r.DeleteSubKeyTree(Arp, false); r.DeleteSubKeyTree(Own, false); }
+        using (RegistryKey k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true)) if (k != null) { if (keep && k.GetValue("PCSensorHub") != null) using (RegistryKey s = Registry.CurrentUser.CreateSubKey(@"Software\PCSensorHub")) s.SetValue("StartAgain", 1); k.DeleteValue("PCSensorHub", false); }
+        if (!keep) Registry.CurrentUser.DeleteSubKeyTree(@"Software\PCSensorHub", false);
+        using (RegistryKey r = Hklm()) { r.DeleteSubKeyTree(Arp, false); if (!keep) r.DeleteSubKeyTree(Own, false); else if (removeDriver) using (RegistryKey k = r.OpenSubKey(Own, true)) if (k != null) k.DeleteValue("InstalledPawnIO", false); }
         if (!Directory.Exists(Dir)) return;
         string self = Assembly.GetExecutingAssembly().Location;
         foreach (string f in Directory.GetFiles(Dir, "*", SearchOption.AllDirectories)) if (!string.Equals(f, self, StringComparison.OrdinalIgnoreCase)) try { File.Delete(f); } catch { }
@@ -253,13 +253,14 @@ static class Program
         {
             if (has("uninstall"))
             {
-                bool drv = has("removedriver");
+                bool drv = has("removedriver"), keep = !has("removesettings");   // without questions, settings stay
                 if (!quiet)
                 {
                     if (MessageBox.Show("Remove RevoScope?", Core.App, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return 1602;
+                    if (keep) { DialogResult k = MessageBox.Show("Keep your settings, core rules and core walls?\n\nYes keeps them for the next time you install RevoScope.\nNo deletes them.\n\nPaired phones are removed either way.", Core.App, MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question); if (k == DialogResult.Cancel) return 1602; keep = k == DialogResult.Yes; }
                     if (!drv && Core.DriverIsOurs()) drv = MessageBox.Show("Also remove the PawnIO driver?\n\nChoose No if another app, such as FanControl, uses it.", Core.App, MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
                 }
-                Core.Uninstall(drv);
+                Core.Uninstall(drv, keep);
                 if (!quiet) MessageBox.Show(drv ? "RevoScope was removed. Restart Windows to unload the driver." : "RevoScope was removed.", Core.App);
                 return 0;
             }

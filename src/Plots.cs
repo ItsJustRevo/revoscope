@@ -181,6 +181,7 @@ abstract class Plots : FrameworkElement
         DrawingVisual v = new DrawingVisual { Transform = shift };
         using (DrawingContext d = v.RenderOpen())
         {
+            double x0 = Math.Floor(q[0].X) - 3, y0 = Math.Floor(r.Top) - 3; d.DrawRectangle(Brushes.Transparent, null, new Rect(x0, y0, Math.Ceiling(q[q.Length - 1].X) + 3 - x0, Math.Ceiling(r.Bottom) + 3 - y0));   // the picture starts on whole pixels, or the lines get soft
             if (fill > 0)
             {
                 StreamGeometry a = new StreamGeometry();
@@ -191,6 +192,7 @@ abstract class Plots : FrameworkElement
             using (StreamGeometryContext c = l.Open()) { c.BeginFigure(q[0], false, false); c.PolyLineTo(q.Skip(1).ToArray(), true, true); }
             l.Freeze(); d.DrawGeometry(null, Line(tint, thick), l);
         }
+        Still(v);   // drawn once for every reading, then the graphics card only slides the picture. Without this the CPU page took a whole core for its 50 graphs
         RectangleGeometry clip = new RectangleGeometry(new Rect(r.Left, r.Top - 1, r.Width, r.Height + 2)); clip.Freeze();
         ContainerVisual box = new ContainerVisual { Clip = clip }; box.Children.Add(v); Add(box);
     }

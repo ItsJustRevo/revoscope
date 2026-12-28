@@ -131,5 +131,5 @@ class AlertService : Service() {
 
 /** After the phone restarts or the app is updated. */
 class AfterStart : BroadcastReceiver() {
-    override fun onReceive(c: Context, i: Intent) { if (i.action == Intent.ACTION_BOOT_COMPLETED || i.action == Intent.ACTION_MY_PACKAGE_REPLACED) AlertService.match(c) }
+    override fun onReceive(c: Context, i: Intent) { if (i.action == Intent.ACTION_BOOT_COMPLETED || i.action == Intent.ACTION_MY_PACKAGE_REPLACED) { if (i.action == Intent.ACTION_MY_PACKAGE_REPLACED) Updates.replaced(c); Updates.match(c); AlertService.match(c) } }
 }

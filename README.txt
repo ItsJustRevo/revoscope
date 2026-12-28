@@ -1,4 +1,4 @@
-REVOSCOPE 1.35.0 (called PC Sensor Hub before 1.15)
+REVOSCOPE 1.35.1 (called PC Sensor Hub before 1.15)
 Shows temperatures, fans, power, clocks and voltages. It never changes fan speeds,
 voltages or clocks. Windows settings, services and files change only when you click something that says so.
 
@@ -6,7 +6,7 @@ REQUIREMENTS
   64-bit Windows 10 or 11. Nothing else to install.
 
 INSTALL
-  Run RevoScope-Setup-1.35.0.exe. The setup file is not code-signed, so Windows
+  Run RevoScope-Setup-1.35.1.exe. The setup file is not code-signed, so Windows
   SmartScreen may warn you: choose More info, then Run anyway, only if you got the
   file from someone you trust.
 
@@ -18,7 +18,7 @@ UPDATES
 PHONE APP (Android 10 or newer, optional)
   Shows your PC on your phone while you're at home. On the PC, open Phone Access and click Get the App for the download. On the
   PC, open Phone Access, click Turn On, then Pair a Phone, and scan the code with the app. It works on your home network
-  only. Windows has to treat that network as private. Phones can't change anything on the PC until you click Allow Changes.
+  only. Windows has to treat that network as private. Phones can't change anything on the PC until you click Allow Changes. From 1.35.1 on, the phone app finds its own updates on GitHub and asks before it installs them.
 
 ANTI-CHEAT
   CPU temps and motherboard fans need the PawnIO driver, which setup offers to install.

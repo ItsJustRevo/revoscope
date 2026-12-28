@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
+import android.content.Intent
 import android.content.res.ColorStateList
 import android.os.Build
 import android.os.Bundle
@@ -48,7 +49,7 @@ class MainActivity : Activity() {
     private var pc: Pc? = null
     private var reader: Reader? = null
     private var snap: Snap? = null
-    private var shown = false
+    internal var shown = false; private set
     private var busy = false
     private var tab = 0
 
@@ -58,6 +59,7 @@ class MainActivity : Activity() {
     private lateinit var menu: TextView
     private lateinit var tabs: LinearLayout
     private lateinit var note: TextView
+    private lateinit var news: TextView
     private lateinit var welcome: View
     private lateinit var scan: TextView
     private lateinit var hint: TextView
@@ -111,6 +113,9 @@ class MainActivity : Activity() {
         note = label(15f, TEXT).apply { background = box(PANEL, 12, ACCENT); setPadding(dp(16), dp(12), dp(16), dp(12)); accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
         root.addView(note, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { setMargins(dp(16), 0, dp(16), dp(8)) })
 
+        news = label(15f, ACCENT, true).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), 0, dp(16), 0); press(this, box(PANEL, 12, LINE)); setOnClickListener { updates() } }
+        root.addView(news, LinearLayout.LayoutParams(MATCH_PARENT, dp(48)).apply { setMargins(dp(16), 0, dp(16), dp(8)) })
+
         live = LivePage(); sensors = SensorPage(); tests = TestsPage(this) { reader?.order(it) }; more = MorePage(this); holder = FrameLayout(this); welcome = welcomePage()
         body = FrameLayout(this)
         for (v in listOf(live.view, sensors.view, tests.view, more.view, holder, welcome)) body.addView(v, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
@@ -118,11 +123,23 @@ class MainActivity : Activity() {
         setContentView(root)
         keepOn(getPreferences(MODE_PRIVATE).getBoolean("on", false))
         draw()
+        if (state == null) wanted(intent)
     }
+    override fun onNewIntent(i: Intent) { super.onNewIntent(i); wanted(i) }
+    private fun wanted(i: Intent?) { if (i?.getBooleanExtra("updates", false) == true) updates() }
+
+    // ---- updates of this app
+    private fun updates() { if (sub !is UpdatePage) open(UpdatePage(this)) }
+    private fun lookForUpdates() {
+        Updates.seen = { (sub as? UpdatePage)?.draw(); offer() }; Updates.seen?.invoke(); Updates.match(this)
+        if (Updates.go(this) && Updates.ready(this) && packageManager.canRequestPackageInstalls()) { updates(); Updates.install(applicationContext) }
+        else if (Updates.due(this)) Updates.check(applicationContext, true)
+    }
+    private fun offer() { val r = if (sub == null) Updates.found(this) else null; news.visibility = if (r != null) View.VISIBLE else View.GONE; if (r != null) news.text = "RevoScope ${r.v} is available. Tap to update." }
 
     override fun onSaveInstanceState(o: Bundle) { super.onSaveInstanceState(o); o.putInt("tab", tab) }
-    override fun onStart() { super.onStart(); shown = true; watchingTests = tab == 2 && sub == null; connect(); AlertService.match(this) }
-    override fun onStop() { super.onStop(); shown = false; watchingTests = false; reader?.finish(); reader = null; tests.connected(false) }
+    override fun onStart() { super.onStart(); shown = true; watchingTests = tab == 2 && sub == null; connect(); AlertService.match(this); lookForUpdates() }
+    override fun onStop() { super.onStop(); shown = false; Updates.seen = null; watchingTests = false; reader?.finish(); reader = null; tests.connected(false) }
 
     private fun connect() {
         reader?.finish(); reader = null
@@ -145,7 +162,7 @@ class MainActivity : Activity() {
             else -> ""
         }
         note.visibility = if (note.text.isEmpty()) View.GONE else View.VISIBLE
-        body.alpha = if (s == PcState.LIVE || s == PcState.CONNECTING) 1f else 0.5f
+        body.alpha = if (s == PcState.LIVE || s == PcState.CONNECTING || sub is UpdatePage) 1f else 0.5f
         tests.connected(s == PcState.LIVE || s == PcState.SENSORS)
         if (x != null) fill()
     }
@@ -159,7 +176,7 @@ class MainActivity : Activity() {
     private fun search() {
         fun test(name: String, about: String, words: String) = Entry("Tests", name, about, words) { tab = 2; close() }
         open(SearchPage(this, pages(this) + listOf(test("PC Checkup", "Finds speed this PC is losing", "test"), test("Performance Score", "How fast this PC is", "test benchmark"), test("Windows Score", "Windows' own test", "winsat experience index benchmark"), test("Stability Test", "Finds a core that makes mistakes", "test stress curve optimizer"),
-            Entry("Settings", "Alerts", "Hear when something is too hot or a test ends", "notifications temperature limit") { close(); alerts() })) { r, about -> history(r, about) })
+            Entry("Settings", "Alerts", "Hear when something is too hot or a test ends", "notifications temperature limit") { close(); alerts() }, Entry("Settings", "App Updates", "Look for a newer version of this app", "version upgrade download check") { updates() })) { r, about -> history(r, about) })
     }
     internal fun open(p: Page) { sub?.closed(); sub = p; holder.removeAllViews(); holder.addView(p.view); draw(); snap?.let { p.snap(it) } }
     private fun close() { sub?.closed(); sub = null; holder.removeAllViews(); draw() }
@@ -175,17 +192,18 @@ class MainActivity : Activity() {
     private fun fill() { val x = snap ?: return; sub?.let { it.snap(x); return }; when (tab) { 0 -> live.show(x.cards()); 1 -> sensors.show(x.hardware) } }
 
     private fun draw() {
-        val on = pc != null; if (!on) { sub = null; holder.removeAllViews() }
+        val on = pc != null; if (!on && sub !is UpdatePage) { sub = null; holder.removeAllViews() }
         val top = on && sub == null
         name.text = sub?.title ?: pc?.name ?: "RevoScope"; back.visibility = if (sub != null) View.VISIBLE else View.GONE; catchBack(sub != null)
-        if (!on) { note.visibility = View.GONE; body.alpha = 1f }
+        if (!on) { note.visibility = View.GONE; body.alpha = 1f } else if (sub is UpdatePage) body.alpha = 1f
+        offer()
         status.visibility = if (on) View.VISIBLE else View.GONE
         menu.visibility = if (on) View.VISIBLE else View.GONE
         seek.visibility = if (on && sub !is SearchPage) View.VISIBLE else View.GONE
         tabs.visibility = if (top) View.VISIBLE else View.GONE
         if (note.text.isEmpty()) note.visibility = View.GONE
         for (i in 0 until tabs.childCount) (tabs.getChildAt(i) as TextView).apply { val me = i == tab; isSelected = me; press(this, box(if (me) 0xFF4A3218.toInt() else PANEL, 12, if (me) ACCENT else LINE)) }
-        welcome.visibility = if (on) View.GONE else View.VISIBLE
+        welcome.visibility = if (on || sub != null) View.GONE else View.VISIBLE
         holder.visibility = if (sub != null) View.VISIBLE else View.GONE
         more.view.visibility = if (top && tab == 3) View.VISIBLE else View.GONE
         live.view.visibility = if (top && tab == 0) View.VISIBLE else View.GONE
@@ -212,6 +230,7 @@ class MainActivity : Activity() {
         c.addView(scan, LinearLayout.LayoutParams(MATCH_PARENT, dp(56)).apply { topMargin = dp(24) })
         hint = label(15f, HOT).apply { setPadding(0, dp(16), 0, 0); accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
         c.addView(hint)
+        c.addView(label(15f, MUTED, true).apply { text = "App updates"; gravity = Gravity.CENTER; press(this, box(Color.TRANSPARENT, 12)); setOnClickListener { updates() } }, LinearLayout.LayoutParams(MATCH_PARENT, dp(48)).apply { topMargin = dp(12) })
         return ScrollView(this).apply { addView(c) }
     }
 
@@ -243,10 +262,12 @@ class MainActivity : Activity() {
         PopupMenu(this, menu, Gravity.END).apply {
             getMenu().add(0, 1, 0, "Keep screen on").apply { isCheckable = true; isChecked = on }
             getMenu().add(0, 3, 1, "Alerts")
-            getMenu().add(0, 2, 2, "Pair again")
+            getMenu().add(0, 4, 2, "App updates")
+            getMenu().add(0, 2, 3, "Pair again")
             setOnMenuItemClickListener {
                 if (it.itemId == 1) { p.edit().putBoolean("on", !on).apply(); keepOn(!on) }
                 else if (it.itemId == 3) alerts()
+                else if (it.itemId == 4) updates()
                 else AlertDialog.Builder(this@MainActivity).setTitle("Pair again?").setMessage("This phone forgets ${pc?.name} until you scan a new code.")
                     .setPositiveButton("Forget") { _, _ -> reader?.finish(); reader = null; Pc.forget(this@MainActivity); AlertService.match(this@MainActivity); pc = null; tests.connected(false); tests.clear(); snap = null; note.text = ""; draw() }.setNegativeButton("Cancel", null).show()
                 true

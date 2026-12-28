@@ -82,11 +82,14 @@ An Android app (Android 10 or newer) that shows your PC while you're at home. It
 2. On the same page, click **Turn On**, then **Pair a Phone**.
 3. In the phone app, tap **Scan code** and point the camera at the PC.
 
+**Updates:** from 1.35.1 on, the app looks for a newer version once a day and shows **Tap to update**. Android asks you to confirm each one, and your phone stays paired. You can turn the daily check off under **App updates** in the app's menu. Older versions of the app can't do this, so install 1.35.1 over them by hand once.
+
 If the phone can't reach the PC, check that Windows treats your home network as a **Private network** (Settings > Network & internet). The firewall rule doesn't cover public networks on purpose.
 
 **How it's protected**
 
-- The app talks straight to your PC. There's no server in between, and it doesn't work from outside your network.
+- The app talks straight to your PC. There's no server in between, and it doesn't work from outside your network. It contacts GitHub only for its own updates.
+- The app installs an update only if its SHA-256 is the one GitHub lists and it's signed with RevoScope's key. Android checks the signature again.
 - The connection is encrypted, and the phone accepts only the PC whose code it scanned. A code works once and for three minutes.
 - Changes are off for every phone until you allow them. Then the phone signs each one with a key that its security chip only unlocks with your fingerprint, and the PC checks that signature. Windows' own programs can't be ended.
 - Anything that needs administrator rights still makes Windows ask on the PC, or can only be done there.
@@ -153,12 +156,13 @@ It goes online only in these cases:
 |---|---|
 | Shortly after it starts, then every 6 hours. You can turn this off in Settings | GitHub, to look for a new version. It sends the RevoScope version you have |
 | You click Update | GitHub, to download the new version |
+| You use the phone app: when you open it or in the background, about once a day. You can turn this off in the app. Also when you tap Check for Updates or Update there | GitHub, to look for and download a new version of the phone app. It sends the version of the app you have, and nothing about your PC |
 | You start a speed test | Cloudflare or public LibreSpeed servers, with test data only |
 | The Network Health page is open | Small pings to your router and 1.1.1.1 (Cloudflare), and a lookup through your DNS server |
 | The Connections page is open | Your DNS server, to look up the names of the addresses your programs are connected to |
 | You check for or install app updates | winget contacts Microsoft and the makers of the apps you update |
 | You check drivers or run some repairs | Windows contacts Windows Update |
-| You turn on Phone Access and use the phone app | Only your own phone, on your home network. The phone's QR scanner is part of Google Play services. It reads the code on the phone, and Google may collect usage data about the scanner |
+| You turn on Phone Access and use the phone app | Your PC contacts only your own phone, on your home network. The phone's QR scanner is part of Google Play services. It reads the code on the phone, and Google may collect usage data about the scanner |
 | You add the Claude connector and ask Claude about your PC | The readings Claude looks up go to Anthropic as part of your chat |
 
 Each service sees your IP address, like any website you visit, and has its own privacy policy: [GitHub](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement), [Cloudflare](https://www.cloudflare.com/privacypolicy/), [LibreSpeed](https://librespeed.org), [Microsoft](https://www.microsoft.com/privacy/privacystatement), [Anthropic](https://www.anthropic.com/legal/privacy).

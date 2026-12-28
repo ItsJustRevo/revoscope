@@ -19,12 +19,12 @@ using System.Windows.Forms;
 using System.Windows.Forms.Integration;
 using Microsoft.Win32;
 
-[assembly: AssemblyVersion("1.39.2.0")]
+[assembly: AssemblyVersion("1.40.0.0")]
 [assembly: AssemblyTitle("RevoScope")]
 [assembly: AssemblyProduct("RevoScope")]
 
 class Reading { public string Label, Type, Id; public double? Value, Min, Max, Avg; }
-class Hw { public string Name, Type, Id; public List<Reading> Readings = new List<Reading>(); }
+class Hw { static readonly string[] Makers = { "Razer ", "Audeze ", "Logitech ", "SteelSeries ", "Corsair ", "HyperX " }; public string Name, Type, Id; public bool Charging; public string Brief { get { foreach (string m in Makers) if (Name.StartsWith(m) && Name.Length > m.Length + 2) return Name.Substring(m.Length); return Name; } } public List<Reading> Readings = new List<Reading>(); }
 class Snap { public bool Ready; public string Driver = ""; public long Updated; public FrameStats Frames; public CoreUse Cores; public List<Hw> Hardware = new List<Hw>(); }
 
 static class Hub
@@ -63,7 +63,7 @@ static class Hub
         foreach (object x in (IEnumerable)o["hardware"])
         {
             IDictionary<string, object> h = (IDictionary<string, object>)x;
-            Hw hw = new Hw { Name = Convert.ToString(h["name"]).Trim(), Type = Convert.ToString(h["type"]), Id = Convert.ToString(h["id"]) };
+            Hw hw = new Hw { Name = Convert.ToString(h["name"]).Trim(), Type = Convert.ToString(h["type"]), Id = Convert.ToString(h["id"]), Charging = h.ContainsKey("charging") && Convert.ToBoolean(h["charging"]) };
             foreach (object y in (IEnumerable)h["readings"])
             {
                 IDictionary<string, object> q = (IDictionary<string, object>)y;
@@ -99,7 +99,8 @@ static class Hub
             case "Temperature": return d.ToString("0.0", c) + " °C";
             case "Fan": return d.ToString("0", c) + " RPM";
             case "Power": return d.ToString("0.0", c) + " W";
-            case "Load": case "Control": case "Level": case "Humidity": return d.ToString("0.0", c) + " %";
+            case "Level": return d.ToString("0.#", c) + " %";
+            case "Load": case "Control": case "Humidity": return d.ToString("0.0", c) + " %";
             case "Clock": return d.ToString("0", c) + " MHz";
             case "Voltage": return d.ToString("0.000", c) + " V";
             case "Current": return d.ToString("0.00", c) + " A";
@@ -362,6 +363,7 @@ partial class Form1 : Form
         Option("Start with Windows", auto, true, delegate { SetAutoStart(!auto); });
         Option("Start Hidden in Tray", Setting("StartHidden", 1) == 1, auto, delegate { Remember("StartHidden", 1 - Setting("StartHidden", 1)); SetAutoStart(true); });
         Option("Alerts (Heat, Stopped Fans, Stuck Programs)", alerts.Checked, true, delegate { alerts.Checked = !alerts.Checked; });
+        LowMenu();
         Option("Pause Animations While You Play", still, true, delegate { still = !still; Remember("Still", still ? 1 : 0); });
         Option("Show Which Apps Use Each Core", coreOn, true, delegate { coreOn = !coreOn; Remember("Cores", coreOn ? 1 : 0); if (!coreOn) TakeCores(null); if (cpuView != null) cpuView.Update(); });
         optionMenu.Items.Add(new ToolStripSeparator());
@@ -424,10 +426,10 @@ partial class Form1 : Form
 
     bool Wanted(Hw h, Reading r)
     {
-        if (!r.Value.HasValue || (r.Label == "Fullscreen FPS" && r.Max < 0)) return false;
+        if ((!r.Value.HasValue && h.Type != "Battery") || (r.Label == "Fullscreen FPS" && r.Max < 0)) return false;
         string q = find.Text.Trim();
         if (q.Length > 0) return (h.Name + " " + r.Label + " " + r.Type).IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0;
-        if (!hide.Checked) return true;
+        if (!hide.Checked || h.Type == "Battery") return true;
         if (r.Type == "Fan" && h.Type.StartsWith("Gpu")) return true;   // 0 RPM is normal for an idle GPU
         return r.Max.HasValue && (r.Max.Value != 0 || r.Min.Value != 0);
     }
@@ -559,6 +561,8 @@ partial class Form1 : Form
         Reading ct = Pick(cpu, "Temperature", "Tctl", "Package", "Core Max", "Core"), gt = Pick(gpu, "Temperature", "GPU Core", "GPU");
         Set(0, cpu, ct); Set(1, cpu, Pick(cpu, "Power", "Package")); Set(2, gpu, gt); Set(3, gpu, Pick(gpu, "Temperature", "Hot Spot"));
         Set(4, gpu, Pick(gpu, "Power", "Package", "Board", "GPU Power", "GPU")); Set(5, mem, Pick(mem, "Load", "Memory"));
+        List<Hw> bat = snap.Hardware.Where(h => h.Type == "Battery").Take(3).ToList(); string say = string.Join("     ", bat.Select(h => h.Brief + "  " + (h.Readings[0].Value.HasValue ? Hub.Format("Level", h.Readings[0].Value) + (h.Charging ? " charging" : "") : "off or asleep")));
+        Color ink = bat.Any(h => Low(h, h.Readings[0])) ? Skin.ForHeat(1) : Skin.Muted; if (charge.ForeColor != ink) charge.ForeColor = ink; if (charge.Text != say) { charge.Text = say; charge.AccessibleName = "Batteries: " + say; header.PerformLayout(); }
         tray.Text = "CPU " + Hub.Format("Temperature", ct == null ? null : ct.Value) + "\nGPU " + Hub.Format("Temperature", gt == null ? null : gt.Value);
     }
 
@@ -656,7 +660,7 @@ static class App
         {
             foreach (string x in args) if (x.StartsWith("pipe:")) Hub.PipeName = x.Substring(5); Form1.TestMode = args.Contains("gametest") ? 2 : 1; Form1 f = new Form1(false); System.Windows.Forms.Timer t = new System.Windows.Forms.Timer { Interval = args.Contains("gametest") ? 55000 : args.Contains("speed") ? 32000 : args.Contains("wei") ? 140000 : args.Contains("score") ? 48000 : args.Contains("capture") ? 34000 : args.Contains("states") ? 30000 : args.Contains("rulesave") ? 44000 : args.Contains("soak") ? 250000 : 20000 };
             t.Tick += delegate { t.Stop(); if (args.Contains("core")) f.TestCore(args[1] + ".core.png"); f.Shoot(args[1]); f.Close(); };
-            if (args.Length > 2) f.Shown += delegate { if (args[2].StartsWith("live")) { f.SetView(6); f.SetLook(args[2][4] - '0', args.Length > 3 && args[3][0] == 'c' ? args[3][1] - '0' : 0); if (args.Contains("soak")) f.Soak(args[1] + ".soak.txt"); } else if (args[2] == "main") f.SetView(0); else if (args[2] == "specs") f.SetView(2); else if (args[2] == "gpu") f.SetView(3); else if (args[2] == "svcs") { f.SetView(11); Later(6000, f.TestPick); } else if (args[2] == "boots") { f.SetView(12); Later(6000, f.TestPick); } else if (args[2] == "tweaks") f.SetView(16); else if (args[2] == "checkup") f.SetView(21); else if (args[2] == "phoneapp") { f.SetView(23); Later(6000, f.TestPhoneApp); } else if (args[2] == "phone") { f.SetView(23); Later(4000, delegate { f.AskPhones("on"); }); Later(8000, delegate { f.AskPhones("pair"); }); } else if (args[2] == "firm") { f.SetView(22); Later(5000, f.TestFirm); } else if (args[2] == "profiles") { f.SetView(5); Later(6000, delegate { f.TestProfiles(args[1]); }); } else if (args[2] == "crashes") f.SetView(17); else if (args[2] == "drivers") f.SetView(19); else if (args[2] == "ups") { f.SetView(13); Later(3000, f.TestUps); } else if (args[2] == "trial") { f.SetView(5); Later(4000, delegate { f.TestTrials(args[1] + ".trial.png"); }); } else if (args[2] == "stale") f.SetView(20); else if (args[2] == "undo") { f.SetView(18); Later(5000, delegate { f.TestLeft(args[1] + ".left.png"); }); } else if (args[2] == "softs") f.SetView(13); else if (args[2] == "clean") f.SetView(14); else if (args[2] == "repair") { f.SetView(15); Later(3000, f.TestRepair); } else if (args[2] == "conns") { f.SetView(10); if (args.Length > 3) f.TestConns(int.Parse(args[3])); } else if (args[2] == "procs") { f.SetView(4); Later(5000, delegate { f.Choose("explorer.exe"); }); Later(12000, delegate { f.TestTasks(args[1]); f.TestMove(args[1]); f.TestWall(args[1]); f.TestLimits(args[1]); }); } else if (args[2] == "rulesave") { f.SetView(4); Later(4000, delegate { f.TestSave(args[1]); }); } else if (args[2] == "firm") { f.SetView(4); Later(5000, delegate { f.TestFirm(args[1]); }); } else if (args[2] == "states") { f.SetView(4); Later(5000, delegate { f.OpenRules(); }); Later(26000, delegate { f.TestStates(args[1]); }); } else if (args[2] == "rtss") { f.SetView(5); Later(3000, delegate { f.TestRtss(args[1], args[3]); }); } else if (args[2] == "games") f.SetView(5); else if (args[2] == "update") { f.TestUpdate(); Later(16000, delegate { using (Form d = f.TestDialog()) using (Bitmap b = new Bitmap(d.Width, d.Height)) { d.DrawToBitmap(b, new Rectangle(Point.Empty, b.Size)); b.Save(args[1] + ".dialog.png"); } f.ShowOptions(); }); } else if (args[2] == "preview") { f.SetView(5); Later(3000, f.TestPreview); } else if (args[2] == "capture") f.CaptureTest(int.Parse(args[3])); else if (args[2] == "frames") f.SelfTest(args.Length > 3 ? int.Parse(args[3]) : 0); else if (args[2] == "options") Later(18000, delegate { f.ShowOptions(); }); else if (args[2] == "net") { f.SetView(7); if (args.Contains("libre")) f.UseSite(1); if (args.Contains("speed")) Later(3000, f.RunSpeed); } else if (args[2] == "health") f.SetView(8); else if (args[2] == "score") { f.SetView(9); if (args.Contains("wei")) Later(3000, f.RunWei); else Later(3000, f.RunScore); } else { f.SetView(1); f.SetMode(int.Parse(args[2])); } };
+            foreach (string x in args) if (x.StartsWith("low:")) f.TestLow(int.Parse(x.Substring(4))); if (args.Length > 2) f.Shown += delegate { if (args[2].StartsWith("live")) { f.SetView(6); f.SetLook(args[2][4] - '0', args.Length > 3 && args[3][0] == 'c' ? args[3][1] - '0' : 0); if (args.Contains("soak")) f.Soak(args[1] + ".soak.txt"); } else if (args[2] == "main") f.SetView(0); else if (args[2] == "specs") f.SetView(2); else if (args[2] == "gpu") f.SetView(3); else if (args[2] == "svcs") { f.SetView(11); Later(6000, f.TestPick); } else if (args[2] == "boots") { f.SetView(12); Later(6000, f.TestPick); } else if (args[2] == "tweaks") f.SetView(16); else if (args[2] == "checkup") f.SetView(21); else if (args[2] == "phoneapp") { f.SetView(23); Later(6000, f.TestPhoneApp); } else if (args[2] == "phone") { f.SetView(23); Later(4000, delegate { f.AskPhones("on"); }); Later(8000, delegate { f.AskPhones("pair"); }); } else if (args[2] == "firm") { f.SetView(22); Later(5000, f.TestFirm); } else if (args[2] == "profiles") { f.SetView(5); Later(6000, delegate { f.TestProfiles(args[1]); }); } else if (args[2] == "crashes") f.SetView(17); else if (args[2] == "drivers") f.SetView(19); else if (args[2] == "ups") { f.SetView(13); Later(3000, f.TestUps); } else if (args[2] == "trial") { f.SetView(5); Later(4000, delegate { f.TestTrials(args[1] + ".trial.png"); }); } else if (args[2] == "stale") f.SetView(20); else if (args[2] == "undo") { f.SetView(18); Later(5000, delegate { f.TestLeft(args[1] + ".left.png"); }); } else if (args[2] == "softs") f.SetView(13); else if (args[2] == "clean") f.SetView(14); else if (args[2] == "repair") { f.SetView(15); Later(3000, f.TestRepair); } else if (args[2] == "conns") { f.SetView(10); if (args.Length > 3) f.TestConns(int.Parse(args[3])); } else if (args[2] == "procs") { f.SetView(4); Later(5000, delegate { f.Choose("explorer.exe"); }); Later(12000, delegate { f.TestTasks(args[1]); f.TestMove(args[1]); f.TestWall(args[1]); f.TestLimits(args[1]); }); } else if (args[2] == "rulesave") { f.SetView(4); Later(4000, delegate { f.TestSave(args[1]); }); } else if (args[2] == "firm") { f.SetView(4); Later(5000, delegate { f.TestFirm(args[1]); }); } else if (args[2] == "states") { f.SetView(4); Later(5000, delegate { f.OpenRules(); }); Later(26000, delegate { f.TestStates(args[1]); }); } else if (args[2] == "rtss") { f.SetView(5); Later(3000, delegate { f.TestRtss(args[1], args[3]); }); } else if (args[2] == "games") f.SetView(5); else if (args[2] == "update") { f.TestUpdate(); Later(16000, delegate { using (Form d = f.TestDialog()) using (Bitmap b = new Bitmap(d.Width, d.Height)) { d.DrawToBitmap(b, new Rectangle(Point.Empty, b.Size)); b.Save(args[1] + ".dialog.png"); } f.ShowOptions(); }); } else if (args[2] == "preview") { f.SetView(5); Later(3000, f.TestPreview); } else if (args[2] == "capture") f.CaptureTest(int.Parse(args[3])); else if (args[2] == "frames") f.SelfTest(args.Length > 3 ? int.Parse(args[3]) : 0); else if (args[2] == "options") Later(18000, delegate { f.ShowOptions(); }); else if (args[2] == "net") { f.SetView(7); if (args.Contains("libre")) f.UseSite(1); if (args.Contains("speed")) Later(3000, f.RunSpeed); } else if (args[2] == "health") f.SetView(8); else if (args[2] == "score") { f.SetView(9); if (args.Contains("wei")) Later(3000, f.RunWei); else Later(3000, f.RunScore); } else { f.SetView(1); f.SetMode(int.Parse(args[2])); } };
             if (args.Contains("small")) f.Shown += delegate { f.Size = f.MinimumSize; }; t.Start(); Application.Run(f); return;
         }
         bool first;

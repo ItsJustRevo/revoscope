@@ -24,6 +24,7 @@ static class Updates
     const string Feed = "https://api.github.com/repos/ItsJustRevo/revoscope/releases?per_page=10", Files = "https://github.com/ItsJustRevo/revoscope/releases/download/";
     public const string Pages = "https://github.com/ItsJustRevo/revoscope/releases";
     static readonly string Folder = Path.Combine(Path.GetTempPath(), "RevoScope update");
+    public static readonly bool Trial = false;   // a version for testers, tagged vX.Y.Z-test. release.ps1 checks this
     public static readonly Version Mine = Three(Assembly.GetExecutingAssembly().GetName().Version);
     static Version Three(Version v) { return new Version(v.Major, v.Minor, Math.Max(0, v.Build)); }
 

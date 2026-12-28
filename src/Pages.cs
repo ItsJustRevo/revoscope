@@ -21,7 +21,7 @@ partial class Form1
     readonly Grid procGrid = new Grid(); readonly GpuView gpuView = new GpuView(); ElementHost gpuHost; readonly Panel gamesPanel = new Panel(); readonly ListBox list = new ListBox(); readonly TextBox report = new TextBox();
     readonly Pick overlayBox = new Pick(); readonly CheckBox alerts = new CheckBox(); readonly Button preview = new Button(), folder = new Button();
     Control[] barOrder; readonly Button dataButton = new Button(); readonly ContextMenuStrip dataMenu = new ContextMenuStrip(); volatile int items;
-    static readonly string[] ItemText = { "FPS", "1% Low", "Frame Time", "Response Time", "Limited By", "Frame Time Graph", "CPU Temperature", "CPU Power", "CPU Use", "CPU Use per CCD or Core Type", "GPU Temperature", "GPU Power", "GPU Use", "GPU Hot Spot", "GPU Memory Temperature", "GPU Clock", "Video Memory Used", "RAM Used", "Pump or Fan Speed", "Time of Day" };
+    static readonly string[] ItemText = { "FPS", "1% Low", "Frame Time", "Response Time", "Limited By", "Frame Time Graph", "CPU Temperature", "CPU Power", "CPU Use", "CPU Use per CCD or Core Type", "GPU Temperature", "GPU Power", "GPU Use", "GPU Hot Spot", "GPU Memory Temperature", "GPU Clock", "Video Memory Used", "RAM Used", "Pump or Fan Speed", "Time of Day", "Wireless Battery" };
     const int ItemDefault = 0x13FFF;   // the first 14 and video memory
     bool Shows(int i) { return (items >> i & 1) == 1; }
     Overlay overlay; int overlayPos; Point overlayAt; bool overlayOff; DateTime previewUntil = DateTime.MinValue;
@@ -225,6 +225,7 @@ partial class Form1
             if (Shows(15) && gc != null) l.Add(Say("GPU clock", gc.Value.Value.ToString("0") + " MHz")); if (Shows(16) && vu != null) l.Add(Say("VRAM", (vu.Value.Value / 1024).ToString("0.0") + " GB"));
             Reading ru = Pick(mem, "Data", "Memory Used"), bf = Shows(18) ? BoardFan(s) : null;
             if (Shows(17) && (ru != null || ml != null)) l.Add(Say("RAM", ru != null ? ru.Value.Value.ToString("0.0") + " GB" : ml.Value.Value.ToString("0") + "%")); if (bf != null) l.Add(Say(bf.Label, bf.Value.Value.ToString("0") + " RPM")); if (Shows(19)) l.Add(Say("Time", DateTime.Now.ToString("t")));
+            if (Shows(20)) foreach (Hw h in s.Hardware.Where(x => x.Type == "Battery")) { Reading r = h.Readings[0]; l.Add(Say(h.Brief, r.Value.HasValue ? r.Value.Value.ToString("0") + "%" + (h.Charging ? " charging" : "") : none, Low(h, r) ? 1 : 0)); }
             if (l.Count == 0 && !Shows(5)) l.Add(Say("Nothing chosen", ""));
             if (overlay == null)
             {
@@ -335,12 +336,34 @@ partial class Form1
         foreach (Hw h in s.Hardware) foreach (Reading r in h.Readings)
         {
             if (r.Type == "Temperature") { if (For(r.Id, Hub.Heat(h, r) == 2, 10)) Tell(r.Id, "Running hot", h.Name + ": " + r.Label + " is at " + Hub.Format(r.Type, r.Value) + "."); }
+            else if (h.Type == "Battery") LowLook(h, r);
             else if (r.Type == "Fan" && h.Type == "SuperIO" && r.Value.HasValue)
             {
                 if (r.Value > 300) spun.Add(r.Id); bool pump = r.Label.IndexOf("pump", StringComparison.OrdinalIgnoreCase) >= 0;
                 if (For(r.Id, spun.Contains(r.Id) && r.Value < 1 && (pump || warm), 8)) Tell(r.Id, r.Label + " has stopped", r.Label + " was spinning and now reads 0 RPM.");
             }
         }
+    }
+
+    // wireless batteries: told once, until it charges or is 5 above the level again. A device that is off says nothing
+    int lowAt = Setting("BatteryAlert", 20); readonly Dictionary<string, bool> lowTold = new Dictionary<string, bool>();
+    bool lowTest; public void TestLow(int at) { lowAt = at; lowTest = true; }   // test mode
+    bool Low(Hw h, Reading r) { return !h.Charging && r.Value.HasValue && r.Value <= (lowAt == 0 ? 10 : lowAt); }
+    void LowLook(Hw h, Reading r)
+    {
+        if (lowAt == 0 || !r.Value.HasValue || TestMode != 0 && !lowTest) return; bool was; if (!lowTold.TryGetValue(r.Id, out was)) lowTold[r.Id] = was = Setting("LowTold" + r.Id, 0) == 1;
+        if (was && (h.Charging || r.Value > lowAt + 5)) { lowTold[r.Id] = false; Remember("LowTold" + r.Id, 0); }
+        else if (!was && alerts.Checked && Low(h, r)) { lowTold[r.Id] = true; Remember("LowTold" + r.Id, 1); tray.ShowBalloonTip(10000, "Low battery", h.Name + " is at " + Hub.Format(r.Type, r.Value) + ".", ToolTipIcon.Warning); }
+    }
+    void LowMenu()
+    {
+        Option("Low Battery Alert - " + (lowAt == 0 ? "Off" : lowAt + " %"), false, alerts.Checked, delegate { }); ToolStripMenuItem m = (ToolStripMenuItem)optionMenu.Items[optionMenu.Items.Count - 1];
+        foreach (int x in new[] { 0, 10, 15, 20, 25, 30, 40 })
+        {
+            int n = x; bool on = n == lowAt; string t = n == 0 ? "Off" : n + " %"; ToolStripMenuItem i = new ToolStripMenuItem((on ? "\u2713  " : "      ") + t) { ForeColor = on ? Skin.Accent : Skin.Text, BackColor = Skin.Panel, Checked = on, AccessibleName = t + (on ? ", on" : "") };
+            i.Click += delegate { lowAt = n; Remember("BatteryAlert", n); }; m.DropDownItems.Add(i);
+        }
+        m.DropDown.Renderer = optionMenu.Renderer; m.DropDown.BackColor = Skin.Panel; ((ToolStripDropDownMenu)m.DropDown).ShowImageMargin = false;
     }
 
     void Idle()

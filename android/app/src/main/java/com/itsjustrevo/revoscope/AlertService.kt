@@ -22,11 +22,11 @@ import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 
 /** What the person wants to hear about. A limit of 0 is off. */
-class AlertSettings(val on: Boolean, val cpu: Int, val gpu: Int, val tests: Boolean) {
-    fun save(c: Context) = prefs(c).edit().putBoolean("on", on).putInt("cpu", cpu).putInt("gpu", gpu).putBoolean("tests", tests).apply()
+class AlertSettings(val on: Boolean, val cpu: Int, val gpu: Int, val tests: Boolean, val battery: Int) {
+    fun save(c: Context) = prefs(c).edit().putBoolean("on", on).putInt("cpu", cpu).putInt("gpu", gpu).putBoolean("tests", tests).putInt("battery", battery).apply()
     companion object {
         private fun prefs(c: Context) = c.getSharedPreferences("alerts", Context.MODE_PRIVATE)
-        fun load(c: Context) = prefs(c).let { AlertSettings(it.getBoolean("on", false), it.getInt("cpu", 90), it.getInt("gpu", 85), it.getBoolean("tests", true)) }
+        fun load(c: Context) = prefs(c).let { AlertSettings(it.getBoolean("on", false), it.getInt("cpu", 90), it.getInt("gpu", 85), it.getBoolean("tests", true), it.getInt("battery", 20)) }
     }
 }
 
@@ -47,7 +47,7 @@ class AlertService : Service() {
         super.onCreate()
         notes.createNotificationChannel(NotificationChannel("watch", "Waiting for alerts", NotificationManager.IMPORTANCE_MIN).apply { setShowBadge(false) })
         notes.createNotificationChannel(NotificationChannel("heat", "Too hot", NotificationManager.IMPORTANCE_HIGH))
-        notes.createNotificationChannel(NotificationChannel("tests", "Tests", NotificationManager.IMPORTANCE_DEFAULT))
+        notes.createNotificationChannel(NotificationChannel("battery", "Low battery", NotificationManager.IMPORTANCE_DEFAULT)); notes.createNotificationChannel(NotificationChannel("tests", "Tests", NotificationManager.IMPORTANCE_DEFAULT))
         getSystemService(ConnectivityManager::class.java).registerNetworkCallback(NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(), net)
     }
 
@@ -86,7 +86,7 @@ class AlertService : Service() {
                     k.use {
                         k.patience(90000); say("Connected to ${pc.name}"); wait = 10
                         while (!done) {
-                            val a = k.ask(JSONObject().put("op", "alerts").put("cpu", s.cpu).put("gpu", s.gpu).put("tests", s.tests).put("run", run))
+                            val a = k.ask(JSONObject().put("op", "alerts").put("cpu", s.cpu).put("gpu", s.gpu).put("battery", s.battery).put("tests", s.tests).put("run", run))
                             val now = a.optString("run"); if (now != run) { run = now; getSharedPreferences("alerts", MODE_PRIVATE).edit().putString("run", run).apply() }
                             val l = a.getJSONArray("events"); for (i in 0 until l.length()) event(l.getJSONObject(i))
                         }
@@ -110,6 +110,7 @@ class AlertService : Service() {
         private fun event(e: JSONObject) {
             when (val kind = e.optString("kind")) {
                 "cpu", "gpu" -> notes.notify(if (kind == "cpu") 2 else 3, note("heat", "${kind.uppercase()} is at ${e.optInt("value")} °C", "It has been at or above your ${e.optInt("limit")} °C limit for 10 seconds.").setAutoCancel(true).setShowWhen(true).build())
+                "battery" -> notes.notify(e.optString("name"), 6, note("battery", "${e.optString("name")} is at ${e.optInt("value")} %", "Time to charge it.").setAutoCancel(true).setShowWhen(true).build())
                 "test" -> {
                     if (MainActivity.watchingTests) return   // the result is already on the screen
                     val name = when (e.optString("test")) { "score" -> "Performance Score"; "speed" -> "Speed Test"; "winsat" -> "Windows Score"; else -> "Stability Test" }

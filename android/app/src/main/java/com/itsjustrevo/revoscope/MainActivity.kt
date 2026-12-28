@@ -309,14 +309,13 @@ class MainActivity : Activity() {
     internal fun alertsHere() { if (sub != null) close(); alerts() }
     private fun alerts() {
         val now = AlertSettings.load(this)
-        var cpu = now.cpu; var gpu = now.gpu
+        var cpu = now.cpu; var gpu = now.gpu; var battery = now.battery
         val c = column().apply { setPadding(dp(24), dp(12), dp(24), 0) }
         fun switch(t: String, on: Boolean) = Switch(this).apply { text = t; textSize = 16f; isChecked = on; minHeight = dp(48); c.addView(this, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
         val on = switch("Send alerts to this phone", now.on)
         val tests = switch("When a test ends", now.tests)
-        fun limit(name: String, start: Int, set: (Int) -> Unit) {
-            val picks = intArrayOf(0, 70, 75, 80, 85, 90, 95)
-            fun words(n: Int) = if (n == 0) "Off" else "$n °C"
+        fun limit(name: String, start: Int, unit: String, picks: IntArray, set: (Int) -> Unit) {
+            fun words(n: Int) = if (n == 0) "Off" else "$n $unit"
             val v = label(16f, ACCENT, true).apply { text = words(start) }
             c.addView(row().apply {
                 gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(48); press(this, box(Color.TRANSPARENT, 8))
@@ -324,11 +323,13 @@ class MainActivity : Activity() {
                 setOnClickListener { AlertDialog.Builder(this@MainActivity).setTitle(name).setItems(picks.map { words(it) }.toTypedArray()) { _, i -> set(picks[i]); v.text = words(picks[i]) }.show() }
             }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
-        limit("CPU too hot", cpu) { cpu = it }
-        limit("GPU too hot", gpu) { gpu = it }
+        val hot = intArrayOf(0, 70, 75, 80, 85, 90, 95)
+        limit("CPU too hot", cpu, "°C", hot) { cpu = it }
+        limit("GPU too hot", gpu, "°C", hot) { gpu = it }
+        limit("Wireless battery low", battery, "%", intArrayOf(0, 10, 15, 20, 25, 30, 40)) { battery = it }
         c.addView(label(14f, MUTED).apply { text = "Works while this phone is on your home Wi-Fi. Android keeps a small silent notification while alerts are on. Test alerts need RevoScope open or in the tray on the PC."; setPadding(0, dp(12), 0, 0) })
         AlertDialog.Builder(this).setTitle("Alerts").setView(ScrollView(this).apply { addView(c) }).setNegativeButton("Cancel", null).setPositiveButton("Save") { _, _ ->
-            AlertSettings(on.isChecked, cpu, gpu, tests.isChecked).save(this)
+            AlertSettings(on.isChecked, cpu, gpu, tests.isChecked, battery).save(this)
             if (on.isChecked && !AlertService.allowed(this) && Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7) else AlertService.match(this)
         }.show()
     }
@@ -337,7 +338,7 @@ class MainActivity : Activity() {
         super.onRequestPermissionsResult(code, p, r)
         if (code != 7) return
         if (AlertService.allowed(this)) { AlertService.match(this); return }
-        val s = AlertSettings.load(this); AlertSettings(false, s.cpu, s.gpu, s.tests).save(this)
+        val s = AlertSettings.load(this); AlertSettings(false, s.cpu, s.gpu, s.tests, s.battery).save(this)
         AlertDialog.Builder(this).setTitle("Alerts are off").setMessage("Android isn't letting RevoScope send notifications. Allow them in Settings > Notifications > App notifications, then turn alerts on again.").setPositiveButton("OK", null).show()
     }
 

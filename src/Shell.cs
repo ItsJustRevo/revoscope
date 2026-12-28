@@ -68,6 +68,7 @@ partial class Form1
     readonly System.Windows.Forms.Timer glide = new System.Windows.Forms.Timer { Interval = 15 }; double slideAt = -1; int slideTo;
     static readonly int[] TileOpens = { 1, 1, 3, 3, 3, 4 };   // the page behind each reading
 
+    readonly Label charge = new Label();   // the wireless batteries, on every page that has room for them
     void BuildShell()
     {
         side.Dock = DockStyle.Left; side.Width = Skin.S(200); side.BackColor = Skin.Panel; side.AccessibleName = "Pages";
@@ -80,7 +81,8 @@ partial class Form1
         options.Click += delegate { ShowOptions(); }; side.Controls.Add(options); rule.BackColor = Skin.Line; slider.BackColor = Skin.Accent; side.Controls.Add(rule); side.Controls.Add(slider); slider.BringToFront(); side.Resize += delegate { LayoutSide(); };
 
         header.Dock = DockStyle.Top; header.Height = Skin.S(50); header.BackColor = Skin.Back; pageName.AutoSize = pageAbout.AutoSize = true; pageName.Font = new Font("Segoe UI Semibold", 16f); pageName.ForeColor = Skin.Text; pageAbout.ForeColor = Skin.Muted; pageName.Location = new Point(Skin.S(7), Skin.S(11)); header.Controls.Add(pageName); header.Controls.Add(pageAbout); header.Controls.Add(rateBox); updateButton.AutoSize = true; updateButton.Visible = false; Flat(updateButton); updateButton.BackColor = Skin.Accent; updateButton.ForeColor = Skin.Back; updateButton.FlatAppearance.BorderColor = Skin.Accent; updateButton.Click += delegate { ShowUpdate(); }; header.Controls.Add(updateButton);
-        header.Layout += delegate { pageAbout.Location = new Point(pageName.Right + Skin.S(8), Skin.S(20)); rateBox.Location = new Point(header.Width - rateBox.Width - Skin.S(12), Skin.S(12)); updateButton.Location = new Point(rateBox.Left - updateButton.Width - Skin.S(8), rateBox.Top + (rateBox.Height - updateButton.Height) / 2); };
+        charge.AutoSize = true; charge.Visible = false; charge.ForeColor = Skin.Muted; charge.Cursor = Cursors.Hand; charge.Click += delegate { SetView(0); find.Text = "battery"; }; header.Controls.Add(charge);
+        header.Layout += delegate { pageAbout.Location = new Point(pageName.Right + Skin.S(8), Skin.S(20)); rateBox.Location = new Point(header.Width - rateBox.Width - Skin.S(12), Skin.S(12)); updateButton.Location = new Point(rateBox.Left - updateButton.Width - Skin.S(8), rateBox.Top + (rateBox.Height - updateButton.Height) / 2); charge.Location = new Point((updateButton.Visible ? updateButton.Left : rateBox.Left) - charge.PreferredWidth - Skin.S(12), rateBox.Top + (rateBox.Height - charge.PreferredHeight) / 2); bool room = charge.Text.Length > 0 && charge.Left > pageAbout.Right + Skin.S(12); if (charge.Visible != room) charge.Visible = room; };
         glide.Tick += delegate { double d = slideTo - slideAt; if (Math.Abs(d) < 0.6) { slideAt = slideTo; glide.Stop(); } else slideAt += d * 0.3; slider.Top = (int)Math.Round(slideAt); };
     }
 

@@ -17,7 +17,7 @@ using System.Threading;
 using LibreHardwareMonitor.Hardware;
 using Microsoft.Win32;
 
-[assembly: AssemblyVersion("1.39.2.0")]
+[assembly: AssemblyVersion("1.40.0.0")]
 [assembly: AssemblyTitle("RevoScope service")]
 [assembly: AssemblyProduct("RevoScope")]
 
@@ -25,7 +25,7 @@ class Stat { public double Min = double.MaxValue, Max = double.MinValue, Sum, N;
 
 class Poller
 {
-    public readonly FrameWatch Frames = new FrameWatch(); public readonly CoreWatch Cores = new CoreWatch(); public readonly Placer Rules = new Placer();
+    public readonly FrameWatch Frames = new FrameWatch(); public readonly CoreWatch Cores = new CoreWatch(); public readonly Placer Rules = new Placer(); readonly Batteries wireless = new Batteries();
     const int BaseMs = 2000, FastestMs = 250, SlowestMs = 5000, LeaseMs = 12000, SpdMs = 5000;
     readonly AutoResetEvent wake = new AutoResetEvent(false);
     volatile int wantedMs = BaseMs; long wantedAt; double weight = 1;
@@ -54,10 +54,10 @@ class Poller
     public void Start()
     {
         worker = new Thread(Run) { IsBackground = true, Name = "poller", Priority = ThreadPriority.BelowNormal };
-        worker.Start();
+        worker.Start(); wireless.Start();
     }
 
-    public void Stop() { stop.Set(); if (worker != null) worker.Join(8000); }
+    public void Stop() { stop.Set(); wireless.Stop(); if (worker != null) worker.Join(8000); }
 
     void Run()
     {
@@ -151,6 +151,7 @@ class Poller
             }
             b.Append("]}");
         }
+        string w = wireless.Json; b.Append(first ? w.TrimStart(',') : w);
         return b.Append("]}").ToString();
     }
 

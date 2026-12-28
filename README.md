@@ -24,7 +24,8 @@ It never changes fan speeds, voltages or clocks. It changes Windows only when yo
 - **Sensors** with current, lowest, highest and average values, and smooth graphs
 - **CPU** overall, per core and per thread, with the apps that use each core, grouped by CCD (AMD) or by P-cores and E-cores (Intel)
 - **GPU** usage, power, temperatures, clocks, fan, voltage and video memory
-- **Alerts** when something overheats, a fan or pump stops, or a program is stuck while you are away
+- **Wireless batteries:** how full your mouse, headset or keyboard is, without the maker's app. For Razer, Logitech, SteelSeries, Corsair, HyperX, Audeze and Bluetooth. Not every model is tested yet, so [tell us](https://discord.gg/P2dc452cVe) if yours is missing
+- **Alerts** when something overheats, a wireless battery runs low, a fan or pump stops, or a program is stuck while you are away
 - **[Phone app](#phone-app)** for Android, on your home network only
 
 | Event Horizon | Night City |
@@ -115,7 +116,7 @@ An Android app (Android 10 or newer) that shows your PC while you're at home. It
 - **Live page** with temperature dials, a tile for each reading, and big FPS while you play. The screen stays on while you look at it
 - **See** live readings with history graphs, processes, CPU cores, drivers, services, installed apps, crash history, network health, connections and game reports
 - **Start** PC Checkup, Stability Test, the benchmarks, a speed test or a capture
-- **Get alerts** when the CPU or GPU runs too hot or a test ends
+- **Get alerts** when the CPU or GPU runs too hot, a wireless battery runs low or a test ends
 - **Change things**, only if you allow it for that phone on the PC: end a program, switch startup apps, tweaks and power plans, free up space, undo changes, or lock, sleep, restart and shut down the PC. Every change needs a fingerprint
 - **Unlock the PC** from its lock screen with your fingerprint, also after a restart. Off until you [set it up](#unlock-pc)
 
@@ -156,7 +157,7 @@ Your PC is on its lock screen, you open the app, touch the fingerprint reader, a
 
 | Part | Runs as | Job |
 |---|---|---|
-| `RevoScope.Service.exe` | Windows service (SYSTEM) | Reads sensors with LibreHardwareMonitorLib and shares them over a local named pipe |
+| `RevoScope.Service.exe` | Windows service (SYSTEM) | Reads sensors with LibreHardwareMonitorLib, asks wireless devices for their battery level, and shares both over a local named pipe |
 | `RevoScope.exe` | You, no admin rights | The window, overlay, alerts and session reports |
 | `RevoScope.exe`, second copy | Administrator, after Windows asks you | One change you clicked, such as a repair or a service restart. It accepts only a fixed list of jobs, then closes |
 | `RevoScope.Link.exe` | Windows service with few rights (its own account) | Lets paired phones in, on port 48612. It opens the port only while Phone Access is on |

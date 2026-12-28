@@ -4,7 +4,7 @@
 // Phones: TLS on TCP 48612, one JSON line each way. The phone checks the certificate against the fingerprint in the QR code.
 //   {"op":"pair","code":"..","name":".."}  {"op":"hello","id":"..","key":".."}  {"op":"read","since":0}
 //   {"op":"test","do":"state|start|stop","test":"checkup|score|stability|speed|winsat|capture","secs":60}   answered by the RevoScope window over the pipe RevoScopeTests
-//   {"op":"alerts","cpu":90,"gpu":85,"tests":true,"run":""}   answered when something happens, or after 50 seconds. 0 turns a limit off. run is the test the phone last heard of, so a PC that went down in between is noticed
+//   {"op":"alerts","cpu":90,"gpu":85,"battery":20,"tests":true,"run":""}   answered when something happens, or after 50 seconds. 0 turns a limit off. run is the test the phone last heard of, so a PC that went down in between is noticed
 //   {"op":"page","name":"procs|cores|specs|boots|apps|svcs|drivers|conns|health|crashes|reports|undo|tweaks|clean|power"}   answered by the RevoScope window
 //   {"op":"history","id":"/amdcpu/0/temperature/2","mins":60}   from the last 6 hours, kept here while phone access is on
 //   {"op":"nonce"}  {"op":"enroll","key":".."}  {"op":"change","do":"end|boot-on|boot-off|undo|tweak-on|tweak-off|plan|clean|power","id":"..","sig":".."}
@@ -37,7 +37,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Web.Script.Serialization;
 
-[assembly: AssemblyVersion("1.39.2.0")]
+[assembly: AssemblyVersion("1.40.0.0")]
 [assembly: AssemblyTitle("RevoScope phone link")]
 [assembly: AssemblyProduct("RevoScope")]
 
@@ -397,11 +397,28 @@ class Link
         }
         catch (Exception) { }
     }
+    // wireless batteries: each one counts once for each phone, until it charges or is 5 above the limit again
+    readonly HashSet<string> lowTold = new HashSet<string>();
+    static int LowLimit(Dictionary<string, object> q) { object v; int n = q.TryGetValue("battery", out v) && v is int ? (int)v : 0; return n >= 5 && n <= 100 ? n : 0; }
+    void Batteries(string phone, int limit, List<object> events)
+    {
+        try
+        {
+            Dictionary<string, object> o = (Dictionary<string, object>)new JavaScriptSerializer { MaxJsonLength = 8 << 20 }.DeserializeObject(readings.Get(0));
+            foreach (Dictionary<string, object> h in ((object[])((Dictionary<string, object>)o["data"])["hardware"]).Cast<Dictionary<string, object>>().Where(x => (string)x["type"] == "Battery"))
+            {
+                object c; bool charging = h.TryGetValue("charging", out c) && c is bool && (bool)c; double v = Pick(h, "Level", "Battery"); if (double.IsNaN(v)) continue; string key = phone + " " + h["id"];
+                lock (lowTold) { if (charging || v > limit + 5) lowTold.Remove(key); else if (v <= limit && lowTold.Add(key)) events.Add(new Dictionary<string, object> { { "kind", "battery" }, { "name", h["name"] }, { "value", Math.Round(v) }, { "limit", limit } }); }
+            }
+        }
+        catch (Exception) { }
+    }
     string Alerts(Dictionary<string, object> q, string id, Heat cpu, Heat gpu)
     {
-        int maxCpu = Limit(q, "cpu"), maxGpu = Limit(q, "gpu"); object v; bool tests = q.TryGetValue("tests", out v) && v is bool && (bool)v; string run = Str(q, "run") ?? ""; List<object> events = new List<object>(); JavaScriptSerializer js = new JavaScriptSerializer { MaxJsonLength = 8 << 20 }; bool news = false;
+        int maxCpu = Limit(q, "cpu"), maxGpu = Limit(q, "gpu"), low = LowLimit(q); object v; bool tests = q.TryGetValue("tests", out v) && v is bool && (bool)v; string run = Str(q, "run") ?? ""; List<object> events = new List<object>(); JavaScriptSerializer js = new JavaScriptSerializer { MaxJsonLength = 8 << 20 }; bool news = false;
         for (int i = 0; i < 10 && !news && !stopping && store.On && store.Has(id); i++)
         {
+            if (low > 0 && i % 5 == 0) Batteries(id, low, events);
             if (maxCpu + maxGpu > 0)
             {
                 double c, g; Temps(out c, out g); if (cpu.Look(c, maxCpu)) events.Add(new Dictionary<string, object> { { "kind", "cpu" }, { "value", Math.Round(c) }, { "limit", maxCpu } }); if (gpu.Look(g, maxGpu)) events.Add(new Dictionary<string, object> { { "kind", "gpu" }, { "value", Math.Round(g) }, { "limit", maxGpu } });

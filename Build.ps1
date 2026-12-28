@@ -2,7 +2,7 @@
 param([switch]$Unlock)   # with the lock screen part. Needs Microsoft's C++ build tools
 $ErrorActionPreference = 'Stop'
 if (-not (Test-Path "$PSScriptRoot\downloads\lhm")) { throw 'Run Get-Dependencies.ps1 first.' }
-$ver = '1.39.0'
+$ver = '1.39.1'
 $root = $PSScriptRoot; $lhm = "$root\downloads\lhm"; $out = "$root\build"; $obj = "$root\obj"; $dist = "$root\dist"
 $csc = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 foreach ($d in $out, $obj, $dist) { if (Test-Path $d) { Remove-Item $d -Recurse -Force }; New-Item -ItemType Directory $d | Out-Null }
@@ -48,7 +48,7 @@ if ($Unlock) {   # the lock screen part, native code
 $z = [IO.Compression.ZipFile]::Open("$out\pc-sensors.mcpb", 'Create')
 foreach ($f in 'manifest.json', 'server/index.js') { [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($z, "$root\connector\$($f -replace '/','\')", $f) }
 $z.Dispose()
-Copy-Item "$root\README.txt", "$root\LICENSE", "$root\THIRD-PARTY-NOTICES.txt", "$root\downloads\PawnIO_setup.exe", "$root\downloads\PresentMon.exe" $out
+Copy-Item "$root\README.txt", "$root\LICENSE", "$root\COPYRIGHT.txt", "$root\THIRD-PARTY-NOTICES.txt", "$root\downloads\PawnIO_setup.exe", "$root\downloads\PresentMon.exe" $out
 Copy-Item "$root\licenses" "$out\licenses" -Recurse
 # setup: everything above in one file
 [IO.Compression.ZipFile]::CreateFromDirectory($out, "$obj\payload.zip")

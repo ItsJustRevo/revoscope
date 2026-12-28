@@ -1,0 +1,33 @@
+RevoScope, for Windows and Android
+Copyright (C) 2026 ItsJustRevo
+
+This program is free software: you can redistribute it and/or modify it under the terms of the
+GNU General Public License, version 3, as published by the Free Software Foundation.
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without
+even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+General Public License for more details. It is in the file LICENSE, and at
+https://www.gnu.org/licenses/gpl-3.0.html
+
+Additional permission under GNU GPL version 3 section 7
+
+If you modify the RevoScope phone app, or any covered work, by linking or combining it with the
+Google Play services and ML Kit client libraries (or a modified version of those libraries),
+containing parts covered by the terms of the Android Software Development Kit License or the
+ML Kit Terms of Service, the licensors of this Program grant you additional permission to convey
+the resulting work.
+
+Name and icon
+
+The license covers the code. It does not give you any right to use the name RevoScope or its icon
+as the name or icon of another product. If you share a changed version, please give it a name and
+an icon of its own, and say that it is based on RevoScope.
+
+Earlier versions
+
+RevoScope 1.39.0 and earlier were released under the MIT License. Those versions keep it.
+
+Other projects
+
+RevoScope includes other open source projects under their own licenses. They are listed in
+THIRD-PARTY-NOTICES.txt.

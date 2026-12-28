@@ -199,6 +199,11 @@ Session reports are kept in `Documents\RevoScope\Sessions`. A log of temperature
 - **Bundled projects** come unmodified from their official releases and are checked against a known SHA-256. They keep their own signature, if they have one.
 - **Changes to your PC:** setup installs two Windows services, a firewall rule for the phone app (private networks and local devices only) and, only if you leave it ticked, the PawnIO driver. Setting up Unlock PC adds a sign-in option to the lock screen. RevoScope changes Windows settings only when you click something. You can uninstall it from Windows Settings.
 - **Privacy:** see [Privacy](#privacy).
+
 ## License
 
-MIT, see [LICENSE](LICENSE). It bundles other open source projects under their own licenses, listed in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt). This project isn't affiliated with any of them.
+Copyright (C) 2026 ItsJustRevo. RevoScope is free software under the [GNU General Public License, version 3](LICENSE): you can use it, read it, change it and share it. If you share a changed version, you have to share its source under the same license.
+
+The name RevoScope and its icon aren't part of that. [COPYRIGHT.txt](COPYRIGHT.txt) has the details, and an extra permission for Google's code scanner in the phone app. Versions up to 1.39.0 were released under the MIT License and keep it.
+
+RevoScope bundles other open source projects under their own licenses, listed in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt). This project isn't affiliated with any of them.

@@ -195,7 +195,7 @@ class MainActivity : Activity() {
     internal fun order(q: JSONObject) { reader?.order(q) }
     private fun search() {
         fun test(name: String, about: String, words: String) = Entry("Tests", name, about, words) { tab = 2; close() }
-        open(SearchPage(this, pages(this) + listOf(test("PC Checkup", "Finds speed this PC is losing", "test"), test("Performance Score", "How fast this PC is", "test benchmark"), test("Windows Score", "Windows' own test", "winsat experience index benchmark"), test("Stability Test", "Finds a core that makes mistakes", "test stress curve optimizer"))) { r, about -> history(r, about) })
+        open(SearchPage(this, pages(this) + listOf(test("PC Checkup", "Finds speed this PC is losing", "test"), test("Performance Score", "How fast this PC is", "test benchmark"), test("Windows Score", "Windows' own test", "winsat experience index benchmark"), test("Stability Test", "Finds a core that makes mistakes", "test stress curve optimizer"), Entry("RevoScope", "Discord", "Questions, ideas and bug reports", "community chat help support") { discord() })) { r, about -> history(r, about) })
     }
     internal fun open(p: Page) { sub?.closed(); sub = p; holder.removeAllViews(); holder.addView(p.view); draw(); slide(holder, 1); snap?.let { p.snap(it) } }
     private fun close() { sub?.closed(); sub = null; holder.removeAllViews(); draw(); slide(tabView(), -1) }
@@ -305,6 +305,7 @@ class MainActivity : Activity() {
     }
 
     // ---- alerts
+    internal fun discord() { try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://discord.gg/P2dc452cVe"))) } catch (e: Exception) { AlertDialog.Builder(this).setTitle("Discord").setMessage("This phone has no app to open the link with.").setPositiveButton("OK", null).show() } }
     internal fun alertsHere() { if (sub != null) close(); alerts() }
     private fun alerts() {
         val now = AlertSettings.load(this)

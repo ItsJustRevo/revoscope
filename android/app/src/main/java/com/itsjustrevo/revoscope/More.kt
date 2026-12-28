@@ -33,6 +33,11 @@ class MorePage(private val a: MainActivity) {
             if (a.wide() && g.second.size <= 3 && next != null && next.second.size <= 3) { i++; c.addView(line(listOf(block(g, 3), block(next, 3)), 2)) }
             else c.addView(block(g, if (a.wide()) 6 else 3))
         }
+        c.addView(a.row().apply {   // wide, under the tiles, so the rows of three stay full
+            gravity = Gravity.CENTER; minimumHeight = a.dp(48); a.press(this, a.box(PANEL, 16, LINE)); setOnClickListener { a.discord() }
+            addView(ImageView(a).apply { setImageResource(R.drawable.go_chat); imageTintList = ColorStateList.valueOf(ACCENT) }, LinearLayout.LayoutParams(a.dp(22), a.dp(22)))
+            addView(a.label(14f, TEXT, true).apply { text = "Join the RevoScope Discord"; setPadding(a.dp(10), 0, 0, 0) })
+        }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = a.dp(4) })
         c.addView(a.label(14f, MUTED).apply { text = "Tap any reading on Live or Sensors to see its history."; setPadding(a.dp(4), a.dp(8), a.dp(4), 0) })
         addView(c)
     }

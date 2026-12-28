@@ -177,6 +177,7 @@ It goes online only in these cases:
 |---|---|
 | Shortly after it starts, then every 6 hours. You can turn this off in Settings | GitHub, to look for a new version. It sends the RevoScope version you have |
 | You click Update | GitHub, to download the new version |
+| You click the Discord or Ko-fi link | Your browser or the Discord app opens that site |
 | You use the phone app: when you open it or in the background, about once a day. You can turn this off in the app. Also when you tap Check for Updates or Download there | GitHub, to look for a new version of the phone app, or to download it in your browser. It sends the version of the app you have, and nothing about your PC |
 | You start a speed test | Cloudflare or public LibreSpeed servers, with test data only |
 | The Network Health page is open | Small pings to your router and 1.1.1.1 (Cloudflare), and a lookup through your DNS server |

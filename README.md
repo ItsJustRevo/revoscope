@@ -82,14 +82,14 @@ An Android app (Android 10 or newer) that shows your PC while you're at home. It
 2. On the same page, click **Turn On**, then **Pair a Phone**.
 3. In the phone app, tap **Scan code** and point the camera at the PC.
 
-**Updates:** from 1.35.1 on, the app looks for a newer version once a day and shows **Tap to update**. Android asks you to confirm each one, and your phone stays paired. You can turn the daily check off under **App updates** in the app's menu. Older versions of the app can't do this, so install 1.35.1 over them by hand once.
+**Updates:** from 1.35.1 on, the app looks for a newer version once a day and tells you when there is one. Your browser downloads it, and Android asks you to confirm. Your phone stays paired. You can turn the daily check off under **App updates** in the app's menu. Older versions of the app can't do this, so install 1.35.1 over them by hand once.
 
 If the phone can't reach the PC, check that Windows treats your home network as a **Private network** (Settings > Network & internet). The firewall rule doesn't cover public networks on purpose.
 
 **How it's protected**
 
 - The app talks straight to your PC. There's no server in between, and it doesn't work from outside your network. It contacts GitHub only for its own updates.
-- The app installs an update only if its SHA-256 is the one GitHub lists and it's signed with RevoScope's key. Android checks the signature again.
+- The app can't install anything itself. Your browser downloads updates, and Android refuses one that isn't signed with RevoScope's key.
 - The connection is encrypted, and the phone accepts only the PC whose code it scanned. A code works once and for three minutes.
 - Changes are off for every phone until you allow them. Then the phone signs each one with a key that its security chip only unlocks with your fingerprint, and the PC checks that signature. Windows' own programs can't be ended.
 - Anything that needs administrator rights still makes Windows ask on the PC, or can only be done there.
@@ -156,7 +156,7 @@ It goes online only in these cases:
 |---|---|
 | Shortly after it starts, then every 6 hours. You can turn this off in Settings | GitHub, to look for a new version. It sends the RevoScope version you have |
 | You click Update | GitHub, to download the new version |
-| You use the phone app: when you open it or in the background, about once a day. You can turn this off in the app. Also when you tap Check for Updates or Update there | GitHub, to look for and download a new version of the phone app. It sends the version of the app you have, and nothing about your PC |
+| You use the phone app: when you open it or in the background, about once a day. You can turn this off in the app. Also when you tap Check for Updates or Download there | GitHub, to look for a new version of the phone app, or to download it in your browser. It sends the version of the app you have, and nothing about your PC |
 | You start a speed test | Cloudflare or public LibreSpeed servers, with test data only |
 | The Network Health page is open | Small pings to your router and 1.1.1.1 (Cloudflare), and a lookup through your DNS server |
 | The Connections page is open | Your DNS server, to look up the names of the addresses your programs are connected to |

@@ -8,7 +8,7 @@ Kotlin, no Compose, one dependency: Google's code scanner, which reads the QR co
 |---|---|
 | `Pc.kt` | Pairing, the encrypted connection, finding the PC again |
 | `Changes.kt` | Changes to the PC, signed after a fingerprint check |
-| `Updates.kt` | Finds, checks and installs updates of this app |
+| `Updates.kt` | Looks for a newer version of this app |
 | `AlertService.kt` | Alerts while the app is closed |
 | `Snap.kt` | Sensor readings and which ones the Live page shows |
 | `MainActivity.kt`, `TestsPage.kt`, `Pages.kt`, `Actions.kt` | The screens |

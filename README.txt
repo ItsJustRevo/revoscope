@@ -18,7 +18,7 @@ UPDATES
 PHONE APP (Android 10 or newer, optional)
   Shows your PC on your phone while you're at home. On the PC, open Phone Access and click Get the App for the download. On the
   PC, open Phone Access, click Turn On, then Pair a Phone, and scan the code with the app. It works on your home network
-  only. Windows has to treat that network as private. Phones can't change anything on the PC until you click Allow Changes. From 1.35.1 on, the phone app finds its own updates on GitHub and asks before it installs them.
+  only. Windows has to treat that network as private. Phones can't change anything on the PC until you click Allow Changes. From 1.35.1 on, the phone app looks for updates on GitHub and tells you when there is one.
 
 ANTI-CHEAT
   CPU temps and motherboard fans need the PawnIO driver, which setup offers to install.

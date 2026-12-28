@@ -49,7 +49,7 @@ class MainActivity : Activity() {
     private var pc: Pc? = null
     private var reader: Reader? = null
     private var snap: Snap? = null
-    internal var shown = false; private set
+    private var shown = false
     private var busy = false
     private var tab = 0
 
@@ -131,11 +131,11 @@ class MainActivity : Activity() {
     // ---- updates of this app
     private fun updates() { if (sub !is UpdatePage) open(UpdatePage(this)) }
     private fun lookForUpdates() {
+        Updates.opened(this)
         Updates.seen = { (sub as? UpdatePage)?.draw(); offer() }; Updates.seen?.invoke(); Updates.match(this)
-        if (Updates.go(this) && Updates.ready(this) && packageManager.canRequestPackageInstalls()) { updates(); Updates.install(applicationContext) }
-        else if (Updates.due(this)) Updates.check(applicationContext, true)
+        if (Updates.due(this)) Updates.check(applicationContext, true)
     }
-    private fun offer() { val r = if (sub == null) Updates.found(this) else null; news.visibility = if (r != null) View.VISIBLE else View.GONE; if (r != null) news.text = "RevoScope ${r.v} is available. Tap to update." }
+    private fun offer() { val r = if (sub == null) Updates.found(this) else null; news.visibility = if (r != null) View.VISIBLE else View.GONE; if (r != null) news.text = "RevoScope ${r.v} is available. Tap to get it." }
 
     override fun onSaveInstanceState(o: Bundle) { super.onSaveInstanceState(o); o.putInt("tab", tab) }
     override fun onStart() { super.onStart(); shown = true; watchingTests = tab == 2 && sub == null; connect(); AlertService.match(this); lookForUpdates() }

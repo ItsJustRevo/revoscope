@@ -8,6 +8,7 @@
 //   {"op":"page","name":"procs|cores|specs|boots|apps|svcs|drivers|conns|health|crashes|reports|undo|tweaks|clean|power"}   answered by the RevoScope window
 //   {"op":"sound","do":"state|device|calls|volume|mute|program-volume|program-mute","side":"out|in","id":"..","value":58}   answered by the RevoScope window with the sound as it is now.
 //      Everything but state needs changes to be allowed for this phone. No signature, because all it can do is change the sound, and a volume has to follow the finger
+//   {"op":"display","do":"state|brightness|contrast|hdr|hz|keep|back","id":"..","value":60}  {"op":"mouse","do":"state|dpi|rate|steps","id":"800,1600","value":1600}   the same rules as sound. A new hz goes back after 15 seconds without keep
 //   {"op":"history","id":"/amdcpu/0/temperature/2","mins":60}   from the last 6 hours, kept here while phone access is on
 //   {"op":"nonce"}  {"op":"enroll","key":".."}  {"op":"change","do":"end|boot-on|boot-off|undo|tweak-on|tweak-off|plan|clean|power","id":"..","sig":".."}
 //      Changes need all of this: allowed for this phone in RevoScope, and a signature over the nonce, the change and its target, by a key that the
@@ -39,7 +40,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Web.Script.Serialization;
 
-[assembly: AssemblyVersion("1.41.0.0")]
+[assembly: AssemblyVersion("1.42.0.0")]
 [assembly: AssemblyTitle("RevoScope phone link")]
 [assembly: AssemblyProduct("RevoScope")]
 
@@ -199,6 +200,7 @@ class Link
 {
     static readonly string[] Kinds = { "end", "boot-on", "boot-off", "undo", "tweak-on", "tweak-off", "plan", "clean", "power" };
     static readonly string[] Starts = { "checkup", "score", "speed", "winsat", "capture" };
+    static readonly string[] Displays = { "state", "brightness", "contrast", "hdr", "hz", "keep", "back" }, Mice = { "state", "dpi", "rate", "steps" };
     static readonly string[] Sounds = { "state", "device", "calls", "volume", "mute", "program-volume", "program-mute" };
     static readonly string[] Pages = { "procs", "cores", "specs", "boots", "apps", "svcs", "drivers", "conns", "health", "crashes", "reports", "undo", "tweaks", "clean", "power" };
     public const int Port = 48612; const int MaxClients = 8, PairSecs = 180, MaxWrong = 5;
@@ -336,6 +338,12 @@ class Link
                     Phone me = store.Get(id); bool may = me != null && me.Changes; string what = Str(q, "do"), side = Str(q, "side") ?? "", on = Str(q, "id") ?? ""; object v; int n = q.TryGetValue("value", out v) && v is int ? (int)v : -1;
                     if (!Sounds.Contains(what) || on.Length > 400 || side != "" && side != "out" && side != "in" || n < -1 || n > 100) WriteLine(s, "{\"ok\":false,\"error\":\"sound\"}"); else if (what != "state" && !may) WriteLine(s, "{\"ok\":false,\"error\":\"off\"}");
                     else { string r = Window("sound " + what + " " + Convert.ToBase64String(Encoding.UTF8.GetBytes(side + "\n" + n + "\n" + on)), 1500); WriteLine(s, r.StartsWith("{\"ok\":true") ? "{\"ok\":true,\"changes\":" + (may ? "true" : "false") + r.Substring(10) : r); }
+                }
+                else if (op == "display" || op == "mouse")
+                {
+                    Phone me = store.Get(id); bool may = me != null && me.Changes; string what = Str(q, "do"), on = Str(q, "id") ?? ""; object v; int n = q.TryGetValue("value", out v) && v is int ? (int)v : -1;
+                    if (!(op == "display" ? Displays : Mice).Contains(what) || on.Length > 400 || n < -1 || n > (op == "display" ? 2000 : 50000)) WriteLine(s, "{\"ok\":false,\"error\":\"" + op + "\"}"); else if (what != "state" && !may) WriteLine(s, "{\"ok\":false,\"error\":\"off\"}");
+                    else { string r = Window(op + " " + what + " " + Convert.ToBase64String(Encoding.UTF8.GetBytes(n + "\n" + on)), 1500); WriteLine(s, r.StartsWith("{\"ok\":true") ? "{\"ok\":true,\"changes\":" + (may ? "true" : "false") + r.Substring(10) : r); }
                 }
                 else if (op == "history") { object m; int mins = q.TryGetValue("mins", out m) && m is int ? (int)m : 60; WriteLine(s, past.Get(Str(q, "id"), Math.Max(1, Math.Min(360, mins)))); }
                 else if (op == "alerts") WriteLine(s, Alerts(q, id, cpu, gpu));

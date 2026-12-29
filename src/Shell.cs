@@ -70,7 +70,7 @@ class Tile : Control
     public Tile() { DoubleBuffered = true; Cursor = Cursors.Hand; }
     protected override void OnPaint(PaintEventArgs e)
     {
-        e.Graphics.Clear(Skin.Panel); TextFormatFlags f = TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding; TextRenderer.DrawText(e.Graphics, Caption, Small, new Rectangle(Skin.S(18), 0, Width / 2 + Skin.S(8), Height), Skin.Muted, f); TextRenderer.DrawText(e.Graphics, Value, Strong, new Rectangle(Width / 2, 0, Width / 2 - Skin.S(16), Height), Skin.ForHeat(Heat), f | TextFormatFlags.Right);
+        e.Graphics.Clear(Skin.Panel); TextFormatFlags f = TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding; TextRenderer.DrawText(e.Graphics, Caption, Small, new Rectangle(Skin.S(18), 0, Width / 2 + Skin.S(8), Height), Skin.Muted, f); TextRenderer.DrawText(e.Graphics, Value, Strong, new Rectangle(Caption == "" ? 0 : Skin.S(40), 0, Width - Skin.S(16) - (Caption == "" ? 0 : Skin.S(40)), Height), Skin.ForHeat(Heat), f | TextFormatFlags.Right);
     }
 }
 
@@ -83,17 +83,20 @@ partial class Form1
         new Place { View = 1, Name = "CPU", About = "How busy each core is, and what runs on it. Click a core for the full list", Icon = "\uE950" },
         new Place { View = 3, Name = "GPU", About = "Usage, temperatures, clocks and memory", Icon = "\uE7F4" },
         new Place { View = 2, Name = "System", About = "What's inside this PC", Icon = "\uE946" },
+        new Place { View = 25, Name = "Display", About = "Resolution, refresh rate, HDR, colors and driver of each monitor", Icon = "\uE706", Group = "DEVICES" },
         new Place { View = 24, Name = "Sound", About = "Your output, microphone and the volume of each program", Icon = "\uE767" },
-        new Place { View = 19, Name = "Drivers", About = "Which drivers and BIOS this PC uses, and how old they are", Icon = "\uE964" },
+        new Place { View = 26, Name = "Mouse", About = "DPI, polling rate and Windows' pointer settings", Icon = "\uE962" },
+        new Place { View = 23, Name = "Phone Access", About = "See this PC's readings on your phone, on your home network only", Icon = "\uE8EA" },
         new Place { View = 5, Name = "Gaming", About = "Overlay, captures and reports", Icon = "\uE7FC", Group = "PERFORMANCE" },
-        new Place { View = 21, Name = "PC Checkup", About = "Finds speed this PC is losing. It only looks and changes nothing", Icon = "\uE9D5" },
-        new Place { View = 22, Name = "Stability Test", About = "Finds a core that makes mistakes at its highest clock", Icon = "\uEA18" },
-        new Place { View = 9, Name = "Benchmark", About = "How fast this PC is", Icon = "\uEC4A" },
         new Place { View = 16, Name = "Tweaks", About = "Windows' gaming, graphics and power settings", Icon = "\uE9E9" },
+        new Place { View = 21, Name = "PC Checkup", About = "Finds speed this PC is losing. It only looks and changes nothing", Icon = "\uE9D5" },
+        new Place { View = 9, Name = "Benchmark", About = "How fast this PC is", Icon = "\uEC4A" },
+        new Place { View = 22, Name = "Stability Test", About = "Finds a core that makes mistakes at its highest clock", Icon = "\uEA18" },
         new Place { View = 4, Name = "Processes", About = "What's using your PC right now. End, start or move programs here", Icon = "\uE9F5", Group = "WINDOWS" },
         new Place { View = 11, Name = "Services", About = "What Windows runs in the background", Icon = "\uE912" },
         new Place { View = 12, Name = "Startup Apps", About = "What starts when you sign in. Changes apply from the next sign-in", Icon = "\uE7E8" },
         new Place { View = 13, Name = "Installed Apps", About = "Everything installed on this PC", Icon = "\uE71D" },
+        new Place { View = 19, Name = "Drivers", About = "Which drivers and BIOS this PC uses, and how old they are", Icon = "\uE964", Group = "MAINTENANCE" },
         new Place { View = 14, Name = "Disk Cleanup", About = "Free up space. Your documents, downloads and saves are never touched", Icon = "\uE74D" },
         new Place { View = 20, Name = "Stale Entries", About = "Things left behind by apps, drivers and devices that are gone", Icon = "\uE74C" },
         new Place { View = 15, Name = "Repair", About = "Fix Windows, Windows Update and the network", Icon = "\uE90F" },
@@ -101,11 +104,11 @@ partial class Form1
         new Place { View = 18, Name = "Undo Changes", About = "Everything you changed with RevoScope, and the way back", Icon = "\uE7A7" },
         new Place { View = 7, Name = "Network Speed", About = "Live traffic and speed test", Icon = "\uE968", Group = "NETWORK" },
         new Place { View = 8, Name = "Network Health", About = "Router, internet, DNS and cable or Wi-Fi", Icon = "\uE95E" },
-        new Place { View = 10, Name = "Connections", About = "Which programs are connected, and to where", Icon = "\uE71B" },
-        new Place { View = 23, Name = "Phone Access", About = "See this PC's readings on your phone, on your home network only", Icon = "\uE8EA" } };
-    readonly NavButton[] nav = Enumerable.Range(0, 25).Select(i => new NavButton()).ToArray(); readonly NavButton options = new NavButton { Glyph = "\uE713", Text = "Settings" };
+        new Place { View = 10, Name = "Connections", About = "Which programs are connected, and to where", Icon = "\uE71B" } };
+    readonly NavButton[] nav = Enumerable.Range(0, 27).Select(i => new NavButton()).ToArray(); readonly NavButton options = new NavButton { Glyph = "\uE713", Text = "Settings" };
     readonly Panel side = new Panel(), slider = new Panel(), rule = new Panel(), header = new Panel(); readonly Label pageName = new Label(), pageAbout = new Label(); readonly Dictionary<string, Label> groups = new Dictionary<string, Label>();
     readonly System.Windows.Forms.Timer glide = new System.Windows.Forms.Timer { Interval = 15 }; double slideAt = -1; int slideTo;
+    static readonly int[][] TileRows = { new[] { 0, 1 }, new[] { 2, 4 }, new[] { 3 }, new[] { 5 } };   // which readings share a line
     static readonly int[] TileOpens = { 1, 1, 3, 3, 3, 4 };   // the page behind each reading
 
     readonly BatteryStrip charge = new BatteryStrip();   // the wireless batteries, on every page that has room for them
@@ -117,7 +120,7 @@ partial class Form1
             int v = p.View; nav[v].Text = p.Name; nav[v].Glyph = p.Icon; nav[v].AccessibleDescription = p.About; nav[v].Click += delegate { SetView(v); };
             if (p.Group != null) { Label l = new Label { Text = p.Group, ForeColor = Skin.Muted, BackColor = Skin.Panel, Font = new Font("Segoe UI Semibold", 8f), AutoSize = false, TextAlign = ContentAlignment.BottomLeft, Padding = new Padding(Skin.S(16), 0, 0, Skin.S(3)) }; groups[p.Group] = l; side.Controls.Add(l); } side.Controls.Add(nav[v]);
         }
-        string[] cap = { "CPU Temp", "CPU Power", "GPU Temp", "GPU Hot Spot", "GPU Power", "Memory Used" }; for (int i = 0; i < 6; i++) { int n = i; tiles[i] = new Tile { Caption = cap[i] }; tiles[i].Click += delegate { SetView(TileOpens[n]); }; side.Controls.Add(tiles[i]); }
+        string[] cap = { "CPU Temp", "CPU Power", "GPU Temp", "GPU Hot Spot", "GPU Power", "Memory Used" }; for (int i = 0; i < 6; i++) { int n = i; tiles[i] = new Tile { Caption = i == 0 ? "CPU" : i == 2 ? "GPU" : i == 1 || i == 4 ? "" : cap[i], AccessibleName = cap[i] }; tiles[i].Click += delegate { SetView(TileOpens[n]); }; side.Controls.Add(tiles[i]); }
         options.Click += delegate { ShowOptions(); }; side.Controls.Add(options); rule.BackColor = Skin.Line; slider.BackColor = Skin.Accent; side.Controls.Add(rule); side.Controls.Add(slider); slider.BringToFront(); side.Resize += delegate { LayoutSide(); };
 
         header.Dock = DockStyle.Top; header.Height = Skin.S(50); header.BackColor = Skin.Back; pageName.AutoSize = pageAbout.AutoSize = true; pageName.Font = new Font("Segoe UI Semibold", 16f); pageName.ForeColor = Skin.Text; pageAbout.ForeColor = Skin.Muted; pageName.Location = new Point(Skin.S(7), Skin.S(11)); header.Controls.Add(pageName); header.Controls.Add(pageAbout); header.Controls.Add(rateBox); updateButton.AutoSize = true; updateButton.Visible = false; Flat(updateButton); updateButton.BackColor = Skin.Accent; updateButton.ForeColor = Skin.Back; updateButton.FlatAppearance.BorderColor = Skin.Accent; updateButton.Click += delegate { ShowUpdate(); }; header.Controls.Add(updateButton);
@@ -130,9 +133,9 @@ partial class Form1
 
     void LayoutSide()
     {
-        int w = side.Width, y = Skin.S(8), h = Skin.S(30), low = side.Height - Skin.S(8) - h; if (low < 100) return; side.SuspendLayout(); h = Math.Max(Skin.S(24), Math.Min(h, (low - Skin.S(28) - 6 * Skin.S(23) - groups.Count * Skin.S(27)) / Places.Count(x => !nav[x.View].Off)));
-        foreach (Place p in Places) { if (p.Group != null) { groups[p.Group].SetBounds(0, y, w, Skin.S(27)); y += Skin.S(27); } nav[p.View].Visible = !nav[p.View].Off; if (nav[p.View].Off) continue; nav[p.View].SetBounds(0, y, w, h); y += h; }
-        options.SetBounds(0, low, w, h); int t = Skin.S(23), fit = Math.Max(0, Math.Min(6, (low - Skin.S(20) - y) / t)), top = low - Skin.S(8) - fit * t; for (int i = 0; i < 6; i++) tiles[i].Visible = i < fit; rule.Visible = fit > 0; rule.SetBounds(Skin.S(16), top - Skin.S(8), w - Skin.S(32), 1); for (int i = 0; i < 6; i++) tiles[i].SetBounds(0, top + i * t, w, t); side.ResumeLayout(); Slide(false);
+        int w = side.Width, y = Skin.S(8), h = Skin.S(30), low = side.Height - Skin.S(8) - h; if (low < 100) return; side.SuspendLayout(); int many = Places.Count(x => !nav[x.View].Off), title = Skin.S(24); h = Math.Max(Skin.S(20), Math.Min(h, (low - y - Skin.S(28) - TileRows.Length * Skin.S(23) - groups.Count * title) / many)); if (y + groups.Count * title + many * h > low) { title = Skin.S(21); h = Math.Max(Skin.S(18), (low - y - groups.Count * title) / many); }   // a small window: closer together, so all pages stay above Settings
+        foreach (Place p in Places) { if (p.Group != null) { groups[p.Group].SetBounds(0, y, w, title); y += title; } nav[p.View].Visible = !nav[p.View].Off; if (nav[p.View].Off) continue; nav[p.View].SetBounds(0, y, w, h); y += h; }
+        options.SetBounds(0, low, w, h); int t = Skin.S(23), fit = Math.Max(0, Math.Min(TileRows.Length, (low - Skin.S(20) - y) / t)), first = Skin.S(128), top = low - Skin.S(8) - fit * t; for (int r = 0; r < TileRows.Length; r++) foreach (int i in TileRows[r]) tiles[i].Visible = r < fit; rule.Visible = fit > 0; rule.SetBounds(Skin.S(16), top - Skin.S(8), w - Skin.S(32), 1); for (int r = 0; r < TileRows.Length; r++) { int[] l = TileRows[r]; tiles[l[0]].SetBounds(0, top + r * t, l.Length > 1 ? first : w, t); if (l.Length > 1) tiles[l[1]].SetBounds(first, top + r * t, w - first, t); } side.ResumeLayout(); Slide(false);
     }
     void Slide(bool smooth)   // the marker glides to the page you picked
     {

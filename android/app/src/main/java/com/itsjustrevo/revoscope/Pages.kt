@@ -35,7 +35,7 @@ abstract class Page(protected val a: MainActivity, val title: String) {
     protected open fun after(q: JSONObject, o: JSONObject?) {}
 
     fun got(q: JSONObject, o: JSONObject?, bad: String) {
-        if (q.toString() != ask?.toString() && !(q.optString("op").let { it == "test" || it == "sound" } && ask?.optString("op") == q.optString("op"))) return   // an answer to an earlier choice
+        if (q.toString() != ask?.toString() && !(q.optString("op").let { it == "test" || it == "sound" || it == "display" || it == "mouse" } && ask?.optString("op") == q.optString("op"))) return   // an answer to an earlier choice
         say(when {
             o != null -> ""
             bad == "app" -> "RevoScope isn't open on the PC. This page needs it open or in the tray."
@@ -81,6 +81,8 @@ fun pages(a: MainActivity): List<Entry> {
         Entry("RevoScope", "Alerts", "Hear when something is too hot or a test ends", "notifications temperature limit settings", R.drawable.go_alerts) { a.alertsHere() },
         Entry("RevoScope", "App Updates", "Look for a newer version of this app", "version upgrade download check settings", R.drawable.go_updates) { a.updates() },
         e("Sound", "Sound", "The PC's volume, headset, microphone and each program", "audio volume mute speakers headset mic mixer output discord", R.drawable.go_sound) { SoundPage(a) },
+        e("Display", "Display", "Brightness, HDR and refresh rate of the PC's monitors", "monitor screen contrast hz hertz fps brightness", R.drawable.go_display) { DisplayPage(a) },
+        e("Mouse", "Mouse", "DPI and polling rate of the PC's mouse", "sensitivity dpi hz razer basilisk", R.drawable.go_mouse) { MousePage(a) },
         e("Power", "Unlock PC", "With your fingerprint, when the PC is locked", "sign in password lock screen login", R.drawable.go_unlock) { UnlockPage(a) },
         e("Power", "Lock, Sleep, Restart, Shut Down", "Each one asks for your fingerprint", "turn off reboot power", R.drawable.go_power) { powerPage(a) })
 }

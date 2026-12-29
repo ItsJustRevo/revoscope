@@ -26,12 +26,8 @@ class MorePage(private val a: MainActivity) {
     val view: View = ScrollView(a).apply {
         val c = a.column().apply { setPadding(a.dp(16), a.dp(4), a.dp(16), a.dp(16)) }
         c.addView(line(listOf(unlock, lock, sleep, power), 4))
-        c.addView(a.row().apply {   // big and on top, because it is used in the middle of a game
-            gravity = Gravity.CENTER; minimumHeight = a.dp(56); a.press(this, a.box(PANEL, 16, LINE)); contentDescription = "Sound. The PC's volume, headset, microphone and each program"; setOnClickListener { a.open(SoundPage(a)) }
-            addView(ImageView(a).apply { setImageResource(R.drawable.go_sound); imageTintList = ColorStateList.valueOf(ACCENT) }, LinearLayout.LayoutParams(a.dp(24), a.dp(24)))
-            addView(a.label(16f, TEXT, true).apply { text = "Sound"; setPadding(a.dp(10), 0, 0, 0) })
-        }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = a.dp(4) })
-        val groups = pages(a).filter { it.group != "Power" && it.group != "Sound" }.groupBy { it.group }.toList()
+        c.addView(line(pages(a).filter { it.group in listOf("Sound", "Display", "Mouse") }.map { e -> face(e.icon, e.name, ACCENT, 15f).apply { contentDescription = "${e.name}. ${e.about}"; setOnClickListener { e.go() } } }, 3))   // on top, because they are used in the middle of a game
+        val groups = pages(a).filter { it.group !in listOf("Power", "Sound", "Display", "Mouse") }.groupBy { it.group }.toList()
         var i = 0
         while (i < groups.size) {   // sideways two small groups share a row, and a big one gets six across
             val g = groups[i++]; val next = groups.getOrNull(i)

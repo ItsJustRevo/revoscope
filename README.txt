@@ -1,4 +1,4 @@
-REVOSCOPE 1.41.0
+REVOSCOPE 1.42.0
 Shows temperatures, fans, power, clocks and voltages. It never changes fan speeds,
 voltages or clocks. Windows settings, services and files change only when you click something that says so.
 
@@ -6,7 +6,7 @@ REQUIREMENTS
   64-bit Windows 10 or 11. Nothing else to install.
 
 INSTALL
-  Run RevoScope-Setup-1.41.0.exe. The setup file is not code-signed, so Windows
+  Run RevoScope-Setup-1.42.0.exe. The setup file is not code-signed, so Windows
   SmartScreen may warn you: choose More info, then Run anyway, only if you got the
   file from someone you trust.
 
@@ -50,6 +50,8 @@ GAMES
   FPS and response time come from Intel PresentMon, which reads Windows' own event log. Nothing is injected
   into the game. No anti-cheat has approved or reviewed this app.
   Sound: your output and microphone, volume, quality, the volume of each program, and a hotkey that switches outputs.
+  Display: resolution, refresh rate, HDR, brightness, color profiles and the driver of each monitor.
+  Mouse: DPI, button steps and polling rate (Razer Basilisk V3 Pro so far), and Windows' pointer settings.
   Alerts: a notification when something overheats, a wireless mouse, headset or keyboard runs low (Razer, Logitech, SteelSeries, Corsair, HyperX, Audeze and Bluetooth), a fan or pump stops, or a program is stuck while you are away.
 
 USING IT

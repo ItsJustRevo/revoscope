@@ -28,6 +28,8 @@ It never changes fan speeds, voltages or clocks. It changes Windows only when yo
 - **GPU** usage, power, temperatures, clocks, fan, voltage and video memory
 - **Wireless batteries:** how full your mouse, headset or keyboard is, without the maker's app. For Razer, Logitech, SteelSeries, Corsair, HyperX, Audeze and Bluetooth. Not every model is tested yet, so [tell us](https://discord.gg/P2dc452cVe) if yours is missing
 - **Sound:** pick your output and microphone, their volume and quality, and the volume of each program. A hotkey can switch between two outputs
+- **Display:** resolution, refresh rate, HDR, scale, brightness, color profiles and the driver of each monitor. A picture that doesn't work goes back after 15 seconds
+- **Mouse:** DPI, DPI button steps and polling rate without the maker's app, for the Razer Basilisk V3 Pro so far. Windows' pointer settings for every mouse
 - **Alerts** when something overheats, a wireless battery runs low, a fan or pump stops, or a program is stuck while you are away
 - **[Phone app](#phone-app)** for Android, on your home network only
 
@@ -41,6 +43,10 @@ It never changes fan speeds, voltages or clocks. It changes Windows only when yo
 
 ![Sensors page](docs/sensors.png)
 
+| Display | Mouse |
+|---|---|
+| ![Display page with a map of the monitors](docs/display.png) | ![Mouse page with DPI, button steps and polling rate](docs/mouse.png) |
+
 ### Play
 
 <img src="docs/overlay.png" align="right" alt="In-game overlay with FPS, temperatures and a frame time graph">
@@ -50,7 +56,7 @@ It never changes fan speeds, voltages or clocks. It changes Windows only when yo
 - **Why Did It Stutter?** The report says what held up the worst frames: another program, a slow driver, the drive, the graphics card or the game itself. If nothing explains it, it says so
 - **Captures** of a single match with a hotkey, exported as CSV, and side-by-side comparison
 - **Test a Change**: capture a few runs before and after, and see whether a tweak really helped or the difference is just noise
-- **Game Profiles**: power plan, HDR, overlay and paused background apps per game. They switch on when it starts and go back when it closes
+- **Game Profiles**: power plan, HDR, overlay, mouse DPI and paused background apps per game. They switch on when it starts and go back when it closes. RevoScope tells you when another app, such as Razer Synapse, changes your mouse settings
 - **FPS Limit** per game through RivaTuner Statistics Server (RTSS), a separate free app that you install yourself in Program Files. RTSS works inside the game, which some anti-cheats restrict. With a Radeon card, Cool and Quiet limits every game in AMD's driver instead, which saves heat but adds more delay
 - **Finds out why the FPS is missing**: when Radeon Software's own recording is full, no program can count frames. RevoScope tells you, and **Fix FPS Blocked by Radeon** stops that recording when you click it
 
@@ -114,12 +120,13 @@ An overlay on the same screen as the game can add a few milliseconds of response
 
 An Android app (Android 10 or newer) that shows your PC while you're at home. It's optional, and phone access is off until you turn it on.
 
-![The phone app: Live, Sensors, Tests and More](docs/phone.png)
+![The phone app: Live, Display, Mouse and More](docs/phone.png)
 
 - **Live page** with temperature dials, a tile for each reading, and big FPS while you play. The screen stays on while you look at it
 - **See** live readings with history graphs, processes, CPU cores, drivers, services, installed apps, crash history, network health, connections and game reports
 - **Start** PC Checkup, Stability Test, the benchmarks, a speed test or a capture
 - **Control the sound:** volume, mute, headset or speakers, microphone and each program, so you don't have to leave your game. Works once you click **Allow Changes** for your phone on the PC, without a fingerprint each time
+- **Change the display and mouse:** brightness, HDR, refresh rate, DPI and polling rate. DPI and brightness also work during a game. Works like the sound, with **Allow Changes** and without a fingerprint
 - **Get alerts** when the CPU or GPU runs too hot, a wireless battery runs low or a test ends
 - **Change things**, only if you allow it for that phone on the PC: end a program, switch startup apps, tweaks and power plans, free up space, undo changes, or lock, sleep, restart and shut down the PC. Each of these needs a fingerprint
 - **Unlock the PC** from its lock screen with your fingerprint, also after a restart. Off until you [set it up](#unlock-pc)
@@ -139,7 +146,7 @@ If the phone can't reach the PC, check that Windows treats your home network as 
 - The app talks straight to your PC. There's no server in between, and it doesn't work from outside your network. It contacts GitHub only for its own updates.
 - The app can't install anything itself. Your browser downloads updates, and Android refuses one that isn't signed with RevoScope's key.
 - The connection is encrypted, and the phone accepts only the PC whose code it scanned. A code works once and for three minutes.
-- Changes are off for every phone until you allow them. After that, sound changes work without a fingerprint. For every other change, the phone signs it with a key that its security chip only unlocks with your fingerprint, and the PC checks that signature. Windows' own programs can't be ended.
+- Changes are off for every phone until you allow them. After that, sound, display and mouse changes work without a fingerprint. For every other change, the phone signs it with a key that its security chip only unlocks with your fingerprint, and the PC checks that signature. Windows' own programs can't be ended.
 - Anything that needs administrator rights still makes Windows ask on the PC, or can only be done there.
 - You can remove a phone at any time. It's cut off at once.
 
@@ -215,6 +222,7 @@ It goes online only in these cases:
 | The Connections page is open | Your DNS server, to look up the names of the addresses your programs are connected to |
 | You check for or install app updates | winget contacts Microsoft and the makers of the apps you update |
 | You check drivers or run some repairs | Windows contacts Windows Update |
+| You click Find the Maker's Driver on the Display page | Google, in your browser. It searches for your monitor's model |
 | You turn on Phone Access and use the phone app | Your PC contacts only your own phone, on your home network. The phone's QR scanner is part of Google Play services. It reads the code on the phone, and Google may collect usage data about the scanner |
 | You add the Claude connector and ask Claude about your PC | The readings Claude looks up go to Anthropic as part of your chat |
 

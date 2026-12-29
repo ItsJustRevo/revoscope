@@ -83,6 +83,7 @@ partial class Form1
         new Place { View = 1, Name = "CPU", About = "How busy each core is, and what runs on it. Click a core for the full list", Icon = "\uE950" },
         new Place { View = 3, Name = "GPU", About = "Usage, temperatures, clocks and memory", Icon = "\uE7F4" },
         new Place { View = 2, Name = "System", About = "What's inside this PC", Icon = "\uE946" },
+        new Place { View = 24, Name = "Sound", About = "Your output, microphone and the volume of each program", Icon = "\uE767" },
         new Place { View = 19, Name = "Drivers", About = "Which drivers and BIOS this PC uses, and how old they are", Icon = "\uE964" },
         new Place { View = 5, Name = "Gaming", About = "Overlay, captures and reports", Icon = "\uE7FC", Group = "PERFORMANCE" },
         new Place { View = 21, Name = "PC Checkup", About = "Finds speed this PC is losing. It only looks and changes nothing", Icon = "\uE9D5" },
@@ -102,7 +103,7 @@ partial class Form1
         new Place { View = 8, Name = "Network Health", About = "Router, internet, DNS and cable or Wi-Fi", Icon = "\uE95E" },
         new Place { View = 10, Name = "Connections", About = "Which programs are connected, and to where", Icon = "\uE71B" },
         new Place { View = 23, Name = "Phone Access", About = "See this PC's readings on your phone, on your home network only", Icon = "\uE8EA" } };
-    readonly NavButton[] nav = Enumerable.Range(0, 24).Select(i => new NavButton()).ToArray(); readonly NavButton options = new NavButton { Glyph = "\uE713", Text = "Settings" };
+    readonly NavButton[] nav = Enumerable.Range(0, 25).Select(i => new NavButton()).ToArray(); readonly NavButton options = new NavButton { Glyph = "\uE713", Text = "Settings" };
     readonly Panel side = new Panel(), slider = new Panel(), rule = new Panel(), header = new Panel(); readonly Label pageName = new Label(), pageAbout = new Label(); readonly Dictionary<string, Label> groups = new Dictionary<string, Label>();
     readonly System.Windows.Forms.Timer glide = new System.Windows.Forms.Timer { Interval = 15 }; double slideAt = -1; int slideTo;
     static readonly int[] TileOpens = { 1, 1, 3, 3, 3, 4 };   // the page behind each reading
@@ -129,7 +130,7 @@ partial class Form1
 
     void LayoutSide()
     {
-        int w = side.Width, y = Skin.S(8), h = Skin.S(30), low = side.Height - Skin.S(8) - h; if (low < 100) return; side.SuspendLayout(); h = Math.Max(Skin.S(25), Math.Min(h, (low - Skin.S(28) - 6 * Skin.S(23) - groups.Count * Skin.S(27)) / Places.Count(x => !nav[x.View].Off)));
+        int w = side.Width, y = Skin.S(8), h = Skin.S(30), low = side.Height - Skin.S(8) - h; if (low < 100) return; side.SuspendLayout(); h = Math.Max(Skin.S(24), Math.Min(h, (low - Skin.S(28) - 6 * Skin.S(23) - groups.Count * Skin.S(27)) / Places.Count(x => !nav[x.View].Off)));
         foreach (Place p in Places) { if (p.Group != null) { groups[p.Group].SetBounds(0, y, w, Skin.S(27)); y += Skin.S(27); } nav[p.View].Visible = !nav[p.View].Off; if (nav[p.View].Off) continue; nav[p.View].SetBounds(0, y, w, h); y += h; }
         options.SetBounds(0, low, w, h); int t = Skin.S(23), fit = Math.Max(0, Math.Min(6, (low - Skin.S(20) - y) / t)), top = low - Skin.S(8) - fit * t; for (int i = 0; i < 6; i++) tiles[i].Visible = i < fit; rule.Visible = fit > 0; rule.SetBounds(Skin.S(16), top - Skin.S(8), w - Skin.S(32), 1); for (int i = 0; i < 6; i++) tiles[i].SetBounds(0, top + i * t, w, t); side.ResumeLayout(); Slide(false);
     }
@@ -148,6 +149,7 @@ partial class Form1
 
     protected override bool ProcessCmdKey(ref Message m, Keys k)   // Ctrl+Tab and Ctrl+Shift+Tab step through the pages, Ctrl+1 to Ctrl+0 jump to one
     {
+        if (soundWait) return SoundPressed(k);
         Place[] open = Places.Where(p => !nav[p.View].Off).ToArray(); int at = Array.FindIndex(open, p => p.View == view);
         if (k == (Keys.Control | Keys.Tab)) { SetView(open[(at + 1) % open.Length].View); return true; } if (k == (Keys.Control | Keys.Shift | Keys.Tab)) { SetView(open[(at + open.Length - 1) % open.Length].View); return true; }
         Keys c = k & Keys.KeyCode; if ((k & Keys.Modifiers) == Keys.Control && c >= Keys.D0 && c <= Keys.D9) { int n = c == Keys.D0 ? 9 : c - Keys.D1; if (n < Places.Length) SetView(Places[n].View); return true; } return base.ProcessCmdKey(ref m, k);

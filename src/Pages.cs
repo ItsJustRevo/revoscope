@@ -67,7 +67,7 @@ partial class Form1
             DataGridViewTextBoxColumn c = new DataGridViewTextBoxColumn { HeaderText = cols[i], SortMode = DataGridViewColumnSortMode.Programmatic, AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill, FillWeight = i == 0 ? 40 : i == 5 ? 20 : 15 };
             if (i > 0) c.DefaultCellStyle.Alignment = c.HeaderCell.Style.Alignment = DataGridViewContentAlignment.MiddleRight; procGrid.Columns.Add(c);
         }
-        BuildTasks(); BuildMove(); BuildConns(); BuildManage(); BuildSoftware(); BuildRepair(); BuildTweaks(); BuildCheckup(); BuildPhone(); BuildPhoneTests(); BuildFirm(); BuildCrashes(); BuildUndo(); BuildDrivers(); BuildStale(); BuildUps(); BuildTrials(); procGrid.ColumnHeaderMouseClick += delegate(object o, DataGridViewCellMouseEventArgs e) { sortBy = e.ColumnIndex; ShowProcs(); };
+        BuildTasks(); BuildMove(); BuildConns(); BuildManage(); BuildSoftware(); BuildRepair(); BuildTweaks(); BuildCheckup(); BuildSound(); BuildPhone(); BuildPhoneTests(); BuildFirm(); BuildCrashes(); BuildUndo(); BuildDrivers(); BuildStale(); BuildUps(); BuildTrials(); procGrid.ColumnHeaderMouseClick += delegate(object o, DataGridViewCellMouseEventArgs e) { sortBy = e.ColumnIndex; ShowProcs(); };
 
         list.Dock = DockStyle.Left; list.Width = Skin.S(250); list.BackColor = Skin.Panel; list.ForeColor = Skin.Text; list.BorderStyle = BorderStyle.None; list.IntegralHeight = false; list.AccessibleName = "Game sessions";
         report.Dock = DockStyle.Fill; report.Multiline = report.ReadOnly = true; report.ScrollBars = ScrollBars.Vertical; report.BackColor = Skin.Back; report.ForeColor = Skin.Text; report.BorderStyle = BorderStyle.None; report.Font = new Font("Consolas", 10f); report.AccessibleName = "Session report";
@@ -101,7 +101,7 @@ partial class Form1
     void PagesView(int v)
     {
         liveHost.Visible = v == 6 && snap != null; styleBox.Visible = colorBox.Visible = groundBox.Visible = v == 6; gpuHost.Visible = v == 3; procGrid.Visible = v == 4; gamesPanel.Visible = v == 5; spanBox.Visible = v == 0 || v == 3 || v == 6;
-        radeonFix.Visible = radeonOn && v == 6; testButton.Visible = profButton.Visible = limitButton.Visible = captureButton.Visible = keysButton.Visible = overlayBox.Visible = preview.Visible = dataButton.Visible = folder.Visible = v == 5; MoreView(v); bar.Visible = v != 8; NetView2(v); ManageView(v); SoftView(v); TweakView(v); CheckView(v); PhoneView(v); FirmView(v); CrashView(v); UndoView(v); DrvView(v); DeadView(v); for (int i = 0; i < barOrder.Length; i++) bar.Controls.SetChildIndex(barOrder[i], i);   // Windows reorders buttons when they are first shown
+        radeonFix.Visible = radeonOn && v == 6; testButton.Visible = profButton.Visible = limitButton.Visible = captureButton.Visible = keysButton.Visible = overlayBox.Visible = preview.Visible = dataButton.Visible = folder.Visible = v == 5; MoreView(v); bar.Visible = v != 8 && v != 24; NetView2(v); ManageView(v); SoftView(v); TweakView(v); CheckView(v); PhoneView(v); SoundView(v); FirmView(v); CrashView(v); UndoView(v); DrvView(v); DeadView(v); for (int i = 0; i < barOrder.Length; i++) bar.Controls.SetChildIndex(barOrder[i], i);   // Windows reorders buttons when they are first shown
         connGrid.Visible = v == 10; if (v == 4) ShowProcs(); if (v == 10) ShowConns(); if (v == 4 || v == 10) procNudge.Set(); if (v == 5) ShowSessions(null);
     }
 
@@ -299,7 +299,7 @@ partial class Form1
     }
 
     protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); SetKeys(); Sight.Hook(Handle); }
-    protected override void OnHandleDestroyed(EventArgs e) { HotKey.Clear(Handle, 1); HotKey.Clear(Handle, 2); base.OnHandleDestroyed(e); }
+    protected override void OnHandleDestroyed(EventArgs e) { HotKey.Clear(Handle, 1); HotKey.Clear(Handle, 2); HotKey.Clear(Handle, 3); base.OnHandleDestroyed(e); }
     // Radeon Software's own recording can fill up and keep every program from counting frames. Never cleared without a click.
     readonly Button radeonFix = new Button(); bool radeonOn, radeonTold;
     void RadeonInit() { radeonFix.Text = "Fix FPS Blocked by Radeon"; radeonFix.AutoSize = true; radeonFix.Visible = false; Flat(radeonFix); radeonFix.Click += delegate { RadeonClear(); }; }
@@ -320,7 +320,7 @@ partial class Form1
         });
     }
 
-    protected override void WndProc(ref Message m) { Sight.Power(m); if (m.Msg == 0x312) { if (m.WParam == (IntPtr)2) ToggleCapture(); else { overlayOff = !overlayOff; OverlayTick(); } } base.WndProc(ref m); }
+    protected override void WndProc(ref Message m) { Sight.Power(m); if (m.Msg == 0x312) { if (m.WParam == (IntPtr)3) SoundSwitch(); else if (m.WParam == (IntPtr)2) ToggleCapture(); else { overlayOff = !overlayOff; OverlayTick(); } } base.WndProc(ref m); }
 
     // ---- alerts
     void Tell(string key, string title, string text)

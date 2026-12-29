@@ -25,6 +25,7 @@ It never changes fan speeds, voltages or clocks. It changes Windows only when yo
 - **CPU** overall, per core and per thread, with the apps that use each core, grouped by CCD (AMD) or by P-cores and E-cores (Intel)
 - **GPU** usage, power, temperatures, clocks, fan, voltage and video memory
 - **Wireless batteries:** how full your mouse, headset or keyboard is, without the maker's app. For Razer, Logitech, SteelSeries, Corsair, HyperX, Audeze and Bluetooth. Not every model is tested yet, so [tell us](https://discord.gg/P2dc452cVe) if yours is missing
+- **Sound:** pick your output and microphone, their volume and quality, and the volume of each program. A hotkey can switch between two outputs
 - **Alerts** when something overheats, a wireless battery runs low, a fan or pump stops, or a program is stuck while you are away
 - **[Phone app](#phone-app)** for Android, on your home network only
 
@@ -116,6 +117,7 @@ An Android app (Android 10 or newer) that shows your PC while you're at home. It
 - **Live page** with temperature dials, a tile for each reading, and big FPS while you play. The screen stays on while you look at it
 - **See** live readings with history graphs, processes, CPU cores, drivers, services, installed apps, crash history, network health, connections and game reports
 - **Start** PC Checkup, Stability Test, the benchmarks, a speed test or a capture
+- **Control the sound:** volume, mute, headset or speakers, microphone and each program, so you don't have to leave your game
 - **Get alerts** when the CPU or GPU runs too hot, a wireless battery runs low or a test ends
 - **Change things**, only if you allow it for that phone on the PC: end a program, switch startup apps, tweaks and power plans, free up space, undo changes, or lock, sleep, restart and shut down the PC. Every change needs a fingerprint
 - **Unlock the PC** from its lock screen with your fingerprint, also after a restart. Off until you [set it up](#unlock-pc)

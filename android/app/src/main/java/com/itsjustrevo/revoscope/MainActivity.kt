@@ -73,7 +73,7 @@ class MainActivity : Activity() {
     private lateinit var tests: TestsPage
     private lateinit var more: MorePage
     private lateinit var back: TextView
-    private lateinit var seek: ImageView
+    private lateinit var seek: ImageView; private lateinit var loud: ImageView
     private lateinit var holder: FrameLayout
     private var sub: Page? = null
     private var onBack: Any? = null
@@ -107,7 +107,7 @@ class MainActivity : Activity() {
         head.addView(names, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         menu = label(24f, TEXT).apply { text = "⋮"; gravity = Gravity.CENTER; contentDescription = "More options"; press(this, box(Color.TRANSPARENT, 12)); setOnClickListener { options() } }
         seek = ImageView(this).apply { setImageResource(R.drawable.search); scaleType = ImageView.ScaleType.CENTER; contentDescription = "Search"; press(this, box(Color.TRANSPARENT, 12)); setOnClickListener { search() } }
-        head.addView(seek, LinearLayout.LayoutParams(dp(48), dp(48)))
+        loud = ImageView(this).apply { setImageResource(R.drawable.go_sound); imageTintList = ColorStateList.valueOf(TEXT); scaleType = ImageView.ScaleType.CENTER; contentDescription = "Sound"; press(this, box(Color.TRANSPARENT, 12)); setOnClickListener { open(SoundPage(this@MainActivity)) } }; head.addView(loud, LinearLayout.LayoutParams(dp(48), dp(48))); head.addView(seek, LinearLayout.LayoutParams(dp(48), dp(48)))
         head.addView(menu, LinearLayout.LayoutParams(dp(48), dp(48)))
         root.addView(head)
 
@@ -221,7 +221,7 @@ class MainActivity : Activity() {
         offer(); offerLock(); awake()
         status.visibility = if (on) View.VISIBLE else View.GONE
         menu.visibility = if (on) View.VISIBLE else View.GONE
-        seek.visibility = if (on && sub !is SearchPage) View.VISIBLE else View.GONE
+        seek.visibility = if (on && sub !is SearchPage) View.VISIBLE else View.GONE; loud.visibility = if (on && sub !is SoundPage) View.VISIBLE else View.GONE
         tabs.visibility = if (top) View.VISIBLE else View.GONE; edges()
         if (note.text.isEmpty()) note.visibility = View.GONE
         for (i in 0 until tabs.childCount) (tabs.getChildAt(i) as LinearLayout).apply { val me = i == tab; isSelected = me; val c = if (me) ACCENT else MUTED; (getChildAt(0) as ImageView).imageTintList = ColorStateList.valueOf(c); (getChildAt(1) as TextView).setTextColor(c) }

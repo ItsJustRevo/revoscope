@@ -53,7 +53,7 @@ partial class Form1
                 case "Cores": UndoCores(c, bad, done); return;
                 case "Cool and Quiet": if (Radeon.Card == null) { rc = 2; break; } try { Radeon.Card.Put(c.Old); rc = 0; } catch (Exception) { rc = 31; } break;
                 case "FPS Limit": Admin("Undo Changes", Rtss.Line(c.Id, c.Old), bad, delegate { done(); ShowLimits(); }); return;
-                case "Wall": rc = UndoWall(c); break; case "Leftovers": rc = Leftovers.PutBack(c.Old); break; case "Stale Entry": rc = Stale.PutBack(c.Old); if (rc == 2) { Message("Undo Changes", bad, "The saved copy isn't there anymore. Copies of old drivers are kept for 30 days."); return; } break;
+                case "Sound": rc = SoundUndo(c); break; case "Wall": rc = UndoWall(c); break; case "Leftovers": rc = Leftovers.PutBack(c.Old); break; case "Stale Entry": rc = Stale.PutBack(c.Old); if (rc == 2) { Message("Undo Changes", bad, "The saved copy isn't there anymore. Copies of old drivers are kept for 30 days."); return; } break;
                 default: rc = 87; break;
             }
         }

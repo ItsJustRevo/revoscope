@@ -115,11 +115,11 @@ partial class Form1
     }
 
     // ---- hotkeys
-    void SetKeys() { if (TestMode != 0) return; HotKey.Set(Handle, 1, overlayKey); if (!HotKey.Set(Handle, 2, captureKey) && !keyTold) { keyTold = true; tray.ShowBalloonTip(8000, "Capture hotkey not available", HotKey.Name(captureKey) + " is used by another program. Pick a different one under Gaming, Hotkeys.", ToolTipIcon.Warning); } }
+    void SetKeys() { if (TestMode != 0) return; HotKey.Set(Handle, 1, overlayKey); HotKey.Set(Handle, 3, soundKey); if (!HotKey.Set(Handle, 2, captureKey) && !keyTold) { keyTold = true; tray.ShowBalloonTip(8000, "Capture hotkey not available", HotKey.Name(captureKey) + " is used by another program. Pick a different one under Gaming, Hotkeys.", ToolTipIcon.Warning); } }
     bool keyTold;
     void EditKeys()
     {
-        HotKey.Clear(Handle, 1); HotKey.Clear(Handle, 2);
+        HotKey.Clear(Handle, 1); HotKey.Clear(Handle, 2); HotKey.Clear(Handle, 3);
         using (KeysDialog d = new KeysDialog(captureKey, overlayKey, limitBox, soundBox)) { d.Changed = (n, v) => { if (n == 0) { captureKey = v; Remember("KeyCapture", v); } else { overlayKey = v; Remember("KeyOverlay", v); } }; d.ShowDialog(this); } keyTold = false; SetKeys(); if (list.Items.Count == 0) ShowSessions(null);
     }
 

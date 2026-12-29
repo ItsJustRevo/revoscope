@@ -46,6 +46,7 @@ partial class Form1
     string PhoneAsk(string ask)
     {
         string said = ""; string[] w = ask.Split(' '); if (w[0] == "change" && w.Length == 3) { bool ok = false; try { said = PhoneChange(w[1], Encoding.UTF8.GetString(Convert.FromBase64String(w[2])), out ok); } catch (Exception e) { said = e.Message; } return new JavaScriptSerializer().Serialize(new Dictionary<string, object> { { "done", ok }, { "said", said } }); }
+        if (w[0] == "sound" && w.Length == 3) return new JavaScriptSerializer().Serialize(PhoneSound(w[1], Encoding.UTF8.GetString(Convert.FromBase64String(w[2])).Split(new[] { '\n' }, 3)));
         if (w[0] == "page" && w.Length == 2) return new JavaScriptSerializer { MaxJsonLength = 1 << 20 }.Serialize(PhonePage(w[1]));
         if (ask == "stop capture") { if (Capturing) StopCapture(); }
         else if (ask == "start capture") { if (Capturing) { } else if (session == null || session.Rec.Count == 0) said = session == null ? "Start a game on the PC first." : "The game's frames aren't being measured yet. Try again in a few seconds."; else ToggleCapture(); }

@@ -177,7 +177,7 @@ class Reader(private val c: Context, private var pc: Pc, private val tell: (PcSt
                             else a.optJSONObject("frames")?.let { f -> last?.let { x -> tell(PcState.LIVE, Snap(x.hardware, f)) } }   // only the FPS is new
                         } catch (e: Refused) { tell(PcState.SENSORS, null) }
                         if (System.nanoTime() - looked > 1_900_000_000L) watch?.let { looked = System.nanoTime(); askOne(k, it) }
-                        orders.poll(maxOf(0L, next - System.nanoTime()), TimeUnit.NANOSECONDS)?.let { q -> askOne(k, q) }
+                        while (System.nanoTime() < next + 1_000_000_000L) askOne(k, orders.poll(maxOf(0L, next - System.nanoTime()), TimeUnit.NANOSECONDS) ?: break)   // all that wait, so a slider doesn't shift the beat
                     }
                 }
             }

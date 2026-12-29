@@ -16,6 +16,7 @@
 //   {"op":"unlock"}   answers off, setup (RevoScope waits for this phone's lock key), waiting (key is here, password isn't) or on, whether the lock screen is up, and the wrapped key
 //   {"op":"unlock-key","key":"..","sig":".."}  signed like a change. Only taken while Set Up is open for this phone in RevoScope
 //   {"op":"unlock-go","k":".."}   the unwrapped key. The password is opened, checked, handed to Windows, and locked again with a new key
+//   hello, read and alerts can carry the phone's own battery: "level":71,"plugged":true. RevoScope shows it at the top of its window
 // Finding the PC again: UDP 48612, "RevoScope? <first 16 of the fingerprint>" is answered with "RevoScope! <port>".
 // The RevoScope window: pipe RevoScopeLink, one line each way: status, on, off, pair, cancel, remove <id>, allow <id>, deny <id>, forget, unlock-setup <id>, unlock-set <id> <locked sign-in>, unlock-off <id>
 using System;
@@ -40,7 +41,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Web.Script.Serialization;
 
-[assembly: AssemblyVersion("1.42.0.0")]
+[assembly: AssemblyVersion("1.43.0.0")]
 [assembly: AssemblyTitle("RevoScope phone link")]
 [assembly: AssemblyProduct("RevoScope")]
 
@@ -205,7 +206,7 @@ class Link
     static readonly string[] Pages = { "procs", "cores", "specs", "boots", "apps", "svcs", "drivers", "conns", "health", "crashes", "reports", "undo", "tweaks", "clean", "power" };
     public const int Port = 48612; const int MaxClients = 8, PairSecs = 180, MaxWrong = 5;
     readonly Store store; readonly Readings readings = new Readings(); readonly Past past = new Past(); readonly string pipe; readonly int port; readonly IPAddress bind;
-    readonly object gate = new object(); readonly Dictionary<TcpClient, string> clients = new Dictionary<TcpClient, string>();
+    readonly object gate = new object(); readonly Dictionary<TcpClient, string> clients = new Dictionary<TcpClient, string>(); readonly Dictionary<string, KeyValuePair<int, bool>> cells = new Dictionary<string, KeyValuePair<int, bool>>();   // cells: the battery of each phone, and whether it charges. Only kept in memory
     TcpListener tcp; UdpClient udp; string trouble = "", code; DateTime codeEnds; int wrong; volatile bool stopping; NamedPipeServerStream waiting; readonly LockScreen screen; string setup; DateTime setupEnds, triesEnd; int tries; readonly object unlocking = new object();
 
     public Link(string dir, string pipeName, int p, IPAddress on) { store = new Store(dir); pipe = pipeName; port = p; bind = on; screen = new LockScreen(pipeName == "RevoScopeLink" ? "RevoScopeUnlock" : "RevoScopeUnlockTest"); }
@@ -289,6 +290,10 @@ class Link
     static void WriteLine(Stream s, string t) { byte[] b = Encoding.UTF8.GetBytes(t + "\n"); s.Write(b, 0, b.Length); s.Flush(); }
     static string Str(Dictionary<string, object> o, string k) { object v; return o.TryGetValue(k, out v) ? v as string : null; }
 
+    void Cell(string id, Dictionary<string, object> q)
+    {
+        object v, p; if (!q.TryGetValue("level", out v) || !(v is int) || (int)v < 0 || (int)v > 100) return; lock (gate) cells[id] = new KeyValuePair<int, bool>((int)v, q.TryGetValue("plugged", out p) && p is bool && (bool)p);
+    }
     void Serve(TcpClient c)
     {
         c.NoDelay = true; c.SendTimeout = 10000; c.ReceiveTimeout = 10000; string id = null; Heat cpu = new Heat(), gpu = new Heat(); string nonce = null; DateTime nonceEnds = DateTime.MinValue; byte[] one = new byte[1]; JavaScriptSerializer js = new JavaScriptSerializer { MaxJsonLength = 8192, RecursionLimit = 4 };
@@ -307,12 +312,12 @@ class Link
                     if (op == "pair") { key = Pair(Str(q, "code"), Str(q, "name"), out id); if (key == null) { WriteLine(s, "{\"ok\":false,\"error\":\"code\"}"); return; } }
                     else if (op == "hello") { string who = Str(q, "id"); if (!store.Check(who, Str(q, "key"))) { WriteLine(s, "{\"ok\":false,\"error\":\"unknown\"}"); return; } id = who; }
                     else return;
-                    lock (gate) { if (!clients.ContainsKey(c)) return; clients[c] = id; } late.Change(Timeout.Infinite, Timeout.Infinite); c.ReceiveTimeout = 60000;
+                    lock (gate) { if (!clients.ContainsKey(c)) return; clients[c] = id; cells.Remove(id); } Cell(id, q); late.Change(Timeout.Infinite, Timeout.Infinite); c.ReceiveTimeout = 60000;
                     Dictionary<string, object> a = new Dictionary<string, object> { { "ok", true }, { "pc", Environment.MachineName }, { "version", Assembly.GetExecutingAssembly().GetName().Version.ToString(3) } }; if (key != null) { a["id"] = id; a["key"] = key; }
                     WriteLine(s, js.Serialize(a)); continue;
                 }
                 if (!store.Has(id)) return;   // removed in RevoScope a moment ago
-                store.Touch(id);
+                store.Touch(id); if (op == "read" || op == "alerts") Cell(id, q);
                 if (op == "read") { object v; long since = 0; if (q.TryGetValue("since", out v) && (v is int || v is long)) since = Convert.ToInt64(v); string r; try { r = readings.Get(since); } catch (Exception) { r = "{\"ok\":false,\"error\":\"sensors\"}"; } WriteLine(s, r); }
                 else if (op == "nonce") { Phone me = store.Get(id); nonce = me != null && me.Changes ? Safe.Text(Safe.Random(24)) : ""; nonceEnds = DateTime.UtcNow.AddSeconds(90); WriteLine(s, js.Serialize(new Dictionary<string, object> { { "ok", true }, { "changes", me != null && me.Changes }, { "key", me != null && !string.IsNullOrEmpty(me.Signer) }, { "nonce", nonce } })); }
                 else if (op == "enroll") WriteLine(s, store.Enroll(id, Str(q, "key")) ? "{\"ok\":true}" : "{\"ok\":false,\"error\":\"enroll\"}");
@@ -531,14 +536,14 @@ class Link
     }
     string Status()
     {
-        string a = Address(), link = ""; int left = 0; HashSet<string> live; string bad; bool open;
+        string a = Address(), link = ""; int left = 0; HashSet<string> live; string bad; bool open; Dictionary<string, KeyValuePair<int, bool>> cell;
         lock (gate)
         {
-            if (code != null && DateTime.UtcNow > codeEnds) code = null; open = tcp != null; bad = trouble; live = new HashSet<string>(clients.Values.Where(v => v != null));
+            if (code != null && DateTime.UtcNow > codeEnds) code = null; open = tcp != null; bad = trouble; live = new HashSet<string>(clients.Values.Where(v => v != null)); cell = cells.Where(x => live.Contains(x.Key)).ToDictionary(x => x.Key, x => x.Value);
             if (code != null) { left = (int)(codeEnds - DateTime.UtcNow).TotalSeconds; link = "revoscope://pair?a=" + a + "&p=" + port + "&f=" + store.Finger + "&c=" + code; }
         }
         return new JavaScriptSerializer().Serialize(new Dictionary<string, object> { { "on", store.On }, { "open", open }, { "error", bad }, { "address", a }, { "port", port }, { "left", left }, { "link", link },
-            { "phones", store.Phones().Select(p => new Dictionary<string, object> { { "id", p.Id }, { "name", p.Name }, { "added", p.Added }, { "seen", p.Seen }, { "live", live.Contains(p.Id) }, { "changes", p.Changes }, { "unlock", Unlocking(p) }, { "lock", p.Lock } }).ToArray() } });
+            { "phones", store.Phones().Select(p => new Dictionary<string, object> { { "id", p.Id }, { "name", p.Name }, { "added", p.Added }, { "seen", p.Seen }, { "live", live.Contains(p.Id) }, { "level", cell.ContainsKey(p.Id) ? (object)cell[p.Id].Key : null }, { "plugged", cell.ContainsKey(p.Id) && cell[p.Id].Value }, { "changes", p.Changes }, { "unlock", Unlocking(p) }, { "lock", p.Lock } }).ToArray() } });
     }
 }
 

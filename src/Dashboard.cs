@@ -19,7 +19,7 @@ using System.Windows.Forms;
 using System.Windows.Forms.Integration;
 using Microsoft.Win32;
 
-[assembly: AssemblyVersion("1.42.0.0")]
+[assembly: AssemblyVersion("1.43.0.0")]
 [assembly: AssemblyTitle("RevoScope")]
 [assembly: AssemblyProduct("RevoScope")]
 
@@ -561,7 +561,7 @@ partial class Form1 : Form
         Reading ct = Pick(cpu, "Temperature", "Tctl", "Package", "Core Max", "Core"), gt = Pick(gpu, "Temperature", "GPU Core", "GPU");
         Set(0, cpu, ct); Set(1, cpu, Pick(cpu, "Power", "Package")); Set(2, gpu, gt); Set(3, gpu, Pick(gpu, "Temperature", "Hot Spot"));
         Set(4, gpu, Pick(gpu, "Power", "Package", "Board", "GPU Power", "GPU")); Set(5, mem, Pick(mem, "Load", "Memory"));
-        List<Hw> bat = snap.Hardware.Where(h => h.Type == "Battery").Take(3).ToList(); if (charge.Set(bat.Select(h => new BatteryStrip.One { Name = h.Brief, Level = h.Readings[0].Value, Charging = h.Charging, Low = Low(h, h.Readings[0]) }).ToList())) header.PerformLayout();
+        Strip(); LookPhones();
         tray.Text = "CPU " + Hub.Format("Temperature", ct == null ? null : ct.Value) + "\nGPU " + Hub.Format("Temperature", gt == null ? null : gt.Value);
     }
 

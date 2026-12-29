@@ -1,7 +1,10 @@
 package com.itsjustrevo.revoscope
 
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.net.Uri
+import android.os.BatteryManager
 import android.util.Base64
 import org.json.JSONObject
 import java.io.BufferedReader
@@ -127,6 +130,25 @@ class Conn(host: String, port: Int, finger: String) : Closeable {
     }
 }
 
+/** This phone's own battery, for the top of RevoScope's window on the PC. Looked at every 10 seconds at most. */
+object Power {
+    private var at: Long? = null
+    private var level = -1
+    private var plugged = false
+    @Synchronized fun on(c: Context, q: JSONObject): JSONObject {
+        val now = System.nanoTime()
+        if (at.let { it == null || now - it > 10_000_000_000L }) {
+            at = now
+            val i = c.applicationContext.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            val n = i?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+            val of = i?.getIntExtra(BatteryManager.EXTRA_SCALE, 0) ?: 0
+            level = if (n >= 0 && of > 0) (n * 100 / of).coerceIn(0, 100) else -1
+            plugged = (i?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
+        }
+        return if (level < 0) q else q.put("level", level).put("plugged", plugged)
+    }
+}
+
 enum class PcState { CONNECTING, LIVE, LOST, REMOVED, SENSORS }
 
 /** Reads the PC twice a second while the app is on screen, and finds its way back after a break. */
@@ -147,7 +169,7 @@ class Reader(private val c: Context, private var pc: Pc, private val tell: (PcSt
     private fun open(): Conn {
         val k = Conn(pc.host, pc.port, pc.finger)
         conn = k
-        try { k.ask(JSONObject().put("op", "hello").put("id", pc.id).put("key", pc.key)) } catch (e: Exception) { k.close(); throw e }
+        try { k.ask(Power.on(c, JSONObject().put("op", "hello").put("id", pc.id).put("key", pc.key))) } catch (e: Exception) { k.close(); throw e }
         return k
     }
 
@@ -170,7 +192,7 @@ class Reader(private val c: Context, private var pc: Pc, private val tell: (PcSt
                     while (!done) {
                         next = maxOf(next + 500_000_000L, System.nanoTime() + 100_000_000L)   // an even beat, however long the answers take
                         try {
-                            val a = k.ask(JSONObject().put("op", "read").put("since", since))
+                            val a = k.ask(Power.on(c, JSONObject().put("op", "read").put("since", since)))
                             val d = a.optJSONObject("data")
                             if (d != null && d.optBoolean("ready")) { since = d.optLong("updated_ms"); fresh = System.nanoTime(); last = Snap.parse(d); tell(PcState.LIVE, last) }
                             else if (System.nanoTime() - fresh > 15_000_000_000L) tell(PcState.SENSORS, null)

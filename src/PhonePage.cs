@@ -92,7 +92,7 @@ class QrView : Control
     }
 }
 
-class PhoneRow { public string Id, Name; public DateTime Added, Seen; public bool Live, Changes; public string Unlock, Lock; }
+class PhoneRow { public string Id, Name; public DateTime Added, Seen; public bool Live, Changes, Charging; public string Unlock, Lock; public double? Level; }   // Level and Charging: the phone's own battery, from app 1.43 on
 class PhoneStatus
 {
     public bool On, Open; public string Error, Address, Link; public int Left, Server; public List<PhoneRow> Phones = new List<PhoneRow>();
@@ -110,7 +110,7 @@ class PhoneStatus
                 p.Connect(1000); int pid; if (!GetNamedPipeServerProcessId(p.SafePipeHandle, out pid)) pid = 0; byte[] b = Encoding.UTF8.GetBytes(what + "\n"); p.Write(b, 0, b.Length); b = new byte[8192]; int n; while ((n = p.Read(b, 0, b.Length)) > 0) { m.Write(b, 0, n); if (b[n - 1] == 10) break; }
                 Dictionary<string, object> o = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(Encoding.UTF8.GetString(m.ToArray()));
                 PhoneStatus s = new PhoneStatus { On = (bool)o["on"], Open = (bool)o["open"], Error = (string)o["error"], Address = (string)o["address"], Link = (string)o["link"], Left = (int)o["left"], Server = pid };
-                foreach (Dictionary<string, object> q in (IEnumerable)o["phones"]) s.Phones.Add(new PhoneRow { Id = (string)q["id"], Name = (string)q["name"], Added = Time(q["added"]), Seen = Time(q["seen"]), Live = (bool)q["live"], Changes = q.ContainsKey("changes") && (bool)q["changes"], Unlock = q.ContainsKey("unlock") ? q["unlock"] as string : null, Lock = q.ContainsKey("lock") ? q["lock"] as string : null });
+                foreach (Dictionary<string, object> q in (IEnumerable)o["phones"]) s.Phones.Add(new PhoneRow { Id = (string)q["id"], Name = (string)q["name"], Added = Time(q["added"]), Seen = Time(q["seen"]), Live = (bool)q["live"], Level = q.ContainsKey("level") && q["level"] is int ? (double?)(int)q["level"] : null, Charging = q.ContainsKey("plugged") && q["plugged"] is bool && (bool)q["plugged"], Changes = q.ContainsKey("changes") && (bool)q["changes"], Unlock = q.ContainsKey("unlock") ? q["unlock"] as string : null, Lock = q.ContainsKey("lock") ? q["lock"] as string : null });
                 return s;
             }
         }
@@ -163,7 +163,19 @@ partial class Form1
     internal void AskPhones(string what)
     {
         if (phoneBusy) { if (what != "status") phoneNext = what; return; } phoneBusy = true;
-        new Thread(delegate() { PhoneStatus s = PhoneStatus.Ask(what); bool pub = s != null && s.On && PhoneStatus.PublicNet(); try { BeginInvoke((Action)delegate { phoneBusy = false; phoneAsked = true; phones = s; phonePublic = pub; ShowPhones(); string q = phoneNext; phoneNext = null; if (q != null) AskPhones(q); }); } catch (InvalidOperationException) { } }) { IsBackground = true, Name = "phones" }.Start();
+        new Thread(delegate() { PhoneStatus s = PhoneStatus.Ask(what); bool pub = s != null && s.On && PhoneStatus.PublicNet(); try { BeginInvoke((Action)delegate { phoneBusy = false; phoneAsked = true; phones = s; phonePublic = pub; ShowPhones(); Strip(); string q = phoneNext; phoneNext = null; if (q != null) AskPhones(q); }); } catch (InvalidOperationException) { } }) { IsBackground = true, Name = "phones" }.Start();
+    }
+    DateTime phoneAt;
+    void LookPhones()   // for the top of the window on every other page. Not while nobody sees it or a game runs
+    {
+        if (view == 23 || phoneBusy || !drawn || Beat.Calm || (DateTime.UtcNow - phoneAt).TotalSeconds < (phones != null && phones.On && phones.Phones.Count > 0 ? 3 : 20)) return; phoneAt = DateTime.UtcNow; phoneBusy = true;
+        new Thread(delegate() { PhoneStatus s = PhoneStatus.Ask("status"); try { BeginInvoke((Action)delegate { phoneBusy = false; phoneAsked = true; phones = s; ShowPhones(); Strip(); string q = phoneNext; phoneNext = null; if (q != null) AskPhones(q); }); } catch (InvalidOperationException) { } }) { IsBackground = true, Name = "phones" }.Start();
+    }
+    void Strip()   // the batteries at the top of the window, and the phone while it's connected
+    {
+        if (snap == null) return; List<BatteryStrip.One> l = snap.Hardware.Where(h => h.Type == "Battery").Take(3).Select(h => new BatteryStrip.One { Name = h.Brief, Level = h.Readings[0].Value, Charging = h.Charging, Low = Low(h, h.Readings[0]) }).ToList();
+        if (phones != null && phones.On) { List<PhoneRow> here = phones.Phones.Where(x => x.Live).Take(2).ToList(); l.AddRange(here.Select(x => new BatteryStrip.One { Phone = true, Name = here.Count > 1 ? x.Name : "Phone", Level = x.Level, Charging = x.Charging, Low = !x.Charging && x.Level <= (lowAt == 0 ? 10 : lowAt) })); }
+        if (charge.Set(l)) header.PerformLayout();
     }
     static string PhoneTime(DateTime t) { double m = (DateTime.Now - t).TotalMinutes; return m < 1 ? "Just now" : m < 60 ? (int)m + " min ago" : t.Date == DateTime.Today ? "Today " + t.ToString("t") : t.ToString("d"); }
     void ShowPhones()

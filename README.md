@@ -26,7 +26,7 @@ It never changes fan speeds, voltages or clocks. It changes Windows only when yo
 - **Sensors** with current, lowest, highest and average values, and smooth graphs
 - **CPU** overall, per core and per thread, with the apps that use each core, grouped by CCD (AMD) or by P-cores and E-cores (Intel)
 - **GPU** usage, power, temperatures, clocks, fan, voltage and video memory
-- **Wireless batteries:** how full your mouse, headset or keyboard is, without the maker's app. For Razer, Logitech, SteelSeries, Corsair, HyperX, Audeze and Bluetooth. Not every model is tested yet, so [tell us](https://discord.gg/P2dc452cVe) if yours is missing
+- **Wireless batteries:** how full your mouse, headset or keyboard is, without the maker's app. For Razer, Logitech, SteelSeries, Corsair, HyperX, Audeze and Bluetooth. Not every model is tested yet, so [tell us](https://discord.gg/P2dc452cVe) if yours is missing. Your phone's battery shows up there too while the phone app is connected
 - **Sound:** pick your output and microphone, their volume and quality, and the volume of each program. A hotkey can switch between two outputs
 - **Display:** resolution, refresh rate, HDR, scale, brightness, color profiles and the driver of each monitor. A picture that doesn't work goes back after 15 seconds
 - **Mouse:** DPI, DPI button steps and polling rate without the maker's app, for the Razer Basilisk V3 Pro so far. Windows' pointer settings for every mouse
@@ -152,7 +152,7 @@ If the phone can't reach the PC, check that Windows treats your home network as 
 
 ### Unlock PC
 
-Your PC is on its lock screen, you open the app, touch the fingerprint reader, and you're in. It's optional and new, so treat it as a beta. It has been used on one PC (Windows 11 Pro with a local account) and one phone, and tested in a virtual machine. Microsoft accounts and work accounts haven't been tried.
+Your PC is on its lock screen, you open the app, touch the fingerprint reader, and you're in. It's optional and new, so treat it as a beta. It has been used on one PC (Windows 11 Pro with a local account) and one phone, and tested in a virtual machine. **It works with a local Windows account, but not with a Microsoft account yet:** setting it up refuses your password. We're looking into it. Work accounts haven't been tried.
 
 **Set it up:** on the PC, open **Phone Access**, click your phone and **Allow Changes**, then **Set Up Unlock PC**. Type your Windows password (not the PIN), then tap **Set Up** in the phone app.
 
@@ -223,7 +223,7 @@ It goes online only in these cases:
 | You check for or install app updates | winget contacts Microsoft and the makers of the apps you update |
 | You check drivers or run some repairs | Windows contacts Windows Update |
 | You click Find the Maker's Driver on the Display page | Google, in your browser. It searches for your monitor's model |
-| You turn on Phone Access and use the phone app | Your PC contacts only your own phone, on your home network. The phone's QR scanner is part of Google Play services. It reads the code on the phone, and Google may collect usage data about the scanner |
+| You turn on Phone Access and use the phone app | Your PC contacts only your own phone, on your home network. The phone also tells your PC its battery level, which RevoScope shows but doesn't save. The phone's QR scanner is part of Google Play services. It reads the code on the phone, and Google may collect usage data about the scanner |
 | You add the Claude connector and ask Claude about your PC | The readings Claude looks up go to Anthropic as part of your chat |
 
 Each service sees your IP address, like any website you visit, and has its own privacy policy: [GitHub](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement), [Cloudflare](https://www.cloudflare.com/privacypolicy/), [LibreSpeed](https://librespeed.org), [Microsoft](https://www.microsoft.com/privacy/privacystatement), [Anthropic](https://www.anthropic.com/legal/privacy).

@@ -86,7 +86,7 @@ class AlertService : Service() {
                     k.use {
                         k.patience(90000); say("Connected to ${pc.name}"); wait = 10
                         while (!done) {
-                            val a = k.ask(JSONObject().put("op", "alerts").put("cpu", s.cpu).put("gpu", s.gpu).put("battery", s.battery).put("tests", s.tests).put("run", run))
+                            val a = k.ask(Power.on(this@AlertService, JSONObject().put("op", "alerts").put("cpu", s.cpu).put("gpu", s.gpu).put("battery", s.battery).put("tests", s.tests).put("run", run)))
                             val now = a.optString("run"); if (now != run) { run = now; getSharedPreferences("alerts", MODE_PRIVATE).edit().putString("run", run).apply() }
                             val l = a.getJSONArray("events"); for (i in 0 until l.length()) event(l.getJSONObject(i))
                         }
@@ -103,7 +103,7 @@ class AlertService : Service() {
 
         private fun hello(): Conn {
             val k = Conn(pc.host, pc.port, pc.finger); conn = k
-            try { k.ask(JSONObject().put("op", "hello").put("id", pc.id).put("key", pc.key)) } catch (e: Exception) { k.close(); throw e }
+            try { k.ask(Power.on(this@AlertService, JSONObject().put("op", "hello").put("id", pc.id).put("key", pc.key))) } catch (e: Exception) { k.close(); throw e }
             return k
         }
 

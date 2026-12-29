@@ -27,26 +27,34 @@ class NavButton : Button
 // the wireless batteries in the top bar: name, a battery that shows how full it is, and the level. While one charges, it fills up again and again
 class BatteryStrip : Control
 {
-    public class One { public string Name; public double? Level; public bool Charging, Low; }
-    List<One> all = new List<One>(); readonly Timer beat = new Timer { Interval = 50 }; bool live; int step; static readonly Font Words = new Font("Segoe UI", 9f), Strong = new Font("Segoe UI Semibold", 9f); const TextFormatFlags F = TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix;
+    public class One { public string Name; public double? Level; public bool Charging, Low, Phone; }
+    List<One> all = new List<One>(), full = new List<One>(); readonly Timer beat = new Timer { Interval = 50 }; bool live; int step; static readonly Font Words = new Font("Segoe UI", 9f), Strong = new Font("Segoe UI Semibold", 9f); const TextFormatFlags F = TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix;
     static int Gap { get { return Skin.S(20); } } static int Cell { get { return Skin.S(25); } }
-    public BatteryStrip() { SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true); Cursor = Cursors.Hand; beat.Tick += delegate { step++; int x = 0; foreach (One o in all) { if (Moves(o)) Invalidate(new Rectangle(x + Name(o) + Skin.S(7), 0, Cell + Skin.S(2), Height)); x += Wide(o) + Gap; } }; }
+    public BatteryStrip() { SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true); Cursor = Cursors.Hand; beat.Tick += delegate { step++; int x = 0; foreach (One o in all) { if (Moves(o)) Invalidate(new Rectangle(x + Lead(o), 0, Cell + Skin.S(2), Height)); x += Wide(o) + Gap; } }; }
     static bool Moves(One o) { return o.Charging && o.Level < 100; }
     public bool Live { set { live = value; bool on = live && Visible && all.Any(Moves); if (beat.Enabled != on) beat.Enabled = on; } }   // nothing runs while nobody can see it
-    static string Say(One o) { return o.Level.HasValue ? Hub.Format("Level", o.Level) : "off or asleep"; }
+    static string Say(One o) { return o.Level.HasValue ? Hub.Format("Level", o.Level) : o.Phone ? "Connected" : "off or asleep"; }
     static int Name(One o) { return TextRenderer.MeasureText(o.Name, Words, Size.Empty, F).Width; }
-    static int Wide(One o) { return Name(o) + Skin.S(7) + (o.Level.HasValue ? Cell + Skin.S(7) : 0) + TextRenderer.MeasureText(Say(o), Strong, Size.Empty, F).Width; }
+    static int Lead(One o) { return Name(o) + Skin.S(7) + (o.Phone ? Skin.S(15) : 0); }   // a phone has a dot after its name
+    static int Wide(One o) { return Lead(o) + (o.Level.HasValue ? Cell + Skin.S(7) : 0) + TextRenderer.MeasureText(Say(o), Strong, Size.Empty, F).Width; }
+    static Size Room(List<One> l) { return new Size(Math.Max(1, l.Sum(o => Wide(o) + Gap) - Gap + 1), Skin.S(22)); }
+    public bool Fit(int wide)   // where it's tight the phone goes first, so the batteries stay. False when even they don't fit
+    {
+        List<One> now = full; if (Room(now).Width > wide && now.Any(o => o.Phone)) now = now.Where(o => !o.Phone).ToList();
+        if (now.Count != all.Count) { all = now; Size = Room(all); Invalidate(); } return all.Count > 0 && Width <= wide;
+    }
+    public bool OnPhone(int at) { int x = 0; foreach (One o in all) { if (o.Phone && at >= x && at < x + Wide(o)) return true; x += Wide(o) + Gap; } return false; }
     public bool Set(List<One> now)   // true when the room it needs may have changed
     {
-        string t = string.Join(", ", now.Select(o => o.Name + " " + Say(o) + (o.Charging ? ", charging" : "") + (o.Low ? ", low" : ""))); if (t == Text) return false; all = now; Text = t; AccessibleName = "Batteries: " + t; Size = new Size(Math.Max(1, all.Sum(o => Wide(o) + Gap) - Gap + 1), Skin.S(22)); Invalidate(); return true;
+        string t = string.Join(", ", now.Select(o => o.Name + " " + Say(o) + (o.Charging ? ", charging" : "") + (o.Low ? ", low" : ""))); if (t == Text) return false; full = all = now; Text = t; AccessibleName = "Batteries: " + t; Size = Room(all); Invalidate(); return true;
     }
     protected override void OnPaint(PaintEventArgs e)
     {
         Graphics g = e.Graphics; g.Clear(BackColor); int x = 0;
         foreach (One o in all)
         {
-            int w = Name(o); TextRenderer.DrawText(g, o.Name, Words, new Rectangle(x, 0, w + 2, Height), Skin.Muted, F); int at = x + w + Skin.S(7); if (o.Level.HasValue) { Cellular(g, o, at); at += Cell + Skin.S(7); }
-            TextRenderer.DrawText(g, Say(o), Strong, new Rectangle(at, 0, Skin.S(120), Height), o.Low ? Skin.ForHeat(1) : o.Level.HasValue ? Skin.Text : Skin.Muted, F); x += Wide(o) + Gap;
+            int w = Name(o); TextRenderer.DrawText(g, o.Name, Words, new Rectangle(x, 0, w + 2, Height), Skin.Muted, F); int at = x + Lead(o); if (o.Phone) { g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias; using (SolidBrush b = new SolidBrush(Skin.Accent)) g.FillEllipse(b, x + w + Skin.S(7), (Height - Skin.S(8)) / 2f, Skin.S(8), Skin.S(8)); } if (o.Level.HasValue) { Cellular(g, o, at); at += Cell + Skin.S(7); }
+            TextRenderer.DrawText(g, Say(o), Strong, new Rectangle(at, 0, Skin.S(120), Height), o.Low ? Skin.ForHeat(1) : o.Level.HasValue || o.Phone ? Skin.Text : Skin.Muted, F); x += Wide(o) + Gap;
         }
     }
     void Cellular(Graphics g, One o, int x)
@@ -124,8 +132,8 @@ partial class Form1
         options.Click += delegate { ShowOptions(); }; side.Controls.Add(options); rule.BackColor = Skin.Line; slider.BackColor = Skin.Accent; side.Controls.Add(rule); side.Controls.Add(slider); slider.BringToFront(); side.Resize += delegate { LayoutSide(); };
 
         header.Dock = DockStyle.Top; header.Height = Skin.S(50); header.BackColor = Skin.Back; pageName.AutoSize = pageAbout.AutoSize = true; pageName.Font = new Font("Segoe UI Semibold", 16f); pageName.ForeColor = Skin.Text; pageAbout.ForeColor = Skin.Muted; pageName.Location = new Point(Skin.S(7), Skin.S(11)); header.Controls.Add(pageName); header.Controls.Add(pageAbout); header.Controls.Add(rateBox); updateButton.AutoSize = true; updateButton.Visible = false; Flat(updateButton); updateButton.BackColor = Skin.Accent; updateButton.ForeColor = Skin.Back; updateButton.FlatAppearance.BorderColor = Skin.Accent; updateButton.Click += delegate { ShowUpdate(); }; header.Controls.Add(updateButton);
-        charge.Visible = false; charge.Click += delegate { SetView(0); find.Text = "battery"; }; header.Controls.Add(charge);
-        header.Layout += delegate { pageAbout.Location = new Point(pageName.Right + Skin.S(8), Skin.S(20)); rateBox.Location = new Point(header.Width - rateBox.Width - Skin.S(12), Skin.S(12)); updateButton.Location = new Point(rateBox.Left - updateButton.Width - Skin.S(8), rateBox.Top + (rateBox.Height - updateButton.Height) / 2); charge.Location = new Point((updateButton.Visible ? updateButton.Left : rateBox.Left) - charge.Width - Skin.S(12), rateBox.Top + (rateBox.Height - charge.Height) / 2); bool room = charge.Text.Length > 0 && charge.Left > pageAbout.Right + Skin.S(12); if (charge.Visible != room) charge.Visible = room; };
+        charge.Visible = false; charge.MouseClick += delegate(object who, MouseEventArgs hit) { if (charge.OnPhone(hit.X)) SetView(23); else { SetView(0); find.Text = "battery"; } }; header.Controls.Add(charge);
+        header.Layout += delegate { pageAbout.Location = new Point(pageName.Right + Skin.S(8), Skin.S(20)); rateBox.Location = new Point(header.Width - rateBox.Width - Skin.S(12), Skin.S(12)); updateButton.Location = new Point(rateBox.Left - updateButton.Width - Skin.S(8), rateBox.Top + (rateBox.Height - updateButton.Height) / 2); int end = (updateButton.Visible ? updateButton.Left : rateBox.Left) - Skin.S(12); bool room = charge.Fit(end - pageAbout.Right - Skin.S(12) - 1); charge.Location = new Point(end - charge.Width, rateBox.Top + (rateBox.Height - charge.Height) / 2); if (charge.Visible != room) charge.Visible = room; };
         glide.Tick += delegate { double d = slideTo - slideAt; if (Math.Abs(d) < 0.6) { slideAt = slideTo; glide.Stop(); } else slideAt += d * 0.3; slider.Top = (int)Math.Round(slideAt); };
     }
 

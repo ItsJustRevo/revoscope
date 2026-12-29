@@ -1,4 +1,4 @@
-﻿// RevoScope - Unlock PC: setting it up on the Phone Access page. The Windows password is typed here, checked, and locked for the phone's key right away.
+// RevoScope - Unlock PC: setting it up on the Phone Access page. The Windows password is typed here, checked, and locked for the phone's key right away.
 // It's never written anywhere in a readable form, and it never goes to the phone.
 using System;
 using System.ComponentModel;
@@ -39,6 +39,9 @@ static class UnlockPart   // the sign-in part of src\Unlock. Windows only loads 
     [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)] static extern bool LogonUserW(string user, string domain, string password, int type, int provider, out IntPtr token);
     [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
     public static int Check(string domain, string user, string password) { IntPtr t; if (!LogonUserW(user, domain, password, 3, 0, out t)) return Marshal.GetLastWin32Error(); CloseHandle(t); return 0; }
+    [DllImport("netapi32.dll", CharSet = CharSet.Unicode)] static extern int NetUserGetInfo(string server, string user, int level, out IntPtr info);
+    [DllImport("netapi32.dll")] static extern int NetApiBufferFree(IntPtr p);
+    public static bool Microsoft(string user) { IntPtr p; try { if (NetUserGetInfo(null, user, 24, out p) != 0) return false; } catch (EntryPointNotFoundException) { return false; } try { return p != IntPtr.Zero && Marshal.ReadInt32(p) != 0; } finally { NetApiBufferFree(p); } }   // whether this Windows account is a Microsoft account
     public static int ServicePid() { try { using (System.Management.ManagementObjectSearcher s = new System.Management.ManagementObjectSearcher("SELECT ProcessId FROM Win32_Service WHERE Name='RevoScopeLink'")) foreach (System.Management.ManagementObject o in s.Get()) return Convert.ToInt32(o["ProcessId"]); } catch (System.Management.ManagementException) { } return 0; }
 }
 
@@ -56,10 +59,14 @@ class UnlockDialog : Form
         head.Text = "Unlock this PC with " + phone.Name + "?"; text.Text = "Type the Windows password of " + user + ". Not your PIN: only the password works here.\r\n\r\nIt's stored encrypted, and only your fingerprint on this phone can open it. Your PIN and password keep working as always.";
         Controls.AddRange(new Control[] { head, text, word, state, go, no }); AcceptButton = go; CancelButton = no; FormClosed += delegate { closing = true; if (plain != null) Array.Clear(plain, 0, plain.Length); if (!Done) ThreadPool.QueueUserWorkItem(delegate { PhoneStatus.Ask("unlock-off " + phone.Id); }); };
     }
+    void Refused()   // Windows can refuse a Microsoft password that Microsoft's website takes. A reset helped (29 Dec 2026)
+    {
+        head.Text = "Windows didn't accept this password"; text.ForeColor = Skin.Text; state.Text = ""; text.Text = "The PIN doesn't work here. If you're sure the password is right, reset it on Microsoft's website, sign in to Windows once with the new one, then try again here. A reset changes it everywhere you use this Microsoft account.\r\n\r\nDon't keep guessing, because Microsoft blocks sign-ins after too many wrong tries.";
+    }
     void Next()
     {
-        int rc = UnlockPart.Check(domain, user, word.Text); if (rc != 0) { state.Text = rc == 1326 ? "That's not the password. The PIN doesn't work here." : new Win32Exception(rc).Message; word.SelectAll(); word.Focus(); return; }
-        plain = Vault.Plain(domain, user, word.Text); word.Clear(); word.Visible = go.Visible = false; AcceptButton = null; head.Text = "Now use your phone"; text.Text = "Open RevoScope on " + phone.Name + ", tap Unlock PC, then Set Up, and use your fingerprint."; state.ForeColor = Skin.Muted; state.Text = "Waiting for the phone..."; no.Focus();
+        int rc = UnlockPart.Check(domain, user, word.Text); if (rc != 0) { if (rc == 1326 && UnlockPart.Microsoft(user)) Refused(); else state.Text = rc == 1326 ? "That's not the password. The PIN doesn't work here." : new Win32Exception(rc).Message; word.SelectAll(); word.Focus(); return; }
+        plain = Vault.Plain(domain, user, word.Text); word.Clear(); word.Visible = go.Visible = false; AcceptButton = null; text.ForeColor = Skin.Muted; head.Text = "Now use your phone"; text.Text = "Open RevoScope on " + phone.Name + ", tap Unlock PC, then Set Up, and use your fingerprint."; state.ForeColor = Skin.Muted; state.Text = "Waiting for the phone..."; no.Focus();
         new Thread(Wait) { IsBackground = true, Name = "unlock setup" }.Start();
     }
     void Say(Action a) { try { if (!closing) BeginInvoke(a); } catch (InvalidOperationException) { } }
@@ -78,7 +85,7 @@ class UnlockDialog : Form
             }
             if (DateTime.UtcNow > end) { bad = "The phone didn't answer in time. Try again."; break; } Thread.Sleep(1000); s = PhoneStatus.Ask("status");
         }
-        Say(delegate { no.Text = "Close"; state.Text = ""; Done = bad == null; if (Done) { head.Text = "Unlock PC is on"; text.Text = "On the lock screen, open RevoScope on your phone and tap Unlock PC. Lock the PC with Windows + L to try it.\r\n\r\nTo change your Windows password, press Ctrl + Alt + Del and choose Change a password. Don't reset it: a reset signs you out of your apps. After either one, set this up again."; } else { head.Text = "Unlock PC isn't set up"; text.Text = bad; } });
+        Say(delegate { no.Text = "Close"; state.Text = ""; Done = bad == null; if (Done) { head.Text = "Unlock PC is on"; text.Text = "On the lock screen, open RevoScope on your phone and tap Unlock PC. Lock the PC with Windows + L to try it.\r\n\r\n" + (UnlockPart.Microsoft(user) ? "If you change or reset your Microsoft password, set this up again." : "To change your Windows password, press Ctrl + Alt + Del and choose Change a password. Don't reset it: a reset signs you out of your apps. After either one, set this up again."); } else { head.Text = "Unlock PC isn't set up"; text.Text = bad; } });
     }
 }
 

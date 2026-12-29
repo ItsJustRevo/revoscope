@@ -117,9 +117,9 @@ An Android app (Android 10 or newer) that shows your PC while you're at home. It
 - **Live page** with temperature dials, a tile for each reading, and big FPS while you play. The screen stays on while you look at it
 - **See** live readings with history graphs, processes, CPU cores, drivers, services, installed apps, crash history, network health, connections and game reports
 - **Start** PC Checkup, Stability Test, the benchmarks, a speed test or a capture
-- **Control the sound:** volume, mute, headset or speakers, microphone and each program, so you don't have to leave your game
+- **Control the sound:** volume, mute, headset or speakers, microphone and each program, so you don't have to leave your game. Works once you click **Allow Changes** for your phone on the PC, without a fingerprint each time
 - **Get alerts** when the CPU or GPU runs too hot, a wireless battery runs low or a test ends
-- **Change things**, only if you allow it for that phone on the PC: end a program, switch startup apps, tweaks and power plans, free up space, undo changes, or lock, sleep, restart and shut down the PC. Every change needs a fingerprint
+- **Change things**, only if you allow it for that phone on the PC: end a program, switch startup apps, tweaks and power plans, free up space, undo changes, or lock, sleep, restart and shut down the PC. Each of these needs a fingerprint
 - **Unlock the PC** from its lock screen with your fingerprint, also after a restart. Off until you [set it up](#unlock-pc)
 
 **Set it up**
@@ -137,7 +137,7 @@ If the phone can't reach the PC, check that Windows treats your home network as 
 - The app talks straight to your PC. There's no server in between, and it doesn't work from outside your network. It contacts GitHub only for its own updates.
 - The app can't install anything itself. Your browser downloads updates, and Android refuses one that isn't signed with RevoScope's key.
 - The connection is encrypted, and the phone accepts only the PC whose code it scanned. A code works once and for three minutes.
-- Changes are off for every phone until you allow them. Then the phone signs each one with a key that its security chip only unlocks with your fingerprint, and the PC checks that signature. Windows' own programs can't be ended.
+- Changes are off for every phone until you allow them. After that, sound changes work without a fingerprint. For every other change, the phone signs it with a key that its security chip only unlocks with your fingerprint, and the PC checks that signature. Windows' own programs can't be ended.
 - Anything that needs administrator rights still makes Windows ask on the PC, or can only be done there.
 - You can remove a phone at any time. It's cut off at once.
 

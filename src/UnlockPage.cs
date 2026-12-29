@@ -56,7 +56,7 @@ class UnlockDialog : Form
         word.UseSystemPasswordChar = true; word.MaxLength = 256; word.BackColor = Skin.Panel; word.ForeColor = Skin.Text; word.BorderStyle = BorderStyle.FixedSingle; word.AccessibleName = "Windows password"; word.SetBounds(Skin.S(20), Skin.S(170), Skin.S(440), Skin.S(26)); word.TextChanged += delegate { go.Enabled = word.TextLength > 0; };
         state.ForeColor = Skin.Hot; state.SetBounds(Skin.S(20), Skin.S(202), Skin.S(442), Skin.S(38)); no.Text = "Cancel"; go.Text = "Next"; go.Enabled = false; no.SetBounds(Skin.S(366), Skin.S(244), Skin.S(96), Skin.S(32)); go.SetBounds(Skin.S(242), Skin.S(244), Skin.S(116), Skin.S(32)); no.DialogResult = DialogResult.Cancel;
         foreach (Button b in new[] { go, no }) { b.FlatStyle = FlatStyle.Flat; b.FlatAppearance.BorderColor = Skin.Line; b.BackColor = Skin.Panel; b.ForeColor = Skin.Text; } go.FlatAppearance.BorderColor = Skin.Hot; go.ForeColor = Skin.Hot; go.Click += delegate { Next(); };
-        head.Text = "Unlock this PC with " + phone.Name + "?"; text.Text = "Type the Windows password of " + user + ". Not your PIN: only the password works here.\r\n\r\nIt's stored encrypted, and only your fingerprint on this phone can open it. Your PIN and password keep working as always.";
+        head.Text = "Unlock this PC with " + phone.Name + "?"; text.Text = "Type the Windows password of " + user + ". Not your PIN: only the password works here.\r\n\r\nIt's stored encrypted, and only this phone can open it, with your fingerprint or its PIN, whichever you choose there. Your PIN and password keep working as always.";
         Controls.AddRange(new Control[] { head, text, word, state, go, no }); AcceptButton = go; CancelButton = no; FormClosed += delegate { closing = true; if (plain != null) Array.Clear(plain, 0, plain.Length); if (!Done) ThreadPool.QueueUserWorkItem(delegate { PhoneStatus.Ask("unlock-off " + phone.Id); }); };
     }
     void Refused()   // Windows can refuse a Microsoft password that Microsoft's website takes. A reset helped (29 Dec 2026)
@@ -66,7 +66,7 @@ class UnlockDialog : Form
     void Next()
     {
         int rc = UnlockPart.Check(domain, user, word.Text); if (rc != 0) { if (rc == 1326 && UnlockPart.Microsoft(user)) Refused(); else state.Text = rc == 1326 ? "That's not the password. The PIN doesn't work here." : new Win32Exception(rc).Message; word.SelectAll(); word.Focus(); return; }
-        plain = Vault.Plain(domain, user, word.Text); word.Clear(); word.Visible = go.Visible = false; AcceptButton = null; text.ForeColor = Skin.Muted; head.Text = "Now use your phone"; text.Text = "Open RevoScope on " + phone.Name + ", tap Unlock PC, then Set Up, and use your fingerprint."; state.ForeColor = Skin.Muted; state.Text = "Waiting for the phone..."; no.Focus();
+        plain = Vault.Plain(domain, user, word.Text); word.Clear(); word.Visible = go.Visible = false; AcceptButton = null; text.ForeColor = Skin.Muted; head.Text = "Now use your phone"; text.Text = "Open RevoScope on " + phone.Name + ", tap Unlock PC, then Set Up, and choose fingerprint or PIN."; state.ForeColor = Skin.Muted; state.Text = "Waiting for the phone..."; no.Focus();
         new Thread(Wait) { IsBackground = true, Name = "unlock setup" }.Start();
     }
     void Say(Action a) { try { if (!closing) BeginInvoke(a); } catch (InvalidOperationException) { } }

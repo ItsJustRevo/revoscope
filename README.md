@@ -130,8 +130,8 @@ An Android app (Android 10 or newer) that shows your PC while you're at home. It
 - **Control the sound:** volume, mute, headset or speakers, microphone and each program, so you don't have to leave your game. Works once you click **Allow Changes** for your phone on the PC, without a fingerprint each time
 - **Change the display and mouse:** brightness, HDR, refresh rate, DPI and polling rate. DPI and brightness also work during a game. Works like the sound, with **Allow Changes** and without a fingerprint
 - **Get alerts** when the CPU or GPU runs too hot, a wireless battery runs low or a test ends
-- **Change things**, only if you allow it for that phone on the PC: end a program, switch startup apps, tweaks and power plans, free up space, undo changes, or lock, sleep, restart and shut down the PC. Each of these needs a fingerprint
-- **Unlock the PC** from its lock screen with your fingerprint, also after a restart. Off until you [set it up](#unlock-pc)
+- **Change things**, only if you allow it for that phone on the PC: end a program, switch startup apps, tweaks and power plans, free up space, undo changes, or lock, sleep, restart and shut down the PC. Each of these needs your fingerprint, or your phone's PIN if you allow it
+- **Unlock the PC** from its lock screen with your fingerprint or your phone's PIN, also after a restart. Off until you [set it up](#unlock-pc)
 
 **Set it up**
 
@@ -148,20 +148,20 @@ If the phone can't reach the PC, check that Windows treats your home network as 
 - The app talks straight to your PC. There's no server in between, and it doesn't work from outside your network. It contacts GitHub only for its own updates.
 - The app can't install anything itself. Your browser downloads updates, and Android refuses one that isn't signed with RevoScope's key.
 - The connection is encrypted, and the phone accepts only the PC whose code it scanned. A code works once and for three minutes.
-- Changes are off for every phone until you allow them. After that, sound, display and mouse changes work without a fingerprint. For every other change, the phone signs it with a key that its security chip only unlocks with your fingerprint, and the PC checks that signature. Windows' own programs can't be ended.
+- Changes are off for every phone until you allow them. After that, sound, display and mouse changes work without a fingerprint. For every other change, the phone signs it with a key that its security chip only unlocks with your fingerprint, or with the phone's PIN, pattern or password if you allow that, and the PC checks that signature. The phone asks which one you want at the first change. To choose again, turn changes off and on for that phone on the PC. The PIN needs Android 11 or newer. Windows' own programs can't be ended.
 - Anything that needs administrator rights still makes Windows ask on the PC, or can only be done there.
 - You can remove a phone at any time. It's cut off at once.
 
 ### Unlock PC
 
-Your PC is on its lock screen, you open the app, touch the fingerprint reader, and you're in. It's optional and new, so treat it as a beta. It has been used on two PCs and tested in virtual machines. It works with local Windows accounts and Microsoft accounts. **If Windows refuses your Microsoft password even though it's right,** reset it on Microsoft's website, sign in to Windows once with the new one, then set Unlock PC up again. A reset changes it everywhere you use that account. Work accounts haven't been tried.
+Your PC is on its lock screen, you open the app, touch the fingerprint reader or enter your phone's PIN, and you're in. It's optional and new, so treat it as a beta. It has been used on two PCs and tested in virtual machines. It works with local Windows accounts and Microsoft accounts. **If Windows refuses your Microsoft password even though it's right,** reset it on Microsoft's website, sign in to Windows once with the new one, then set Unlock PC up again. A reset changes it everywhere you use that account. Work accounts haven't been tried.
 
 **Set it up:** on the PC, open **Phone Access**, click your phone and **Allow Changes**, then **Set Up Unlock PC**. Type your Windows password (not the PIN), then tap **Set Up** in the phone app.
 
-- **Windows needs the password to sign you in**, so RevoScope has to keep it. It's stored only on the PC, encrypted, and the key for it is locked to your phone's security chip. Only your fingerprint opens it. Neither the PC nor the phone can read the password alone, and it's never sent to the phone.
+- **Windows needs the password to sign you in**, so RevoScope has to keep it. It's stored only on the PC, encrypted, and the key for it is locked to your phone's security chip. Only your fingerprint opens it, or your phone's PIN if you chose that. Neither the PC nor the phone can read the password alone, and it's never sent to the phone.
 - For the moment of unlocking, the PC opens the password in memory, hands it to Windows and locks it again with a new key.
 - It adds a sign-in option to Windows' lock screen (`RevoScope.Unlock.dll`, a [credential provider](https://learn.microsoft.com/windows/win32/secauthn/credential-providers-in-windows)). It stays invisible until your phone sends something, and it never answers permission prompts.
-- **Anyone whose fingerprint is saved on your phone can unlock your PC.** Adding a new fingerprint to the phone turns Unlock PC off until you set it up again.
+- **Anyone whose fingerprint is saved on your phone can unlock your PC.** If you chose fingerprint only, adding a new fingerprint to the phone turns Unlock PC off until you set it up again. If you also allowed the PIN, anyone who has your phone and knows its PIN can unlock your PC too, and a new fingerprint doesn't turn it off.
 - Your PIN and password keep working. Know one of them, in case your phone is lost or empty.
 - To change your Windows password, use Ctrl + Alt + Del, then set Unlock PC up again. Don't reset the password: Windows then can't open the logins your apps have saved, and you have to sign in to them again.
 - **Turn it off** on the same page. That deletes the stored password. If the lock screen ever makes trouble, start Windows in Safe Mode, where the part isn't loaded, and run as administrator: `"C:\Program Files\RevoScope\RevoScope.exe" --unlock off`

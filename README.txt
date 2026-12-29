@@ -1,4 +1,4 @@
-REVOSCOPE 1.43.2
+REVOSCOPE 1.43.3
 Shows temperatures, fans, power, clocks and voltages. It never changes fan speeds,
 voltages or clocks. Windows settings, services and files change only when you click something that says so.
 
@@ -6,7 +6,7 @@ REQUIREMENTS
   64-bit Windows 10 or 11. Nothing else to install.
 
 INSTALL
-  Run RevoScope-Setup-1.43.2.exe. The setup file is not code-signed, so Windows
+  Run RevoScope-Setup-1.43.3.exe. The setup file is not code-signed, so Windows
   SmartScreen may warn you: choose More info, then Run anyway, only if you got the
   file from someone you trust.
 
@@ -21,9 +21,9 @@ PHONE APP (Android 10 or newer, optional)
   only. Windows has to treat that network as private. Phones can't change anything on the PC until you click Allow Changes. From 1.35.1 on, the phone app looks for updates on GitHub and tells you when there is one.
 
 UNLOCK PC (optional, off until you set it up)
-  Unlocks the PC from its lock screen with your fingerprint on the paired phone. On the PC, open Phone Access, click your phone,
+  Unlocks the PC from its lock screen with your fingerprint or PIN on the paired phone. On the PC, open Phone Access, click your phone,
   Allow Changes, then Set Up Unlock PC. You type your Windows password there once. It stays on the PC, encrypted, and only your
-  fingerprint on that phone can open it. Your PIN and password keep working. Know your PIN or password, in case the phone is gone.
+  fingerprint, or the PIN of that phone if you allow it, can open it. Your PIN and password keep working. Know your PIN or password, in case the phone is gone.
   After changing your Windows password, set it up again. Change it with Ctrl + Alt + Del. A reset signs you out of your apps.
   Turn it off on the same page. If the lock screen ever makes trouble: start Windows in Safe Mode and run this as administrator:
   "C:\Program Files\RevoScope\RevoScope.exe" --unlock off

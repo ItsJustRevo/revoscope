@@ -151,7 +151,7 @@ partial class Form1
     void AllowPhone()
     {
         PhoneRow p = phones == null ? null : phones.Phones.FirstOrDefault(x => x.Id == phonePicked); if (p == null) return; if (p.Changes) { AskPhones("deny " + p.Id); return; }
-        using (AskDialog d = new AskDialog("Phone Access", "Let " + p.Name + " change this PC?", "It can end programs, change startup apps, tweaks and power plans, clean up files, and restart or shut down the PC. Each time it needs a fingerprint on the phone. You can stop this here at any time.", "Allow")) if (d.ShowDialog(this) == DialogResult.Yes) AskPhones("allow " + p.Id);
+        using (AskDialog d = new AskDialog("Phone Access", "Let " + p.Name + " change this PC?", "It can end programs, change startup apps, tweaks and power plans, clean up files, and restart or shut down the PC. Each time it needs a fingerprint on the phone, or the phone's PIN if you choose that there. You can stop this here at any time.", "Allow")) if (d.ShowDialog(this) == DialogResult.Yes) AskPhones("allow " + p.Id);
     }
     void DropPhone()
     {

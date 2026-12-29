@@ -21,15 +21,15 @@ import kotlin.concurrent.thread
 
 /**
  * Unlocks the PC. The PC keeps its Windows password encrypted, and sends the key for it wrapped, so that only this phone can open it:
- * with a key that never leaves the phone's secure chip and needs a fingerprint every time. The password itself never comes to the phone.
+ * with a key that never leaves the phone's secure chip and needs a fingerprint, or the phone's PIN when the person chose that, every time. The password itself never comes to the phone.
  */
 class Locker(private val a: MainActivity, private val changer: Changer) {
     private var busy = false
 
     /** Makes this phone's lock key and hands its public half to the PC, while Set Up is open there. */
     fun setUp(pc: Pc, done: () -> Unit) = work(pc, done) { c ->
-        val key = make()
-        c.ask(JSONObject().put("op", "unlock-key").put("key", key).put("sig", changer.signed(c, "unlock-key", key, "Set Up Unlock PC", "Lets this fingerprint unlock your PC")))
+        val pin = changer.choose(true); val key = make(pin)
+        c.ask(JSONObject().put("op", "unlock-key").put("key", key).put("sig", changer.signed(c, "unlock-key", key, "Set Up Unlock PC", "Lets this phone unlock your PC", pin)))
         ""
     }
 
@@ -37,8 +37,9 @@ class Locker(private val a: MainActivity, private val changer: Changer) {
         val s = c.ask(JSONObject().put("op", "unlock"))
         if (s.optString("unlock") != "on") throw Stop("Unlock PC isn't set up", HOW)
         if (!s.optBoolean("locked")) throw Stop("Already unlocked", "The PC isn't on its lock screen.")
-        val cipher = Cipher.getInstance("RSA/ECB/OAEPWithSHA-1AndMGF1Padding").apply { init(Cipher.DECRYPT_MODE, changer.store().getKey("unlock", null) as? PrivateKey ?: throw lost()) }
-        val open = changer.finger(BiometricPrompt.CryptoObject(cipher), "Unlock PC", pc.name)?.cipher ?: throw Stop("", "")   // cancelled: nothing to say
+        val mine = changer.store().getKey("unlock", null) as? PrivateKey ?: throw lost()
+        val cipher = Cipher.getInstance("RSA/ECB/OAEPWithSHA-1AndMGF1Padding").apply { init(Cipher.DECRYPT_MODE, mine) }
+        val open = changer.finger(BiometricPrompt.CryptoObject(cipher), "Unlock PC", pc.name, changer.takesPin(mine))?.cipher ?: throw Stop("", "")   // cancelled: nothing to say
         val key = open.doFinal(Base64.decode(s.getString("wrap"), Base64.DEFAULT))
         try { c.ask(JSONObject().put("op", "unlock-go").put("k", Base64.encodeToString(key, Base64.NO_WRAP))) } finally { key.fill(0) }
         for (i in 0 until 20) { Thread.sleep(400); if (!c.ask(JSONObject().put("op", "unlock")).optBoolean("locked")) return@work "Unlocked" }
@@ -66,7 +67,7 @@ class Locker(private val a: MainActivity, private val changer: Changer) {
                     else -> "The PC didn't accept it. Try again."
                 }
             }
-            catch (e: Exception) { head = "Not unlocked"; text = "The PC couldn't be reached, or the fingerprint check took too long. Try again." }
+            catch (e: Exception) { head = "Not unlocked"; text = "The PC couldn't be reached, or the check on this phone took too long. Try again." }
             a.runOnUiThread {
                 busy = false
                 if (!a.isFinishing && !a.isDestroyed) { if (text != "") AlertDialog.Builder(a).setTitle(head).setMessage(text).setPositiveButton("OK", null).show() else if (good != "") Toast.makeText(a, good, Toast.LENGTH_SHORT).show() }
@@ -75,12 +76,11 @@ class Locker(private val a: MainActivity, private val changer: Changer) {
         }
     }
 
-    private fun lost() = Stop("Set up Unlock PC again", "The fingerprints on this phone changed, or the app was reinstalled. On the PC, open RevoScope > Phone Access, click this phone, turn Unlock PC off, then set it up again.")
+    private fun lost() = Stop("Set up Unlock PC again", "The fingerprints or screen lock on this phone changed, or the app was reinstalled. On the PC, open RevoScope > Phone Access, click this phone, turn Unlock PC off, then set it up again.")
 
-    private fun make(): String {
-        changer.needFinger()
+    private fun make(pin: Boolean): String {
         val p = KeyGenParameterSpec.Builder("unlock", KeyProperties.PURPOSE_DECRYPT).setKeySize(2048).setDigests(KeyProperties.DIGEST_SHA1).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_RSA_OAEP).setUserAuthenticationRequired(true)
-        if (Build.VERSION.SDK_INT >= 30) p.setUserAuthenticationParameters(0, KeyProperties.AUTH_BIOMETRIC_STRONG)   // 0: every single use
+        changer.guard(p, pin)
         return changer.made { Base64.encodeToString(KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_RSA, "AndroidKeyStore").apply { initialize(p.build()) }.generateKeyPair().public.encoded, Base64.NO_WRAP) }
     }
     companion object { const val HOW = "On the PC, open RevoScope > Phone Access and click this phone. If changes aren't allowed yet, click Allow Changes. Then click Set Up Unlock PC." }
@@ -103,10 +103,10 @@ class UnlockPage(a: MainActivity) : Page(a, "Unlock PC") {
         val go = state == "setup" || state == "on" && locked
         val h = when (state) { "setup" -> "Your PC is ready"; "waiting" -> "Finishing on the PC"; "on" -> if (locked) "Your PC is locked" else "Your PC is unlocked"; else -> "Not set up yet" }
         val t = when (state) {
-            "setup" -> "Tap Set Up and use your fingerprint. After that, your fingerprint on this phone can unlock the PC."
+            "setup" -> "Tap Set Up, then choose your fingerprint or this phone's PIN. After that, this phone can unlock the PC."
             "waiting" -> "The PC has this phone's key and is storing the password. If this doesn't change, set it up again on the PC."
-            "on" -> if (locked) "Unlock it with your fingerprint." else "When it's locked, open this app and tap Unlock PC. It works on your home network."
-            else -> Locker.HOW + "\n\nYour Windows password stays on the PC, encrypted. Only your fingerprint on this phone can open it."
+            "on" -> if (locked) "Tap Unlock PC, then confirm it's you." else "When it's locked, open this app and tap Unlock PC. It works on your home network."
+            else -> Locker.HOW + "\n\nYour Windows password stays on the PC, encrypted. Only this phone can open it, after you confirm it's you."
         }
         if (head.text.toString() != h) head.text = h
         if (text.text.toString() != t) text.text = t

@@ -41,7 +41,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Web.Script.Serialization;
 
-[assembly: AssemblyVersion("1.43.0.0")]
+[assembly: AssemblyVersion("1.43.1.0")]
 [assembly: AssemblyTitle("RevoScope phone link")]
 [assembly: AssemblyProduct("RevoScope")]
 
@@ -136,11 +136,11 @@ class Store
 }
 
 // the latest readings, fetched from the sensor service at most three times a second however many phones ask.
-// It never asks for a faster rate, so a phone can't change how the Dashboard updates.
+// While the phone app is on screen it asks for two readings a second. The service takes the faster of that and the window's rate, so a phone can't slow the Dashboard down. Alerts and the history don't ask.
 class Readings
 {
     readonly object gate = new object(); string line; long updated; int at;
-    public string Get(long since)
+    public string Get(long since, bool screen = false)
     {
         lock (gate)
         {
@@ -156,7 +156,7 @@ class Readings
                         IAsyncResult r = p.BeginRead(b, 0, b.Length, null, null); if (!r.AsyncWaitHandle.WaitOne(3000)) throw new IOException("The sensor service didn't answer.");
                         int n = p.EndRead(r); if (n <= 0) break; m.Write(b, 0, n); whole = b[n - 1] == 10; if (m.Length > 8 << 20) throw new IOException("Too much data.");
                     }
-                    if (!whole) throw new IOException("The answer was cut off.");
+                    if (!whole) throw new IOException("The answer was cut off."); if (screen) try { p.Write(Encoding.ASCII.GetBytes("phone"), 0, 5); } catch (IOException) { }
                     line = Encoding.UTF8.GetString(m.ToArray()).TrimEnd('\r', '\n'); at = Environment.TickCount;
                     Match u = Regex.Match(line.Substring(0, Math.Min(600, line.Length)), "\"updated_ms\":(\\d+)"); updated = u.Success ? long.Parse(u.Groups[1].Value, CultureInfo.InvariantCulture) : 0;
                 }
@@ -318,7 +318,7 @@ class Link
                 }
                 if (!store.Has(id)) return;   // removed in RevoScope a moment ago
                 store.Touch(id); if (op == "read" || op == "alerts") Cell(id, q);
-                if (op == "read") { object v; long since = 0; if (q.TryGetValue("since", out v) && (v is int || v is long)) since = Convert.ToInt64(v); string r; try { r = readings.Get(since); } catch (Exception) { r = "{\"ok\":false,\"error\":\"sensors\"}"; } WriteLine(s, r); }
+                if (op == "read") { object v; long since = 0; if (q.TryGetValue("since", out v) && (v is int || v is long)) since = Convert.ToInt64(v); string r; try { r = readings.Get(since, true); } catch (Exception) { r = "{\"ok\":false,\"error\":\"sensors\"}"; } WriteLine(s, r); }
                 else if (op == "nonce") { Phone me = store.Get(id); nonce = me != null && me.Changes ? Safe.Text(Safe.Random(24)) : ""; nonceEnds = DateTime.UtcNow.AddSeconds(90); WriteLine(s, js.Serialize(new Dictionary<string, object> { { "ok", true }, { "changes", me != null && me.Changes }, { "key", me != null && !string.IsNullOrEmpty(me.Signer) }, { "nonce", nonce } })); }
                 else if (op == "enroll") WriteLine(s, store.Enroll(id, Str(q, "key")) ? "{\"ok\":true}" : "{\"ok\":false,\"error\":\"enroll\"}");
                 else if (op == "change")

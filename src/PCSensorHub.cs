@@ -17,7 +17,7 @@ using System.Threading;
 using LibreHardwareMonitor.Hardware;
 using Microsoft.Win32;
 
-[assembly: AssemblyVersion("1.43.0.0")]
+[assembly: AssemblyVersion("1.43.1.0")]
 [assembly: AssemblyTitle("RevoScope service")]
 [assembly: AssemblyProduct("RevoScope")]
 
@@ -37,7 +37,14 @@ class Poller
         ms = Math.Max(FastestMs, Math.Min(SlowestMs, ms)); bool faster = ms < PollMs;
         Interlocked.Exchange(ref wantedAt, Environment.TickCount); wantedMs = ms; if (faster) wake.Set();
     }
-    int PollMs { get { return unchecked(Environment.TickCount - (int)Interlocked.Read(ref wantedAt)) < LeaseMs ? wantedMs : BaseMs; } }
+    int PollMs { get { int ms = unchecked(Environment.TickCount - (int)Interlocked.Read(ref wantedAt)) < LeaseMs ? wantedMs : BaseMs; return System.Diagnostics.Stopwatch.GetTimestamp() < Interlocked.Read(ref phoneEnds) ? Math.Min(ms, PhoneMs) : ms; } }
+
+    // The phone app is on screen. Kept apart from the window's rate, and the faster of the two counts, so a phone never slows the Dashboard down.
+    const int PhoneMs = 500; long phoneEnds;
+    public void Phone()
+    {
+        bool faster = PhoneMs < PollMs; Interlocked.Exchange(ref phoneEnds, System.Diagnostics.Stopwatch.GetTimestamp() + System.Diagnostics.Stopwatch.Frequency * LeaseMs / 1000); if (faster) wake.Set();
+    }
 
     const int StorageMs = 30000;   // drives are read less often
     readonly Dictionary<string, Stat> stats = new Dictionary<string, Stat>();
@@ -234,10 +241,10 @@ class PipeHost
             if (w.AsyncWaitHandle.WaitOne(3000))
             {
                 p.EndWrite(w);
-                byte[] ask = new byte[32];   // optional: the update rate the client wants in ms, the id of a game to measure, and 1 to see which program runs on which core. Then the client hangs up.
+                byte[] ask = new byte[32];   // optional: the update rate the client wants in ms, the id of a game to measure, and 1 to see which program runs on which core. Or the word phone, while the phone app is on screen. Then the client hangs up.
                 IAsyncResult q = p.BeginRead(ask, 0, ask.Length, null, null);
                 if (q.AsyncWaitHandle.WaitOne(3000)) { int n = p.EndRead(q), ms; string[] w2 = Encoding.ASCII.GetString(ask, 0, Math.Max(0, n)).Trim().Split(' '); int id;
-                    if (poller.Frames.Look == null) poller.Frames.Look = poller.Cores.Look; if (int.TryParse(w2[0], out ms)) poller.Request(ms); if (w2.Length > 1 && int.TryParse(w2[1], out id) && id > 0) { poller.Frames.Want(id); poller.Rules.Playing(id); } else id = 0; if (w2.Length > 2 && w2[2] == "1") poller.Cores.Want(id); }
+                    if (poller.Frames.Look == null) poller.Frames.Look = poller.Cores.Look; if (w2[0] == "phone") poller.Phone(); else if (int.TryParse(w2[0], out ms)) poller.Request(ms); if (w2.Length > 1 && int.TryParse(w2[1], out id) && id > 0) { poller.Frames.Want(id); poller.Rules.Playing(id); } else id = 0; if (w2.Length > 2 && w2[2] == "1") poller.Cores.Want(id); }
             }
         }
         catch { }

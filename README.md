@@ -16,7 +16,7 @@ It never changes fan speeds, voltages or clocks. It changes Windows only when yo
 
 [![RevoScope video on YouTube](docs/video.jpg)](https://youtu.be/WLxjtYlJ5to)
 
-**New:** [control your PC's sound from your phone](https://youtu.be/RSr8rl-IEAk) (35 seconds)
+**New:** [control your monitors and mouse in one app](https://youtu.be/ClHYrcNh_QA) (47 seconds) | [control your PC's sound from your phone](https://youtu.be/RSr8rl-IEAk) (35 seconds)
 
 ## What it does
 

@@ -225,7 +225,7 @@ partial class Form1
             if (Shows(15) && gc != null) l.Add(Say("GPU clock", gc.Value.Value.ToString("0") + " MHz")); if (Shows(16) && vu != null) l.Add(Say("VRAM", (vu.Value.Value / 1024).ToString("0.0") + " GB"));
             Reading ru = Pick(mem, "Data", "Memory Used"), bf = Shows(18) ? BoardFan(s) : null;
             if (Shows(17) && (ru != null || ml != null)) l.Add(Say("RAM", ru != null ? ru.Value.Value.ToString("0.0") + " GB" : ml.Value.Value.ToString("0") + "%")); if (bf != null) l.Add(Say(bf.Label, bf.Value.Value.ToString("0") + " RPM")); if (Shows(19)) l.Add(Say("Time", DateTime.Now.ToString("t")));
-            if (Shows(20)) foreach (Hw h in s.Hardware.Where(x => x.Type == "Battery")) { Reading r = h.Readings[0]; l.Add(Say(h.Brief, r.Value.HasValue ? r.Value.Value.ToString("0") + "%" + (h.Charging ? " charging" : "") : none, Low(h, r) ? 1 : 0)); }
+            if (Shows(20)) foreach (Hw h in s.Hardware.Where(x => x.Type == "Battery")) { Reading r = h.Readings[0]; l.Add(Say(h.Brief, r.Value.HasValue ? r.Value.Value.ToString("0") + "%" + (h.Charging ? " \u26A1" : "") : none, Low(h, r) ? 1 : 0)); }
             if (l.Count == 0 && !Shows(5)) l.Add(Say("Nothing chosen", ""));
             if (overlay == null)
             {

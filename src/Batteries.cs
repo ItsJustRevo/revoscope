@@ -13,11 +13,11 @@ using System.Threading;
 using Microsoft.Win32.SafeHandles;
 
 // something to ask: one USB device, or Windows for all Bluetooth ones. A receiver can answer for several devices
-class Source { public string Key, Name; public Func<Source, List<Found>> Ask; public int Next, Empty; public bool Asked, Ever, Done, Away; }
+class Source { public string Key, Name; public Func<Source, List<Found>> Ask; public string Ports; public int Next, Empty, Fresh; public bool Asked, Ever, Done, Away; }
 
 class Batteries
 {
-    const int LookMs = 30000, ReadMs = 300000, AgainMs = 30000, KeepMs = 900000;   // look for devices, read a level, ask a silent one again, forget an old level
+    const int LookMs = 5000, ReadMs = 120000, ChargeMs = 60000, AgainMs = 30000, KeepMs = 900000;   // look for devices and cables, read a level, the same while it charges, ask a silent one again, forget an old level
 
     class Item { public string Name, Id, From; public double? Level, Min, Max; public bool? Charging; public int Good; public bool Ever; }
     class Way { public bool Razer, Wired; public byte Tid; public int Wait; public List<string> Paths = new List<string>(); }
@@ -33,7 +33,7 @@ class Batteries
         "- 0062 1F Atheris", "- 0094 1F Orochi V2", "00C7 00C8 1F Pro Click V2 Vertical", "00D0 00D1 1F Pro Click V2", "- 00B3 1F Mouse on HyperPolling Dongle"
     };
     static readonly string[] OnThree = { "00E2", "00E3", "00E5", "00E6", "00E8" }, Slow = { "0062", "0094" };   // these answer on USB interface 3, these take longer
-    static readonly string[] Audeze = { "4B19 Maxwell", "4B18 Maxwell", "4B29 Maxwell 2", "4B28 Maxwell 2", "4BA9 Maxwell 2 ANC" };
+    static readonly string[] Audeze = { "4B19 Maxwell", "4B18 Maxwell", "4B29 Maxwell 2", "4B28 Maxwell 2", "4BA9 Maxwell 2 ANC", "4B1A Maxwell", "4B1E Maxwell", "4B2A Maxwell 2" }, AudezeCable = { "4B1A", "4B1E", "4B2A" };   // a Maxwell always charges on its cable
 
     readonly ManualResetEvent stop = new ManualResetEvent(false); readonly Dictionary<string, Item> items = new Dictionary<string, Item>(); readonly Dictionary<string, Source> sources = new Dictionary<string, Source>(); Thread worker; volatile string json = "";
 
@@ -69,11 +69,11 @@ class Batteries
                 if (face != (OnThree.Contains(pid) ? 3 : 0)) continue;
                 foreach (string line in RazerMice) { string[] p = line.Split(new[] { ' ' }, 4); if (p[0] != pid && p[1] != pid) continue; name = "Razer " + p[3]; way = new Way { Razer = true, Wired = p[0] == pid, Tid = Convert.ToByte(p[2], 16), Wait = Slow.Contains(pid) ? 400 : 60 }; break; }
             }
-            else if (vid == "3329") foreach (string line in Audeze) if (line.StartsWith(pid + " ")) { name = "Audeze " + line.Substring(5); way = new Way(); break; }
+            else if (vid == "3329") foreach (string line in Audeze) if (line.StartsWith(pid + " ")) { name = "Audeze " + line.Substring(5); way = new Way { Wired = AudezeCable.Contains(pid) }; break; }
             if (name == null) continue;
             List<Way> l; if (!ways.TryGetValue(name, out l)) ways[name] = l = new List<Way>(); Way same = l.FirstOrDefault(w => w.Razer == way.Razer && w.Wired == way.Wired); if (same == null) l.Add(same = way); same.Paths.Add(path);
         }
-        foreach (KeyValuePair<string, List<Way>> w in ways) { string name = w.Key; List<Way> l = w.Value; add(name, name, s => AskWays(name, l)); if (!items.ContainsKey(IdOf(name))) items[IdOf(name)] = new Item { Name = name, Id = IdOf(name), From = name }; }
+        foreach (KeyValuePair<string, List<Way>> w in ways) { string name = w.Key; List<Way> l = w.Value; add(name, name, s => AskWays(name, l)); string ports = string.Join("|", l.SelectMany(x => x.Paths).OrderBy(x => x)); Source it = now[name]; if (it.Ports != ports) { it.Ports = ports; it.Asked = false; it.Fresh = 4; }   /* new, or a cable came or went: ask now */ if (!items.ContainsKey(IdOf(name))) items[IdOf(name)] = new Item { Name = name, Id = IdOf(name), From = name }; }
         Brands.Look(others, (key, ask) => add(key, null, ask)); add("bluetooth", null, s => Blue.Ask());
         sources.Clear(); foreach (KeyValuePair<string, Source> k in now) sources[k.Key] = k.Value;
         foreach (Item i in items.Values.ToList()) if (!sources.ContainsKey(i.From)) items.Remove(i.Id);   // unplugged
@@ -90,7 +90,7 @@ class Batteries
         }
         foreach (Item i in items.Values.Where(x => x.From == s.Key && !told.Contains(x.Id)).ToList()) if (!i.Ever || unchecked(t - i.Good) > KeepMs) { i.Level = null; i.Charging = null; if (s.Key == "bluetooth") items.Remove(i.Id); }   // silent: the last level counts for 15 minutes, then it is unknown
         if (!good) s.Empty++; else s.Empty = 0;
-        s.Next = unchecked(t + (s.Key == "bluetooth" ? 60000 : good ? ReadMs : s.Name != null || s.Ever || s.Empty < 5 ? AgainMs : 600000));   // one that never says anything is left alone most of the time
+        s.Next = unchecked(t + (s.Key == "bluetooth" ? 30000 : good ? (l.Any(x => x.Charging == true) ? ChargeMs : ReadMs) : s.Fresh-- > 0 ? 3000 : s.Name != null || s.Ever || s.Empty < 5 ? AgainMs : 600000));   // one that never says anything is left alone most of the time
     }
 
     List<Found> AskWays(string name, List<Way> ways)
@@ -159,7 +159,7 @@ class Batteries
         foreach (Item i in items.Values.OrderBy(x => x.Name))
         {
             b.Append(",{\"name\":\"").Append(i.Name).Append("\",\"type\":\"Battery\",\"id\":\"").Append(i.Id).Append("\",\"update_ms\":0"); if (i.Charging.HasValue) b.Append(",\"charging\":").Append(i.Charging.Value ? "true" : "false");
-            b.Append(",\"readings\":[{\"label\":\"Battery").Append(i.Charging == true ? " (Charging)" : "").Append("\",\"type\":\"Level\",\"id\":\"").Append(i.Id).Append("/level/0\",\"value\":").Append(N(i.Level)); if (i.Ever) b.Append(",\"min\":").Append(N(i.Min)).Append(",\"max\":").Append(N(i.Max));
+            b.Append(",\"readings\":[{\"label\":\"Battery").Append(i.Charging == true ? " \\u26A1" : "").Append("\",\"type\":\"Level\",\"id\":\"").Append(i.Id).Append("/level/0\",\"value\":").Append(N(i.Level)); if (i.Ever) b.Append(",\"min\":").Append(N(i.Min)).Append(",\"max\":").Append(N(i.Max));
             b.Append("}]}");
         }
         return b.ToString();

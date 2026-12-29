@@ -32,7 +32,7 @@ class Hw(val name: String, val type: String, val id: String, val readings: List<
 }
 
 /** heat: 0 fine, 1 warm, 2 hot */
-class Stat(val name: String, val value: String, val heat: Int = 0, val reading: Reading? = null, full: Double? = null) {
+class Stat(val name: String, val value: String, val heat: Int = 0, val reading: Reading? = null, full: Double? = null, val charging: Boolean? = null) {   // charging: only a battery has it
     /** How full its bar is: of 100 for loads and temperatures, else of the total or the highest value seen. */
     val part: Float? = reading?.value?.let { v -> (full ?: if (reading.type == "Load" || reading.type == "Temperature" || reading.type == "Level") 100.0 else reading.max)?.takeIf { it > 0 }?.let { (v / it).toFloat().coerceIn(0f, 1f) } }
 }
@@ -81,7 +81,7 @@ class Snap(val hardware: List<Hw>, private val frames: JSONObject?) {
             val total = if (used != null && free != null) Reading.f(0, used.value!! + free.value!!) + " GB" else ""
             out += Card("Memory", total, buildList { put("In use", h.pick("Load", "Memory")); put("Used", used, 0, free?.value?.let { f -> used?.value?.plus(f) }); put("Hottest stick", stick, heat(stick, 70, 85)) })
         }
-        val wireless = hardware.filter { it.type == "Battery" }.mapNotNull { h -> h.readings.firstOrNull()?.let { r -> val v = r.value; Stat(h.name, if (v == null) "Off or asleep" else r.text() + if (h.charging) " charging" else "", if (v == null || h.charging) 0 else if (v <= 10) 2 else if (v <= 20) 1 else 0, r) } }
+        val wireless = hardware.filter { it.type == "Battery" }.mapNotNull { h -> h.readings.firstOrNull()?.let { r -> val v = r.value; Stat(h.name, if (v == null) "Off or asleep" else r.text(), if (v == null || h.charging) 0 else if (v <= 10) 2 else if (v <= 20) 1 else 0, r, null, h.charging) } }
         if (wireless.isNotEmpty()) out += Card("Wireless", "", wireless, true)
         val drives = hardware.filter { it.type == "Storage" }.mapNotNull { h -> h.readings.firstOrNull { it.type == "Temperature" && it.value != null && !it.label.contains("Warning") && !it.label.contains("Critical") }?.let { Stat(h.name, it.text(), heat(it, 65, 75), it) } }
         if (drives.isNotEmpty()) out += Card("Drives", "", drives, true)

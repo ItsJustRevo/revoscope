@@ -19,7 +19,7 @@ using System.Windows.Forms;
 using System.Windows.Forms.Integration;
 using Microsoft.Win32;
 
-[assembly: AssemblyVersion("1.40.0.0")]
+[assembly: AssemblyVersion("1.40.1.0")]
 [assembly: AssemblyTitle("RevoScope")]
 [assembly: AssemblyProduct("RevoScope")]
 
@@ -306,7 +306,7 @@ partial class Form1 : Form
         BuildPages(); BuildNet(); StyleSpecs();
         graphPanel.Dock = DockStyle.Bottom; graphPanel.Height = Skin.S(172); graphPanel.ColumnCount = 2; graphPanel.RowCount = 1; graphPanel.Padding = new Padding(Skin.S(6), Skin.S(6), Skin.S(6), 0);
         for (int i = 0; i < 2; i++) { graphPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50)); graphs[i].Data = hist; graphPanel.Controls.Add(new ElementHost { Dock = DockStyle.Fill, Margin = new Padding(Skin.S(3)), BackColor = Skin.Panel, AccessibleName = i == 0 ? "Left graph" : "Right graph", Child = graphs[i] }, i, 0); }
-        anim.Interval = 100; anim.Tick += delegate { showing = Visible && WindowState != FormWindowState.Minimized; drawn = showing && (TestMode != 0 || Sight.Seen(Handle)); Beat.Calm = still && TestMode == 0 && game != null && GameFinder.WindowOf(game.Pid) != IntPtr.Zero; foreach (Graph q in graphs) q.Live = drawn && view == 0; if (cpuView != null) cpuView.Live = drawn && view == 1; gpuView.Live = drawn && view == 3; NetLive(); if (live.Model != null) for (int i = 0; i < styles.Length; i++) styles[i].Live = drawn && view == 6 && i == Skin.Style && snap != null; if (++beat % 4 == 0) OverlayTick(); }; anim.Start();
+        anim.Interval = 100; anim.Tick += delegate { showing = Visible && WindowState != FormWindowState.Minimized; drawn = showing && (TestMode != 0 || Sight.Seen(Handle)); Beat.Calm = still && TestMode == 0 && game != null && GameFinder.WindowOf(game.Pid) != IntPtr.Zero; charge.Live = drawn && !Beat.Calm; foreach (Graph q in graphs) q.Live = drawn && view == 0; if (cpuView != null) cpuView.Live = drawn && view == 1; gpuView.Live = drawn && view == 3; NetLive(); if (live.Model != null) for (int i = 0; i < styles.Length; i++) styles[i].Live = drawn && view == 6 && i == Skin.Style && snap != null; if (++beat % 4 == 0) OverlayTick(); }; anim.Start();
         status.Dock = DockStyle.Bottom; status.Height = Skin.S(26); status.ForeColor = Skin.Muted; status.TextAlign = ContentAlignment.MiddleLeft; status.Padding = new Padding(Skin.S(8), 0, 0, 0);
 
         offline.Dock = DockStyle.Fill; offline.BackColor = Skin.Back;
@@ -561,8 +561,7 @@ partial class Form1 : Form
         Reading ct = Pick(cpu, "Temperature", "Tctl", "Package", "Core Max", "Core"), gt = Pick(gpu, "Temperature", "GPU Core", "GPU");
         Set(0, cpu, ct); Set(1, cpu, Pick(cpu, "Power", "Package")); Set(2, gpu, gt); Set(3, gpu, Pick(gpu, "Temperature", "Hot Spot"));
         Set(4, gpu, Pick(gpu, "Power", "Package", "Board", "GPU Power", "GPU")); Set(5, mem, Pick(mem, "Load", "Memory"));
-        List<Hw> bat = snap.Hardware.Where(h => h.Type == "Battery").Take(3).ToList(); string say = string.Join("     ", bat.Select(h => h.Brief + "  " + (h.Readings[0].Value.HasValue ? Hub.Format("Level", h.Readings[0].Value) + (h.Charging ? " charging" : "") : "off or asleep")));
-        Color ink = bat.Any(h => Low(h, h.Readings[0])) ? Skin.ForHeat(1) : Skin.Muted; if (charge.ForeColor != ink) charge.ForeColor = ink; if (charge.Text != say) { charge.Text = say; charge.AccessibleName = "Batteries: " + say; header.PerformLayout(); }
+        List<Hw> bat = snap.Hardware.Where(h => h.Type == "Battery").Take(3).ToList(); if (charge.Set(bat.Select(h => new BatteryStrip.One { Name = h.Brief, Level = h.Readings[0].Value, Charging = h.Charging, Low = Low(h, h.Readings[0]) }).ToList())) header.PerformLayout();
         tray.Text = "CPU " + Hub.Format("Temperature", ct == null ? null : ct.Value) + "\nGPU " + Hub.Format("Temperature", gt == null ? null : gt.Value);
     }
 

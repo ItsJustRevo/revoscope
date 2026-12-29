@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.os.SystemClock
@@ -102,9 +103,9 @@ class LivePage(private val a: MainActivity) {
         val box = a.column().apply { background = a.box(PANEL, 16, LINE); setPadding(a.dp(16), a.dp(14), a.dp(16), a.dp(14)) }
         box.addView(a.label(17f, TEXT, true).apply { text = c.title })
         c.stats.forEach { s ->
-            val n = quiet(15f); val v = number(16f)
-            box.addView(a.row().apply { minimumHeight = a.dp(40); gravity = Gravity.CENTER_VERTICAL; addView(n, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)); addView(v); if (s.reading != null) tap(this, slots.size, 8, 0, 0) })
-            slots += { x -> n.put(title(x.name, x.heat)); v.put(x.value); v.setTextColor(color(x.heat)) }
+            val n = quiet(15f); val v = number(16f); val cell = if (s.charging != null) Cell2(a) else null
+            box.addView(a.row().apply { minimumHeight = a.dp(40); gravity = Gravity.CENTER_VERTICAL; addView(n, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)); cell?.let { addView(it, LinearLayout.LayoutParams(a.dp(30), a.dp(18)).apply { marginEnd = a.dp(8) }) }; addView(v); if (s.reading != null) tap(this, slots.size, 8, 0, 0) })
+            slots += { x -> n.put(title(x.name, x.heat)); v.put(x.value); v.setTextColor(color(x.heat)); cell?.show(x.reading?.value, x.charging == true, x.heat) }
         }
         return box
     }
@@ -137,6 +138,31 @@ class Bar(c: Context) : View(c) {
     override fun onDraw(g: Canvas) {
         val h = height.toFloat(); p.color = LINE; g.drawRoundRect(0f, 0f, width.toFloat(), h, h / 2, h / 2, p)
         if (part > 0.005f) { p.color = color; g.drawRoundRect(0f, 0f, maxOf(h, width * part), h, h / 2, h / 2, p) }
+    }
+}
+
+/** A battery that shows how full it is. While it charges, it fills up again and again. It only moves while it's on the screen, 20 steps a second. */
+@SuppressLint("ViewConstructor")
+class Cell2(c: Context) : View(c) {
+    private val one = c.resources.displayMetrics.density
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val bolt = Path()
+    private var level: Double? = null
+    private var charging = false
+    private var color = ACCENT
+    fun show(v: Double?, on: Boolean, heat: Int) {
+        val c = if (heat > 0) HOT else ACCENT; visibility = if (v == null) GONE else VISIBLE
+        if (v != level || on != charging || c != color) { level = v; charging = on; color = c; contentDescription = if (on) "Charging" else "Battery"; invalidate() }
+    }
+    override fun onDraw(g: Canvas) {
+        val part = ((level ?: return) / 100).toFloat().coerceIn(0.06f, 1f); val w = 25 * one; val h = 13 * one; val y = (height - h) / 2; val x = one; val full = w - 5 * one; val edge = if (charging) color else MUTED
+        p.color = edge; p.style = Paint.Style.STROKE; p.strokeWidth = 1.4f * one; g.drawRoundRect(x, y, x + w, y + h, 3 * one, 3 * one, p)
+        p.style = Paint.Style.FILL; g.drawRect(x + w + 1.2f * one, y + h / 2 - 2.2f * one, x + w + 3 * one, y + h / 2 + 2.2f * one, p)
+        val l = x + 2.5f * one; val t = y + 2.5f * one; val b = y + h - 2.5f * one; val moves = charging && part < 1f && ValueAnimator.areAnimatorsEnabled(); p.color = color; if (moves) p.alpha = 120; g.drawRect(l, t, l + full * part, b, p); if (!charging) return
+        // two seconds: fill, stay, fade back to the level
+        if (moves) { val s = (SystemClock.uptimeMillis() % 2000) / 2000f; val f = min(1f, s / 0.65f); p.alpha = if (s < 0.75f) 255 else (255 * (1 - s) / 0.25f).toInt(); g.drawRect(l, t, l + full * (1 - (1 - f) * (1 - f)), b, p); postInvalidateDelayed(50) }
+        bolt.rewind(); floatArrayOf(14.6f, -1.8f, 7.8f, 7.4f, 11.8f, 7.4f, 10.2f, 14.8f, 17f, 5.6f, 13f, 5.6f).toList().chunked(2).forEachIndexed { i, q -> if (i == 0) bolt.moveTo(x + q[0] * one, y + q[1] * one) else bolt.lineTo(x + q[0] * one, y + q[1] * one) }; bolt.close()
+        p.color = PANEL; p.style = Paint.Style.STROKE; p.strokeWidth = 2.6f * one; p.strokeJoin = Paint.Join.ROUND; g.drawPath(bolt, p); p.style = Paint.Style.FILL; p.color = TEXT; g.drawPath(bolt, p)
     }
 }
 

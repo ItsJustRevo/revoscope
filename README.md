@@ -154,7 +154,7 @@ If the phone can't reach the PC, check that Windows treats your home network as 
 
 ### Unlock PC
 
-Your PC is on its lock screen, you open the app, touch the fingerprint reader, and you're in. It's optional and new, so treat it as a beta. It has been used on one PC (Windows 11 Pro with a local account) and one phone, and tested in a virtual machine. **It works with a local Windows account, but not with a Microsoft account yet:** setting it up refuses your password. We're looking into it. Work accounts haven't been tried.
+Your PC is on its lock screen, you open the app, touch the fingerprint reader, and you're in. It's optional and new, so treat it as a beta. It has been used on two PCs and tested in virtual machines. It works with local Windows accounts and Microsoft accounts. **If Windows refuses your Microsoft password even though it's right,** reset it on Microsoft's website, sign in to Windows once with the new one, then set Unlock PC up again. A reset changes it everywhere you use that account. Work accounts haven't been tried.
 
 **Set it up:** on the PC, open **Phone Access**, click your phone and **Allow Changes**, then **Set Up Unlock PC**. Type your Windows password (not the PIN), then tap **Set Up** in the phone app.
 

@@ -6,7 +6,7 @@
 
 It never changes fan speeds, voltages or clocks. It changes Windows only when you click something, or through a rule you set up yourself. No ads, no account, no tracking.
 
-**[Download](../../releases/latest)** | **[Watch the complete walkthrough](https://youtu.be/4kvnKW7lPNA)** | **[Discord](https://discord.gg/P2dc452cVe)** | **[Support it on Ko-fi](https://ko-fi.com/itsjustrevo)**
+**[Website](https://itsjustrevo.github.io/revoscope/)** | **[Download](../../releases)** | **[Watch the complete walkthrough](https://youtu.be/4kvnKW7lPNA)** | **[Discord](https://discord.gg/P2dc452cVe)** | **[Support it on Ko-fi](https://ko-fi.com/itsjustrevo)**
 
 ![RevoScope dashboard, Inside the Chip style](docs/live-inside-the-chip.jpg)
 

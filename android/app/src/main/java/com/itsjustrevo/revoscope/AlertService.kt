@@ -40,6 +40,7 @@ class AlertService : Service() {
         override fun onLost(n: Network) { synchronized(wifi) { wifi -= n }; worker?.drop() }
     }
     private val notes get() = getSystemService(NotificationManager::class.java)
+    @Volatile private var stopping = false
 
     override fun onBind(i: Intent?): IBinder? = null
 
@@ -52,22 +53,23 @@ class AlertService : Service() {
     }
 
     override fun onStartCommand(i: Intent?, flags: Int, id: Int): Int {
+        stopping = false
         said = "Looking for your PC"   // so that Connected is written again after a restart
         startForeground(1, waiting(said), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
         worker?.finish()
         val pc = Pc.load(this); val s = AlertSettings.load(this)
-        if (pc == null || !s.on) { stopSelf(); return START_NOT_STICKY }
+        if (pc == null || !s.on || exited(this)) { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf(); return START_NOT_STICKY }
         worker = Worker(pc, s).also { it.start() }
         return START_STICKY
     }
 
-    override fun onDestroy() { worker?.finish(); worker = null; getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(net); super.onDestroy() }
+    override fun onDestroy() { stopping = true; worker?.finish(); worker = null; try { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(net) } catch (_: Exception) { }; stopForeground(STOP_FOREGROUND_REMOVE); notes.cancel(1); super.onDestroy() }
 
     private fun open() = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE)
     private fun note(channel: String, title: String, text: String) = Notification.Builder(this, channel).setSmallIcon(R.drawable.note).setColor(ACCENT).setContentTitle(title).setContentText(text).setStyle(Notification.BigTextStyle().bigText(text)).setContentIntent(open())
     private fun waiting(t: String): Notification = note("watch", "RevoScope alerts are on", t).setOngoing(true).build()
     @Volatile private var said = ""
-    private fun say(t: String) { if (t != said) { said = t; notes.notify(1, waiting(t)) } }
+    private fun say(t: String) { if (!stopping && t != said) { said = t; notes.notify(1, waiting(t)) } }
 
     private inner class Worker(private var pc: Pc, private val s: AlertSettings) : Thread("alerts") {
         @Volatile private var done = false
@@ -108,6 +110,7 @@ class AlertService : Service() {
         }
 
         private fun event(e: JSONObject) {
+            if (done || stopping) return
             when (val kind = e.optString("kind")) {
                 "cpu", "gpu" -> notes.notify(if (kind == "cpu") 2 else 3, note("heat", "${kind.uppercase()} is at ${e.optInt("value")} °C", "It has been at or above your ${e.optInt("limit")} °C limit for 10 seconds.").setAutoCancel(true).setShowWhen(true).build())
                 "battery" -> notes.notify(e.optString("name"), 6, note("battery", "${e.optString("name")} is at ${e.optInt("value")} %", "Time to charge it.").setAutoCancel(true).setShowWhen(true).build())
@@ -122,11 +125,20 @@ class AlertService : Service() {
     }
 
     companion object {
+        private fun prefs(c: Context) = c.getSharedPreferences("alerts", Context.MODE_PRIVATE)
+        fun exited(c: Context) = prefs(c).getBoolean("exited", false)
+        fun clearExited(c: Context) { if (exited(c)) prefs(c).edit().putBoolean("exited", false).apply() }
+        /** Stops alerts for now without changing the user's saved alert settings. */
+        fun stopForExit(c: Context) {
+            prefs(c).edit().putBoolean("exited", true).commit()
+            c.stopService(Intent(c, AlertService::class.java))
+            c.getSystemService(NotificationManager::class.java).cancel(1)
+        }
         fun allowed(c: Context) = Build.VERSION.SDK_INT < 33 || c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         /** Starts, restarts or stops the service to match the settings. */
         fun match(c: Context) {
             val i = Intent(c, AlertService::class.java)
-            if (AlertSettings.load(c).on && Pc.load(c) != null && allowed(c)) c.startForegroundService(i) else c.stopService(i)
+            if (!exited(c) && AlertSettings.load(c).on && Pc.load(c) != null && allowed(c)) c.startForegroundService(i) else c.stopService(i)
         }
     }
 }

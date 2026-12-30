@@ -151,7 +151,7 @@ class MainActivity : Activity() {
     private fun offer() { val r = if (sub == null) Updates.found(this) else null; news.visibility = if (r != null) View.VISIBLE else View.GONE; if (r != null) news.text = "RevoScope ${r.v} is available. Tap to get it." }
 
     override fun onSaveInstanceState(o: Bundle) { super.onSaveInstanceState(o); o.putInt("tab", tab) }
-    override fun onStart() { super.onStart(); shown = true; watchingTests = tab == 2 && sub == null; connect(); AlertService.match(this); lookForUpdates() }
+    override fun onStart() { super.onStart(); shown = true; watchingTests = tab == 2 && sub == null; connect(); AlertService.clearExited(this); AlertService.match(this); lookForUpdates() }
     override fun onStop() { super.onStop(); shown = false; Updates.seen = null; watchingTests = false; reader?.finish(); reader = null; tests.connected(false) }
 
     private fun connect() {
@@ -195,7 +195,7 @@ class MainActivity : Activity() {
     internal fun order(q: JSONObject) { reader?.order(q) }
     private fun search() {
         fun test(name: String, about: String, words: String) = Entry("Tests", name, about, words) { tab = 2; close() }
-        open(SearchPage(this, pages(this) + listOf(test("PC Checkup", "Finds speed this PC is losing", "test"), test("Performance Score", "How fast this PC is", "test benchmark"), test("Windows Score", "Windows' own test", "winsat experience index benchmark"), test("Stability Test", "Finds a core that makes mistakes", "test stress curve optimizer"), Entry("RevoScope", "Discord", "Questions, ideas and bug reports", "community chat help support") { discord() })) { r, about -> history(r, about) })
+        open(SearchPage(this, pages(this) + listOf(test("PC Checkup", "Finds speed this PC is losing", "test"), test("Performance Score", "How fast this PC is", "test benchmark"), test("Windows Score", "Windows' own test", "winsat experience index benchmark"), test("Stability Test", "Finds a core that makes mistakes", "test stress curve optimizer"), Entry("RevoScope", "Discord", "Questions, ideas and bug reports", "community chat help support") { discord() }, Entry("RevoScope", "Exit", "Close RevoScope and pause background alerts", "quit close stop exit") { askExit() })) { r, about -> history(r, about) })
     }
     internal fun open(p: Page) { sub?.closed(); sub = p; holder.removeAllViews(); holder.addView(p.view); draw(); slide(holder, 1); snap?.let { p.snap(it) } }
     private fun close() { sub?.closed(); sub = null; holder.removeAllViews(); draw(); slide(tabView(), -1) }
@@ -253,6 +253,7 @@ class MainActivity : Activity() {
         hint = label(15f, HOT).apply { setPadding(0, dp(16), 0, 0); accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
         c.addView(hint)
         c.addView(label(15f, MUTED, true).apply { text = "App updates"; gravity = Gravity.CENTER; press(this, box(Color.TRANSPARENT, 12)); setOnClickListener { updates() } }, LinearLayout.LayoutParams(MATCH_PARENT, dp(48)).apply { topMargin = dp(12) })
+        c.addView(label(15f, MUTED, true).apply { text = "Exit"; gravity = Gravity.CENTER; press(this, box(Color.TRANSPARENT, 12)); setOnClickListener { askExit() } }, LinearLayout.LayoutParams(MATCH_PARENT, dp(48)).apply { topMargin = dp(4) })
         return ScrollView(this).apply { addView(c) }
     }
 
@@ -291,17 +292,42 @@ class MainActivity : Activity() {
             getMenu().add(0, 3, 2, "Alerts")
             getMenu().add(0, 4, 3, "App updates")
             getMenu().add(0, 2, 4, "Pair again")
+            getMenu().add(0, 6, 5, "Exit")
             setOnMenuItemClickListener {
                 if (it.itemId == 1) { p.edit().putBoolean("on", !on).apply(); awake() }
                 else if (it.itemId == 5) { p.edit().putBoolean("onLive", !onLive).apply(); awake() }
                 else if (it.itemId == 3) alerts()
                 else if (it.itemId == 4) updates()
+                else if (it.itemId == 6) askExit()
                 else AlertDialog.Builder(this@MainActivity).setTitle("Pair again?").setMessage("This phone forgets ${pc?.name} until you scan a new code.")
                     .setPositiveButton("Forget") { _, _ -> reader?.finish(); reader = null; Pc.forget(this@MainActivity); AlertService.match(this@MainActivity); pc = null; tests.connected(false); tests.clear(); snap = null; note.text = ""; draw() }.setNegativeButton("Cancel", null).show()
                 true
             }
             show()
         }
+    }
+
+    internal fun askExit() {
+        val alertsOn = pc != null && AlertSettings.load(this).on && AlertService.allowed(this)
+        val msg = if (alertsOn) "Close RevoScope and stop background alerts until you open the app again?"
+        else "Close RevoScope?"
+        AlertDialog.Builder(this)
+            .setTitle("Exit RevoScope?")
+            .setMessage(msg)
+            .setPositiveButton("Exit") { _, _ -> exitApp() }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun exitApp() {
+        shown = false
+        Updates.seen = null
+        watchingTests = false
+        reader?.finish(); reader = null
+        tests.connected(false)
+        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        AlertService.stopForExit(this)
+        finishAndRemoveTask()
     }
 
     // ---- alerts

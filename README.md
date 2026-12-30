@@ -131,6 +131,7 @@ An Android app (Android 10 or newer) that shows your PC while you're at home. It
 - **Control the sound:** volume, mute, headset or speakers, microphone and each program, so you don't have to leave your game. Works once you click **Allow Changes** for your phone on the PC, without a fingerprint each time
 - **Change the display and mouse:** brightness, HDR, refresh rate, DPI and polling rate. DPI and brightness also work during a game. Works like the sound, with **Allow Changes** and without a fingerprint
 - **Get alerts** when the CPU or GPU runs too hot, a wireless battery runs low or a test ends
+- **Clean Exit:** tap **Exit** in the `⋮` menu or **Exit RevoScope** at the bottom of **More** (with confirmation) to close the app, clear the ongoing alert notification, and pause background alerts until you open it again. Leaving with Home or Back keeps alerts running
 - **Change things**, only if you allow it for that phone on the PC: end a program, switch startup apps, tweaks and power plans, free up space, undo changes, or lock, sleep, restart and shut down the PC. Each of these needs your fingerprint, or your phone's PIN if you allow it
 - **Unlock the PC** from its lock screen with your fingerprint or your phone's PIN, also after a restart. Off until you [set it up](#unlock-pc)
 

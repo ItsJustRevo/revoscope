@@ -384,7 +384,7 @@
 
   // Non-blocking GitHub Releases latest version updater
   // Uses /releases so beta prereleases resolve cleanly (skips drafts & -test tags).
-  // Keeps static v1.47.0 fallback when offline, rate-limited, or unavailable.
+  // Keeps static v1.47.1 fallback when offline, rate-limited, or unavailable.
   async function syncLatestRelease() {
     try {
       const resp = await fetch('https://api.github.com/repos/ItsJustRevo/revoscope/releases?per_page=10', {
@@ -428,6 +428,21 @@
         });
         const apkMeta = document.getElementById('dl-apk-file');
         if (apkMeta) apkMeta.textContent = apkAsset.name;
+      }
+      const body = String(data.body || '');
+      const winHashMatch = body.match(/([0-9A-Fa-f]{64})\s+RevoScope-Setup-/);
+      if (winHashMatch) {
+        const winHashEl = document.getElementById('hash-win');
+        if (winHashEl) winHashEl.textContent = winHashMatch[1].toUpperCase();
+        const winHashLabel = document.getElementById('hash-win-label');
+        if (winHashLabel) winHashLabel.textContent = `Expected Windows Installer SHA-256 (v${version})`;
+      }
+      const apkHashMatch = body.match(/([0-9A-Fa-f]{64})\s+RevoScope-Phone-/);
+      if (apkHashMatch) {
+        const apkHashEl = document.getElementById('hash-apk');
+        if (apkHashEl) apkHashEl.textContent = apkHashMatch[1].toUpperCase();
+        const apkHashLabel = document.getElementById('hash-apk-label');
+        if (apkHashLabel) apkHashLabel.textContent = `Expected Android APK SHA-256 (v${version})`;
       }
     } catch {
       // Silently preserve static fallback links & version

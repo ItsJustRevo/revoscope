@@ -1,0 +1,703 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RevoScope™ — Free Open-Source PC Monitor, Stutter Finder &amp; Android App</title>
+  <meta name="description" content="A free, open-source (GPLv3) PC monitor and toolbox for Windows 10/11 gamers, with a local Wi-Fi Android companion app. Zero ads, zero accounts, zero telemetry.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="RevoScope™ — Free PC Monitor, Stutter Finder &amp; Android App">
+  <meta property="og:description" content="Watch temperatures, power, clocks, FPS and wireless batteries. Find out why games stutter and ditch peripheral bloatware. Zero ads, no accounts, no tracking.">
+  <meta property="og:image" content="assets/live-inside-the-chip.jpg">
+  <meta name="theme-color" content="#070b13">
+  <link rel="icon" type="image/png" href="assets/icon.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="container nav-row">
+      <a class="brand" href="#top" aria-label="RevoScope™ home">
+        <img src="assets/icon.png" alt="" width="30" height="30">
+        <span>RevoScope™</span>
+        <span class="version-pill" data-version-badge>v1.47.0</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#themes">Themes</a>
+        <a href="#features">Features</a>
+        <a href="#walkthrough">Video</a>
+        <a href="#devices">Devices</a>
+        <a href="#security">Security</a>
+        <a href="#faq">FAQ</a>
+      </nav>
+
+      <div class="nav-actions">
+        <a class="btn btn-ghost btn-sm" href="https://discord.gg/P2dc452cVe" target="_blank" rel="noopener noreferrer">Discord</a>
+        <a class="btn btn-primary btn-sm" href="#download">Download</a>
+        <button class="nav-toggle" id="nav-toggle" type="button" aria-expanded="false" aria-controls="mobile-menu" aria-label="Toggle navigation menu">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <path d="M4 6h16M4 12h16M4 18h16"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="mobile-menu" id="mobile-menu">
+      <a href="#themes">Themes</a>
+      <a href="#features">Features</a>
+      <a href="#walkthrough">Walkthrough Video</a>
+      <a href="#devices">Supported Devices</a>
+      <a href="#security">Security &amp; Anti-Cheat</a>
+      <a href="#faq">FAQ</a>
+      <a href="https://discord.gg/P2dc452cVe" target="_blank" rel="noopener noreferrer">Discord Community</a>
+      <a href="#download">Download</a>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- Hero -->
+    <section class="hero" id="top">
+      <div class="container">
+        <div class="hero-badge">
+          <span class="dot" aria-hidden="true"></span>
+          <span>Free &amp; Open Source (GPLv3) &bull; Windows 10/11 + Android &bull; Zero Telemetry</span>
+        </div>
+
+        <h1>Monitor Your PC. Find Every Stutter. Ditch Peripheral Bloatware.</h1>
+        <p class="hero-sub">
+          Live temperatures, fans, power, clocks, FPS and stutter diagnosis, wireless battery levels and peripheral controls, plus a local Wi-Fi Android companion app &mdash; no ads, no accounts, no tracking.
+        </p>
+
+        <div class="hero-ctas">
+          <a class="btn btn-primary" data-download-win href="https://github.com/ItsJustRevo/revoscope/releases/download/v1.47.0/RevoScope-Setup-1.47.0.exe">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+              <polyline points="7 10 12 15 17 10"/>
+              <line x1="12" y1="15" x2="12" y2="3"/>
+            </svg>
+            <span>Download for Windows</span>
+          </a>
+          <a class="btn btn-secondary" data-download-apk href="https://github.com/ItsJustRevo/revoscope/releases/download/v1.47.0/RevoScope-Phone-1.47.0.apk">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="7" y="2" width="10" height="20" rx="2" ry="2"/>
+              <line x1="12" y1="18" x2="12.01" y2="18"/>
+            </svg>
+            <span>Download Android APK</span>
+          </a>
+          <a class="btn btn-ghost" href="#walkthrough">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <polygon points="6 4 20 12 6 20 6 4"/>
+            </svg>
+            <span>Watch Walkthrough (9:15)</span>
+          </a>
+        </div>
+
+        <div class="trust-strip" aria-label="Key guarantees">
+          <span><b class="check" aria-hidden="true">&#10003;</b> Built by GitHub Actions</span>
+          <span><b class="check" aria-hidden="true">&#10003;</b> SHA-256 &amp; Attestation Verified</span>
+          <span><b class="check" aria-hidden="true">&#10003;</b> No In-Game Injection</span>
+          <span><b class="check" aria-hidden="true">&#10003;</b> No Ads or Accounts</span>
+        </div>
+
+        <!-- Interactive 6-Theme Switcher -->
+        <div class="theme-stage" id="themes">
+          <div class="theme-bar" role="tablist" aria-label="Dashboard visual styles">
+            <button class="theme-btn" type="button" role="tab" aria-selected="true" data-theme="inside-the-chip">Inside the Chip</button>
+            <button class="theme-btn" type="button" role="tab" aria-selected="false" data-theme="event-horizon">Event Horizon</button>
+            <button class="theme-btn" type="button" role="tab" aria-selected="false" data-theme="reactor">Reactor</button>
+            <button class="theme-btn" type="button" role="tab" aria-selected="false" data-theme="night-city">Night City</button>
+            <button class="theme-btn" type="button" role="tab" aria-selected="false" data-theme="instrument-cluster">Instrument Cluster</button>
+            <button class="theme-btn" type="button" role="tab" aria-selected="false" data-theme="retro-terminal">Retro Terminal</button>
+          </div>
+
+          <div class="theme-frame">
+            <img
+              id="theme-preview-img"
+              src="assets/live-inside-the-chip.jpg"
+              alt="RevoScope™ dashboard in the Inside the Chip style"
+              data-zoom
+              data-caption="Inside the Chip — Silicon-inspired layout with live CPU, GPU, memory, power and temperature cards."
+              width="1280"
+              height="720"
+            >
+          </div>
+
+          <div class="theme-meta">
+            <span>
+              <strong id="theme-preview-name">Inside the Chip</strong>:
+              <span id="theme-preview-desc">Silicon-inspired layout with live CPU, GPU, memory, power and temperature cards.</span>
+            </span>
+            <span class="zoom-hint">6 styles &times; 6 color schemes &bull; Click image to zoom</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- What's New in 1.47.0 -->
+    <section class="whats-new-wrap" aria-label="What is new in version 1.47.0">
+      <div class="container">
+        <div class="whats-new-card">
+          <div class="whats-new-head">
+            <h2>
+              <span>What&rsquo;s New in</span>
+              <span class="version-pill" data-version-badge>v1.47.0</span>
+            </h2>
+            <a data-release-notes href="https://github.com/ItsJustRevo/revoscope/releases/tag/v1.47.0" target="_blank" rel="noopener noreferrer">Full release notes &rarr;</a>
+          </div>
+          <div class="new-grid">
+            <div class="new-item">
+              <strong>Per-Game FPS &amp; Stutter Trends</strong>
+              <span>Charts up to the last 30 sessions per game with Average FPS, 1% Low, stutter bars, delta, and click-to-open report.</span>
+            </div>
+            <div class="new-item">
+              <strong>1-Click Share Report Card (PNG)</strong>
+              <span>Generates a 960&times;468 dark summary card with Glance ring, 1% low, stutters, display path, and Copy Image / Save PNG.</span>
+            </div>
+            <div class="new-item">
+              <strong>Compact Horizontal Bar Overlay</strong>
+              <span>Slim single-line in-game overlay with vertical dividers and an inline live frame-time sparkline.</span>
+            </div>
+            <div class="new-item">
+              <strong>Right-Click Tray Quick Menu</strong>
+              <span>Start/stop captures, toggle Overlay &amp; Compact Bar, switch Sound Output, and swap Power Plans from the tray.</span>
+            </div>
+            <div class="new-item">
+              <strong>Game Profiles: Hz &amp; Sound Output</strong>
+              <span>Automatically switches refresh rate and audio output per game with crash-safe restore when the game closes.</span>
+            </div>
+            <div class="new-item">
+              <strong>Diagnosis &amp; DXGI GPU Fallback</strong>
+              <span>Automatic thermal/VRAM/RAM warnings in reports plus read-only DXGI + PDH fallback for Qualcomm/Adreno GPUs.</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Core Features -->
+    <section class="section" id="features">
+      <div class="container">
+        <div class="section-head">
+          <span class="eyebrow">Everything in One Lightweight App</span>
+          <h2>Built for Real Gamers, Not Marketing Charts</h2>
+          <p>RevoScope™ never changes fan speeds, voltages, or clocks. It modifies Windows only when you click something &mdash; or through a rule you set up yourself.</p>
+        </div>
+
+        <div class="tabs" role="tablist" aria-label="Feature pillars">
+          <button class="tab-btn" type="button" role="tab" id="tab-watch" aria-controls="panel-watch" aria-selected="true">Watch Your PC</button>
+          <button class="tab-btn" type="button" role="tab" id="tab-gaming" aria-controls="panel-gaming" aria-selected="false" tabindex="-1">Gaming &amp; Stutters</button>
+          <button class="tab-btn" type="button" role="tab" id="tab-tune" aria-controls="panel-tune" aria-selected="false" tabindex="-1">Tune &amp; Revo&rsquo;s Way</button>
+          <button class="tab-btn" type="button" role="tab" id="tab-android" aria-controls="panel-android" aria-selected="false" tabindex="-1">Android &amp; Unlock PC</button>
+          <button class="tab-btn" type="button" role="tab" id="tab-windows" aria-controls="panel-windows" aria-selected="false" tabindex="-1">Windows &amp; Network</button>
+        </div>
+
+        <!-- Panel 1: Watch Your PC -->
+        <div class="tab-panel active" id="panel-watch" role="tabpanel" aria-labelledby="tab-watch">
+          <div class="panel-split">
+            <div class="panel-copy">
+              <h3>Sensors, Peripherals, Sound &amp; Displays</h3>
+              <p>Replace half a dozen bloated vendor trays with one clean window and accurate live graphs.</p>
+              <ul class="feature-list">
+                <li><strong>Sensors &amp; Graphs:</strong> Current, min, max, and average readings with smooth baked graphs for AMD, NVIDIA, and Intel GPUs (including discrete + integrated side by side).</li>
+                <li><strong>CPU Per-Core View:</strong> Usage grouped by AMD CCD or Intel P-cores/E-cores, showing which apps hit each core.</li>
+                <li><strong>Storage Health:</strong> Physical drive SMART wear/life, temperatures, power-on hours, data written, and partition map.</li>
+                <li><strong>Wireless Batteries &amp; Controls:</strong> Read batteries across 20+ brands and control supported mice, headsets, keyboards, and USB mics without vendor software.</li>
+                <li><strong>Display &amp; Sound:</strong> Drag-to-rearrange monitors, resolution, Hz, HDR, DDC/CI brightness (with 15-second auto-revert), plus output/mic switching and per-app volume.</li>
+              </ul>
+            </div>
+            <div class="shot-grid">
+              <figure class="shot-card">
+                <img src="assets/sensors.png" alt="RevoScope™ Sensors page with live graphs and min/max/avg values" loading="lazy" data-zoom data-caption="Sensors page with current, lowest, highest and average readings.">
+                <figcaption>Sensors &amp; smooth live graphs</figcaption>
+              </figure>
+              <figure class="shot-card">
+                <img src="assets/cpu.png" alt="RevoScope™ CPU page grouped by core and thread" loading="lazy" data-zoom data-caption="CPU page showing every core, thread and active apps.">
+                <figcaption>CPU per-core &amp; per-thread breakdown</figcaption>
+              </figure>
+              <figure class="shot-card">
+                <img src="assets/display.png" alt="RevoScope™ Display page with monitor layout map" loading="lazy" data-zoom data-caption="Display page with drag-to-rearrange monitor layout, Hz, HDR and brightness.">
+                <figcaption>Display layout, Hz, HDR &amp; DDC/CI</figcaption>
+              </figure>
+              <figure class="shot-card">
+                <img src="assets/mouse.png" alt="RevoScope™ Mouse page with DPI steps and polling rate" loading="lazy" data-zoom data-caption="Mouse page with DPI, button steps, polling rate and Mouse Guard.">
+                <figcaption>Mouse DPI, polling &amp; Mouse Guard</figcaption>
+              </figure>
+            </div>
+          </div>
+        </div>
+
+        <!-- Panel 2: Gaming & Stutters -->
+        <div class="tab-panel" id="panel-gaming" role="tabpanel" aria-labelledby="tab-gaming">
+          <div class="panel-split">
+            <div class="panel-copy">
+              <h3>Find Out <em>Why</em> You Stuttered</h3>
+              <p>Most overlays only show an FPS drop after the fact. RevoScope™ traces what held up the worst frames using Intel PresentMon &amp; Windows event tracing.</p>
+              <ul class="feature-list">
+                <li><strong>Why Did It Stutter?</strong> Pinpoints background apps, slow drivers, storage stalls, GPU saturation, thermal throttling, or the game itself &mdash; and says so plainly if nothing explains it.</li>
+                <li><strong>Trends &amp; Share Card:</strong> Track the last 30 sessions per game and export a clean 960&times;468 PNG summary card in one click.</li>
+                <li><strong>Overlay + Compact Bar:</strong> Moveable, click-through overlay with an optional slim horizontal bar mode and live frame-time sparkline.</li>
+                <li><strong>Test a Change &amp; Game Profiles:</strong> Run before/after captures to see real gains vs. noise, and auto-switch power plan, HDR, Hz, sound output, and mouse DPI per game.</li>
+                <li><strong>Radeon FPS Fix:</strong> Detects when AMD Radeon&rsquo;s recording buffer blocks frame counting and fixes it in one click.</li>
+              </ul>
+            </div>
+            <div class="shot-grid single">
+              <figure class="shot-card">
+                <img src="assets/stutter-report.png" alt="RevoScope™ session report explaining frame stutters" loading="lazy" data-zoom data-caption="Post-game session report with frame-time graph, display path and stutter diagnosis.">
+                <figcaption>Post-game report &mdash; explains what caused the worst frames</figcaption>
+              </figure>
+              <figure class="shot-card contain">
+                <img src="assets/overlay.png" alt="RevoScope™ click-through in-game overlay" loading="lazy" data-zoom data-caption="Customizable click-through overlay (full card or Compact Horizontal Bar mode).">
+                <figcaption>Click-through overlay (standard &amp; compact horizontal bar)</figcaption>
+              </figure>
+            </div>
+          </div>
+        </div>
+
+        <!-- Panel 3: Tune & Revo's Way -->
+        <div class="tab-panel" id="panel-tune" role="tabpanel" aria-labelledby="tab-tune">
+          <div class="panel-split">
+            <div class="panel-copy">
+              <h3>Safe Windows Tuning &amp; Core Placement</h3>
+              <p>Find performance you&rsquo;re leaving on the table without registry cleaners or risky auto-tweaks.</p>
+              <ul class="feature-list">
+                <li><strong>PC Checkup (Read-Only):</strong> Spots slow RAM profiles, Resizable BAR disabled, or monitors stuck below max refresh rate &mdash; looks only, changes nothing.</li>
+                <li><strong>Graphics &amp; Power:</strong> Game Mode, power plans, GPU scheduling, per-app GPU rules, Resizable BAR (SAM) status, and optional iGPU rendering for dual-GPU PCs.</li>
+                <li><strong>Revo&rsquo;s Way (Dual-CCD &amp; P/E Cores):</strong> Step-by-step guide keeping games on V-Cache/P-cores and background apps on CCD 1 / E-cores via <strong>Core Rules</strong> and <strong>Core Walls</strong>.</li>
+                <li><strong>Stability Test &amp; Benchmark:</strong> Single-core boost testing for Curve Optimizer/undervolts, plus CPU, memory, drive, and GPU benchmarks.</li>
+                <li><strong>Everything Reversible:</strong> Every change is logged inside <strong>Undo Changes</strong>.</li>
+              </ul>
+            </div>
+            <div class="shot-grid">
+              <figure class="shot-card">
+                <img src="assets/pc-checkup.png" alt="RevoScope™ PC Checkup read-only diagnostics" loading="lazy" data-zoom data-caption="PC Checkup highlights settings slowing your PC down without changing anything.">
+                <figcaption>PC Checkup (read-only audit)</figcaption>
+              </figure>
+              <figure class="shot-card">
+                <img src="assets/tweaks.png" alt="RevoScope™ Graphics and Power tuning page" loading="lazy" data-zoom data-caption="Graphics & Power settings, Resizable BAR status and per-app GPU rules.">
+                <figcaption>Graphics &amp; Power + Resizable BAR</figcaption>
+              </figure>
+            </div>
+          </div>
+        </div>
+
+        <!-- Panel 4: Android & Unlock PC -->
+        <div class="tab-panel" id="panel-android" role="tabpanel" aria-labelledby="tab-android">
+          <div class="panel-split">
+            <div class="panel-copy">
+              <h3>Your Home-Network Second Screen &amp; Remote</h3>
+              <p>No cloud servers, no relay, no login. Your phone connects directly to your PC over local Wi-Fi (port 48612, Private networks only).</p>
+              <ul class="feature-list">
+                <li><strong>Live Telemetry &amp; Alerts:</strong> Temps, FPS, discrete &amp; integrated GPUs, Storage health, wireless batteries, plus overheat, fan-stop, and low-battery alerts.</li>
+                <li><strong>Sound, Display &amp; Mouse Control:</strong> Change volume, switch audio devices, adjust monitor brightness/Hz/HDR, and tune mouse DPI straight from your phone.</li>
+                <li><strong>Game Reports &amp; Captures:</strong> Start/stop captures, configure auto-session options, browse reports, and share straight from report details.</li>
+                <li><strong>Unlock PC (Opt-In Beta):</strong> Unlock Windows&rsquo; lock screen with your phone&rsquo;s fingerprint (or PIN on Android 11+). Your password stays encrypted on the PC and is never sent to the phone.</li>
+                <li><strong>One-Time QR Pairing:</strong> Codes expire after 3 minutes. Android 10+ supported; zero <code>REQUEST_INSTALL_PACKAGES</code> permission.</li>
+              </ul>
+            </div>
+            <div class="shot-grid single">
+              <figure class="shot-card contain">
+                <img src="assets/phone.png" alt="RevoScope™ Android companion app showing Live, Display, Mouse and More tabs" loading="lazy" data-zoom data-caption="RevoScope™ Android app — Live telemetry, Display, Mouse, Sound, Storage and Game Reports over local Wi-Fi.">
+                <figcaption>Android companion app &mdash; Live, Display, Mouse, Sound &amp; Game Reports</figcaption>
+              </figure>
+            </div>
+          </div>
+        </div>
+
+        <!-- Panel 5: Windows & Network -->
+        <div class="tab-panel" id="panel-windows" role="tabpanel" aria-labelledby="tab-windows">
+          <div class="panel-copy" style="margin-bottom: 18px;">
+            <h3>Everyday Maintenance &amp; Network Diagnostics</h3>
+            <p>Clean, transparent tools that respect your system and explain every issue in plain language.</p>
+          </div>
+          <div class="mini-cards">
+            <div class="mini-card">
+              <h4>Processes, Services &amp; Startup</h4>
+              <p>Inspect running apps, background services, startup entries, and installed software without hunting across three Windows menus.</p>
+            </div>
+            <div class="mini-card">
+              <h4>Crash History</h4>
+              <p>Blue screens, driver resets, and app crashes explained alongside the exact temperatures recorded right before the crash.</p>
+            </div>
+            <div class="mini-card">
+              <h4>winget Updates &amp; Leftovers</h4>
+              <p>Update installed apps one-by-one or all at once only when you ask, and move post-uninstall leftovers safely to the Recycle Bin.</p>
+            </div>
+            <div class="mini-card">
+              <h4>Stale Entries &amp; Repair</h4>
+              <p>Clear broken shortcuts, dead startup entries, and old tasks with Undo support, plus one-click SFC, DISM, and network resets.</p>
+            </div>
+            <div class="mini-card">
+              <h4>Speed Test &amp; Bufferbloat</h4>
+              <p>Live bandwidth monitoring and a speed test that shows how your ping holds up under load &mdash; great for diagnosing lag spikes.</p>
+            </div>
+            <div class="mini-card">
+              <h4>Network Health &amp; Connections</h4>
+              <p>Check your router, DNS, internet, and link quality in plain language, and see exactly which apps are talking to where.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Walkthrough Video -->
+    <section class="section section-alt" id="walkthrough">
+      <div class="container">
+        <div class="section-head">
+          <span class="eyebrow">See It In Action</span>
+          <h2>Complete Feature Walkthrough</h2>
+          <p>Nine-minute guided tour of the PC dashboard, stutter diagnosis, peripheral controls, and Android companion app.</p>
+        </div>
+
+        <div class="video-shell">
+          <div id="video-player-slot">
+            <button class="video-facade" id="video-facade" type="button" aria-label="Play RevoScope™ walkthrough video">
+              <img src="assets/video.jpg" alt="Thumbnail for RevoScope™ walkthrough video" loading="lazy" width="1280" height="720">
+              <span class="video-overlay">
+                <span class="play-btn" aria-hidden="true">
+                  <svg width="30" height="30" viewBox="0 0 24 24" fill="#fff">
+                    <polygon points="7 4 21 12 7 20 7 4"/>
+                  </svg>
+                </span>
+                <span class="video-label">Play Walkthrough Video (9:15)</span>
+                <span class="video-privacy">Loads youtube-nocookie.com only when you press play</span>
+              </span>
+            </button>
+          </div>
+
+          <div class="video-pills">
+            <a class="video-pill" href="https://youtu.be/4kvnKW7lPNA" target="_blank" rel="noopener noreferrer">Full v1.46.0 Walkthrough (9:15)</a>
+            <a class="video-pill" href="https://youtu.be/3lrdanKzeDk" target="_blank" rel="noopener noreferrer">96-Second Overview</a>
+            <a class="video-pill" href="https://youtu.be/ClHYrcNh_QA" target="_blank" rel="noopener noreferrer">Monitors &amp; Mouse (0:47)</a>
+            <a class="video-pill" href="https://youtu.be/RSr8rl-IEAk" target="_blank" rel="noopener noreferrer">Phone Sound Control (0:35)</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Supported Devices Explorer -->
+    <section class="section" id="devices">
+      <div class="container">
+        <div class="section-head">
+          <span class="eyebrow">Hardware &amp; Peripherals</span>
+          <h2>Supported Devices Explorer</h2>
+          <p>Check wireless battery reporting and vendor-free hardware controls. Search by brand, model, or feature.</p>
+        </div>
+
+        <div class="explorer-controls">
+          <div class="search-box">
+            <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"/>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+            </svg>
+            <label class="sr-only" for="device-search">Search supported devices</label>
+            <input id="device-search" type="search" placeholder="Search Razer, Logitech, Audeze, Shure, Rapoo..." autocomplete="off">
+          </div>
+
+          <div class="chip-row" role="group" aria-label="Filter devices by category">
+            <button class="chip device-chip" type="button" data-cat="all" aria-pressed="true">All</button>
+            <button class="chip device-chip" type="button" data-cat="batteries" aria-pressed="false">Wireless Batteries</button>
+            <button class="chip device-chip" type="button" data-cat="headsets" aria-pressed="false">Headsets</button>
+            <button class="chip device-chip" type="button" data-cat="mice" aria-pressed="false">Mice</button>
+            <button class="chip device-chip" type="button" data-cat="keyboards" aria-pressed="false">Keyboards</button>
+            <button class="chip device-chip" type="button" data-cat="mics" aria-pressed="false">USB Mics</button>
+          </div>
+        </div>
+
+        <div class="device-grid" id="device-grid">
+          <article class="device-card">
+            <div class="device-card-head">
+              <h3>Wireless Batteries &amp; Peripherals</h3>
+              <span class="mode-badge readonly">Read-Only</span>
+            </div>
+            <ul>
+              <li>Enable JavaScript to filter interactively, or browse wireless mice, headsets, keyboards, controllers, Bluetooth devices, and USB mics in the v1.47.0 release notes.</li>
+            </ul>
+          </article>
+        </div>
+
+        <div class="callout">
+          <p>
+            <strong>Missing your mouse, headset, keyboard, or USB mic?</strong>
+            Open RevoScope™ on PC &rarr; <strong>Mouse</strong> or <strong>System</strong> &rarr; click <strong>Copy Device Info</strong> (privacy-safe: no serial numbers, MACs, or paths) and paste it in <strong>#device-support</strong> with your exact model and connection type.
+          </p>
+          <a class="btn btn-secondary btn-sm" href="https://discord.gg/P2dc452cVe" target="_blank" rel="noopener noreferrer">Post in #device-support</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- Security, Anti-Cheat & Verification -->
+    <section class="section section-alt" id="security">
+      <div class="container">
+        <div class="section-head">
+          <span class="eyebrow">Trust Through Transparency</span>
+          <h2>Security, Anti-Cheat &amp; Verification</h2>
+          <p>Straight answers on SmartScreen warnings, PawnIO, anti-cheats, and how to cryptographically verify every download.</p>
+        </div>
+
+        <div class="sec-grid">
+          <div class="sec-card">
+            <h3>SmartScreen &amp; Code Signing</h3>
+            <p>
+              RevoScope™ isn&rsquo;t code-signed yet, so Windows SmartScreen may show a <strong>Keep</strong> / <strong>More info</strong> prompt. Microsoft Artifact Signing is planned once the
+              <a href="https://ko-fi.com/itsjustrevo" target="_blank" rel="noopener noreferrer">Ko-fi goal</a> is reached.
+            </p>
+          </div>
+
+          <div class="sec-card warn">
+            <h3>Anti-Cheat &amp; PawnIO</h3>
+            <p>
+              <strong>FACEIT blocks PawnIO</strong> &mdash; untick the driver during setup if you play there. No other anti-cheat has published a position on PawnIO. RevoScope™ never injects into games, hooks them, or opens a handle to them.
+            </p>
+          </div>
+
+          <div class="sec-card">
+            <h3>Built on GitHub Actions</h3>
+            <p>
+              Windows releases are compiled directly by GitHub from the public GPLv3 source &mdash; not on a private PC &mdash; with signed build attestations. Android APKs are signed with RevoScope&rsquo;s release certificate fingerprint.
+            </p>
+          </div>
+
+          <div class="sec-card">
+            <h3>Zero Telemetry &amp; Local Only</h3>
+            <p>
+              No ads, no accounts, no analytics, no cloud relay. The only automatic connection is an optional GitHub Releases update check (toggleable in Settings). Your phone talks directly over home Wi-Fi.
+            </p>
+          </div>
+        </div>
+
+        <div class="verify-box">
+          <div class="verify-box-head">
+            <h3>Verify Your <span data-version-badge>v1.47.0</span> Download</h3>
+            <a href="https://github.com/ItsJustRevo/revoscope/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">Read SECURITY.md &rarr;</a>
+          </div>
+
+          <div class="verify-rows">
+            <div class="verify-row">
+              <div class="verify-code-wrap">
+                <span class="verify-label">PowerShell &mdash; Verify Windows Installer SHA-256</span>
+                <code id="cmd-win-hash">Get-FileHash RevoScope-Setup-1.47.0.exe</code>
+              </div>
+              <button class="copy-btn" type="button" data-copy-target="cmd-win-hash">Copy</button>
+            </div>
+
+            <div class="verify-row">
+              <div class="verify-code-wrap">
+                <span class="verify-label">Expected Windows Installer SHA-256 (v1.47.0)</span>
+                <code id="hash-win">AD05A115DA5BF59889916F977970D7BDECE45AD3AAB27D1B910170F55EAD1A10</code>
+              </div>
+              <button class="copy-btn" type="button" data-copy-target="hash-win">Copy</button>
+            </div>
+
+            <div class="verify-row">
+              <div class="verify-code-wrap">
+                <span class="verify-label">GitHub CLI &mdash; Verify Signed Build Attestation</span>
+                <code id="cmd-attest">gh attestation verify RevoScope-Setup-1.47.0.exe --repo ItsJustRevo/revoscope</code>
+              </div>
+              <button class="copy-btn" type="button" data-copy-target="cmd-attest">Copy</button>
+            </div>
+
+            <div class="verify-row">
+              <div class="verify-code-wrap">
+                <span class="verify-label">Expected Android APK SHA-256 (v1.47.0)</span>
+                <code id="hash-apk">5057CF385DBE37F64D4D476728DB2347C49E88F6E1C840D707E1FE79D7CBE896</code>
+              </div>
+              <button class="copy-btn" type="button" data-copy-target="hash-apk">Copy</button>
+            </div>
+
+            <div class="verify-row">
+              <div class="verify-code-wrap">
+                <span class="verify-label">Android Signing Certificate SHA-256 Fingerprint</span>
+                <code id="hash-cert">8fbdab96760660147a7865d84d498ae1e11a7f5fe2a9e45d8ba8a558ab84c9e7</code>
+              </div>
+              <button class="copy-btn" type="button" data-copy-target="hash-cert">Copy</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- FAQ -->
+    <section class="section" id="faq">
+      <div class="container">
+        <div class="section-head">
+          <span class="eyebrow">Quick Answers</span>
+          <h2>Frequently Asked Questions</h2>
+          <p>Filter common questions from our docs and Discord community.</p>
+        </div>
+
+        <div class="faq-toolbar">
+          <div class="search-box">
+            <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"/>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+            </svg>
+            <label class="sr-only" for="faq-search">Filter FAQ</label>
+            <input id="faq-search" type="search" placeholder="Search SmartScreen, FACEIT, QR, Unlock PC, Synapse..." autocomplete="off">
+          </div>
+          <span class="faq-count" id="faq-count">10 answers</span>
+        </div>
+
+        <div class="faq-list">
+          <details class="faq-item" open>
+            <summary>Why does Windows SmartScreen or an antivirus warn when downloading?</summary>
+            <div class="faq-body">
+              <p>RevoScope™ isn&rsquo;t code-signed yet, so Windows SmartScreen and heuristic scanners sometimes flag new releases. Always compare the SHA-256 hash against the Releases page and verify the GitHub Actions build attestation with <code>gh attestation verify</code>. Code signing with Microsoft Artifact Signing is planned once the Ko-fi goal is reached.</p>
+            </div>
+          </details>
+
+          <details class="faq-item">
+            <summary>Is RevoScope™ safe with anti-cheat software like FACEIT?</summary>
+            <div class="faq-body">
+              <p>Reading CPU temperatures and motherboard fans needs a kernel driver, so setup offers <strong>PawnIO</strong>.</p>
+              <ul>
+                <li><strong>FACEIT blocks PawnIO.</strong> Untick PawnIO during setup if you play on FACEIT.</li>
+                <li>No other anti-cheat has published a position on PawnIO or reviewed RevoScope™. Use at your own risk.</li>
+                <li>RevoScope™ never injects into games, hooks them, or opens a handle to them. Frame data comes from Intel PresentMon (ETW) and the overlay is a standard click-through window.</li>
+              </ul>
+            </div>
+          </details>
+
+          <details class="faq-item">
+            <summary>How do I pair the Android app and fix connection issues?</summary>
+            <div class="faq-body">
+              <p>On PC, open <strong>Phone Access</strong> &rarr; <strong>Turn On</strong> &rarr; <strong>Pair a Phone</strong>, then tap <strong>Scan code</strong> in the Android app (codes expire after 3 minutes). If your phone can&rsquo;t reach your PC, make sure Windows is set to a <strong>Private network</strong> &mdash; the firewall rule for port <code>48612</code> deliberately ignores Public networks. After updating the APK, re-open the app once so alerts restart.</p>
+            </div>
+          </details>
+
+          <details class="faq-item">
+            <summary>How does Unlock PC work, and what if Windows rejects my Microsoft password?</summary>
+            <div class="faq-body">
+              <p><strong>Unlock PC</strong> (opt-in beta) unlocks Windows with your phone&rsquo;s fingerprint (or PIN on Android 11+). Your password stays encrypted on the PC &mdash; never sent to the phone &mdash; and <code>RevoScope.Unlock.dll</code> never answers UAC prompts. If Windows rejects a correct Microsoft account password, reset it on Microsoft&rsquo;s website, sign in once on Windows with the new password, and set up Unlock PC again. Emergency turn-off from Safe Mode (Admin): <code>&quot;C:\Program Files\RevoScope\RevoScope.exe&quot; --unlock off</code>.</p>
+            </div>
+          </details>
+
+          <details class="faq-item">
+            <summary>How do I set up Revo&rsquo;s Way for dual-CCD X3D or Intel P/E cores?</summary>
+            <div class="faq-body">
+              <ul>
+                <li><strong>AMD dual-CCD X3D (7900X3D, 7950X3D, 9900X3D, 9950X3D):</strong> Turn Game Mode off, set <em>Background Apps Use CCD 1</em> in Core Rules, leave sensitive games in <em>Never Touch</em>, and put Steam in a V-Cache (CCD 0) Core Wall.</li>
+                <li><strong>Intel 12th gen+ (P/E cores):</strong> Keep Game Mode on and set <em>Background Apps Use E-cores</em> to While I Play.</li>
+                <li><strong>Single-CCD chips (e.g., 9800X3D, 7600X):</strong> No Core Rules needed. Don&rsquo;t mix with Process Lasso.</li>
+              </ul>
+            </div>
+          </details>
+
+          <details class="faq-item">
+            <summary>Razer Synapse keeps overriding my mouse DPI &mdash; how do I stop it?</summary>
+            <div class="faq-body">
+              <p>Use <strong>Mouse Guard</strong> (<em>When Another App Changes the Mouse</em> on the Mouse page): <strong>Tell Me</strong>, <strong>Put Mine Back and Tell Me</strong>, <strong>Quietly</strong>, or <strong>Do Nothing</strong>. In Synapse, enable <em>Sensitivity Stages</em> so your steps match. For Razer Kraken V3 Pro headsets, RevoScope™ backs off automatically while Synapse holds the serial port.</p>
+            </div>
+          </details>
+
+          <details class="faq-item">
+            <summary>Why is my FPS missing on AMD Radeon GPUs?</summary>
+            <div class="faq-body">
+              <p>When Radeon Software&rsquo;s own recording / Instant Replay buffer is full, no program can count frames. RevoScope™ detects this automatically and provides a one-click <strong>Fix FPS Blocked by Radeon</strong> button.</p>
+            </div>
+          </details>
+
+          <details class="faq-item">
+            <summary>Can I turn off automatic full-game session recording?</summary>
+            <div class="faq-body">
+              <p>Yes. Open <strong>Gaming &rarr; Hotkeys &amp; Captures</strong> (or the Android <strong>Capture</strong> page with Allow Changes enabled) to toggle <strong>Auto-Save Full Game Sessions</strong>, set the minimum play time (1 / 2 / 5 / 10 min), auto-prune old full-game reports to the Recycle Bin, or toggle tray notifications.</p>
+            </div>
+          </details>
+
+          <details class="faq-item">
+            <summary>Does RevoScope™ support silent install and uninstall?</summary>
+            <div class="faq-body">
+              <p>Yes:</p>
+              <ul>
+                <li><strong>Install:</strong> <code>RevoScope-Setup-1.47.0.exe /quiet [/nodriver] [/noshortcut]</code></li>
+                <li><strong>Uninstall:</strong> <code>&quot;C:\Program Files\RevoScope\Setup.exe&quot; /uninstall /quiet [/removedriver] [/removesettings]</code></li>
+              </ul>
+              <p>Session reports live in <code>Documents\RevoScope\Sessions</code> and Crash History logs stay in <code>Documents\RevoScope\Readings</code> for 60 days.</p>
+            </div>
+          </details>
+
+          <details class="faq-item">
+            <summary>Is RevoScope™ really free? What license is it under?</summary>
+            <div class="faq-body">
+              <p>100% free and open source under <strong>GPLv3</strong> (versions up to 1.39.0 keep MIT). Zero ads, zero subscriptions, zero accounts, zero telemetry. Optional donations on <a href="https://ko-fi.com/itsjustrevo" target="_blank" rel="noopener noreferrer">Ko-fi</a> go directly toward Microsoft Artifact Signing.</p>
+            </div>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <!-- Download & Community -->
+    <section class="section section-alt" id="download">
+      <div class="container">
+        <div class="section-head">
+          <span class="eyebrow">Get Started</span>
+          <h2>Download RevoScope™</h2>
+          <p>Beta releases tested on AMD Ryzen 9 9950X3D + RX 7900 XTX, Ryzen 7 9800X3D + RX 9070 XT, Core i7-14700K + RTX 4070 Ti, and Galaxy S25 Ultra.</p>
+        </div>
+
+        <div class="download-grid">
+          <div class="dl-card featured">
+            <h3>
+              <span>Windows 10 / 11 (64-bit)</span>
+              <span class="version-pill" data-version-badge>v1.47.0</span>
+            </h3>
+            <p>Full PC monitor, stutter finder, peripheral controls, and local Android link service. Built by GitHub Actions directly from public source.</p>
+            <div class="dl-meta" id="dl-win-file">RevoScope-Setup-1.47.0.exe</div>
+            <div class="dl-actions">
+              <a class="btn btn-primary" data-download-win href="https://github.com/ItsJustRevo/revoscope/releases/download/v1.47.0/RevoScope-Setup-1.47.0.exe">Download Installer</a>
+              <a class="btn btn-ghost" data-release-notes href="https://github.com/ItsJustRevo/revoscope/releases/tag/v1.47.0" target="_blank" rel="noopener noreferrer">Release Notes</a>
+            </div>
+          </div>
+
+          <div class="dl-card">
+            <h3>
+              <span>Android Companion App</span>
+              <span class="version-pill" data-version-badge>v1.47.0</span>
+            </h3>
+            <p>Live dashboard, alerts, Sound/Display/Mouse/Keyboard controls, Game Reports, and opt-in Unlock PC. Android 10+ (PIN requires Android 11+).</p>
+            <div class="dl-meta" id="dl-apk-file">RevoScope-Phone-1.47.0.apk</div>
+            <div class="dl-actions">
+              <a class="btn btn-emerald" data-download-apk href="https://github.com/ItsJustRevo/revoscope/releases/download/v1.47.0/RevoScope-Phone-1.47.0.apk">Download APK</a>
+              <a class="btn btn-ghost" href="#faq">Pairing Guide</a>
+            </div>
+          </div>
+        </div>
+
+        <div class="community-bar">
+          <a class="btn btn-secondary btn-sm" href="https://discord.gg/P2dc452cVe" target="_blank" rel="noopener noreferrer">Join Discord</a>
+          <a class="btn btn-secondary btn-sm" href="https://github.com/ItsJustRevo/revoscope" target="_blank" rel="noopener noreferrer">GitHub Repo</a>
+          <a class="btn btn-secondary btn-sm" href="https://github.com/ItsJustRevo/revoscope/blob/main/docs/revos-way.md" target="_blank" rel="noopener noreferrer">Revo&rsquo;s Way Guide</a>
+          <a class="btn btn-secondary btn-sm" href="https://github.com/ItsJustRevo/revoscope/issues" target="_blank" rel="noopener noreferrer">Report an Issue</a>
+          <a class="btn btn-secondary btn-sm" href="https://ko-fi.com/itsjustrevo" target="_blank" rel="noopener noreferrer">Support on Ko-fi</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-row">
+      <div>
+        <strong>RevoScope™</strong> &bull; Free &amp; Open Source under GPLv3 &bull; No ads, no accounts, no tracking.
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/ItsJustRevo/revoscope/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">GPLv3 License</a>
+        <a href="https://github.com/ItsJustRevo/revoscope/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">Security</a>
+        <a href="https://github.com/ItsJustRevo/revoscope/releases" target="_blank" rel="noopener noreferrer">Releases</a>
+        <a href="https://discord.gg/P2dc452cVe" target="_blank" rel="noopener noreferrer">Discord</a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Fullscreen Lightbox -->
+  <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-hidden="true" aria-label="Screenshot preview">
+    <button class="lightbox-close" id="lightbox-close" type="button" aria-label="Close preview">&times;</button>
+    <div class="lightbox-inner">
+      <img id="lightbox-img" src="" alt="">
+      <div class="lightbox-caption" id="lightbox-caption"></div>
+    </div>
+  </div>
+
+  <script src="app.js" defer></script>
+</body>
+</html>

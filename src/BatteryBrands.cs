@@ -5,11 +5,13 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Ports;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
+using Microsoft.Win32;
 using Microsoft.Win32.SafeHandles;
 
 class Found { public string Name; public int? Level; public bool? Charging; }   // no level: it answered that it is off
@@ -61,7 +63,7 @@ class Line : IDisposable
 
 static class Brands
 {
-    public static readonly string[] Vids = { "046D", "1038", "1B1C", "03F0", "0951" };
+    public static readonly string[] Vids = { "046D", "1038", "1B1C", "03F0", "0951", "0ECB" };
 
     // every device these brands have here: a name for the source, and how to ask it
     public static void Look(List<Coll> all, Action<string, Func<Source, List<Found>>> add)
@@ -76,7 +78,92 @@ static class Brands
             List<Coll> l = g.ToList(); string pid = l[0].Pid;
             if (l[0].Vid == "1038") { Func<Line, Found> f; Coll c = Steel(pid, l, out f); if (c != null) add("steelseries " + pid, s => One(c, f)); }
             else if (l[0].Vid == "1B1C") CorsairLook(pid, l, add);
+            else if (l[0].Vid == "0ECB") { Coll c = l.FirstOrDefault(x => x.Page == 0xFF13 && x.Usage == 1 && x.Feat >= 2); if (c != null) { string n = JblName(pid); add("jbl " + pid, s => JblAsk(c, n)); } }
             else { Func<Line, Source, Found> f; List<Coll> c = HyperX(l[0].Vid, pid, l, out f); if (c != null && c.Count > 0) add("hyperx " + pid, s => c.Select(x => One(x, y => f(y, s))).FirstOrDefault(x => x != null)); }
+        }
+        foreach (string port in KrakenPorts()) add("kraken " + port, s => KrakenAsk(port));
+    }
+    static List<string> KrakenPorts()
+    {
+        List<string> list = new List<string>();
+        try
+        {
+            HashSet<string> active = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            using (RegistryKey sc = Registry.LocalMachine.OpenSubKey(@"HARDWARE\DEVICEMAP\SERIALCOMM"))
+                if (sc != null) foreach (string vn in sc.GetValueNames()) { string v = sc.GetValue(vn) as string; if (!string.IsNullOrEmpty(v)) active.Add(v); }
+            if (active.Count == 0) return list;
+            HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            using (RegistryKey usb = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Enum\USB"))
+            {
+                if (usb == null) return list;
+                foreach (string sub in usb.GetSubKeyNames())
+                {
+                    if (!sub.StartsWith("VID_1532&PID_052C", StringComparison.OrdinalIgnoreCase)) continue;
+                    using (RegistryKey k = usb.OpenSubKey(sub))
+                    {
+                        if (k == null) continue;
+                        foreach (string inst in k.GetSubKeyNames())
+                        {
+                            using (RegistryKey dp = k.OpenSubKey(inst + @"\Device Parameters"))
+                            {
+                                string pn = dp == null ? null : dp.GetValue("PortName") as string;
+                                if (!string.IsNullOrEmpty(pn) && active.Contains(pn) && seen.Add(pn)) list.Add(pn);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        catch (Exception) { }
+        return list;
+    }
+    static List<Found> KrakenAsk(string port)
+    {
+        const string Name = "Razer Kraken V3 Pro";
+        try
+        {
+            using (SerialPort sp = new SerialPort(port, 9600, Parity.None, 8, StopBits.One))
+            {
+                sp.ReadTimeout = 500; sp.WriteTimeout = 500; sp.DtrEnable = true; sp.RtsEnable = true;
+                sp.Open(); sp.DiscardInBuffer();
+                byte[] q = new byte[28]; q[0] = 0x01; q[1] = 0xF3; q[2] = 0xFF; q[3] = 0x18; q[4] = 0x02; q[5] = 0x20; q[6] = 0x24;
+                sp.Write(q, 0, q.Length);
+                byte[] buf = new byte[64]; int total = 0, start = Environment.TickCount, last = start;
+                while (total < 31 && unchecked(Environment.TickCount - start) < 500)
+                {
+                    int avail = sp.BytesToRead;
+                    if (avail > 0) { int n = sp.Read(buf, total, Math.Min(avail, buf.Length - total)); if (n > 0) { total += n; last = Environment.TickCount; } }
+                    else { if (total >= 14 && unchecked(Environment.TickCount - last) >= 80) break; Thread.Sleep(15); }
+                }
+                if (total < 14 || buf[0] != 0x04 || buf[1] != 0x0E || buf[4] != 0xF3 || buf[5] != 0xFF || buf[6] != 0x00 || buf[7] != 0x02 || buf[8] != 0x20 || buf[9] != 0x24) return null;
+                if ((buf[10] & 0x01) == 0 || (buf[11] == 0 && buf[12] == 0 && buf[13] == 0)) return new List<Found> { Off(Name) };
+                if (buf[13] > 100) return null;
+                return new List<Found> { On(Name, buf[13], (buf[10] & 0x04) != 0) };
+            }
+        }
+        catch (Exception) { return null; }
+    }
+    static string JblName(string pid)
+    {
+        switch (pid)
+        {
+            case "2069": return "JBL Quantum 810 Wireless";
+            case "2088": return "JBL Quantum 910 Wireless";
+            case "205C": return "JBL Quantum 610 Wireless";
+            case "203C": return "JBL Quantum 600 Wireless";
+            case "206B": return "JBL Quantum 350 Wireless";
+            default: return "JBL Quantum Wireless";
+        }
+    }
+    static List<Found> JblAsk(Coll c, string name)
+    {
+        using (SafeFileHandle h = Hid.Open(c.Path, false))
+        {
+            if (h.IsInvalid) return null;
+            byte[] st = new byte[c.Feat]; st[0] = 0x68; if (!Hid.HidD_GetFeature(h, st, st.Length)) return null;
+            if (st[1] == 0) return new List<Found> { Off(name) };
+            byte[] lv = new byte[c.Feat]; lv[0] = 0x49; if (!Hid.HidD_GetFeature(h, lv, lv.Length) || lv[1] > 100) return null;
+            return new List<Found> { On(name, lv[1], null) };
         }
     }
     static List<Found> One(Coll c, Func<Line, Found> f) { using (Line d = Line.Open(c)) { if (d == null) return null; Found r = f(d); return r == null ? null : new List<Found> { r }; } }

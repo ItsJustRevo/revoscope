@@ -12,29 +12,107 @@ using System.Windows.Forms;
 // the monitors as they stand next to each other. Click one to pick it
 class MonitorMap : Control
 {
-    List<Monitor2> all = new List<Monitor2>(); string picked; public event EventHandler PickedChanged; static readonly Font Big = new Font("Segoe UI Semibold", 10.5f), Small = new Font("Segoe UI", 8.5f);
+    List<Monitor2> all = new List<Monitor2>(); Dictionary<string, Point> draft = new Dictionary<string, Point>(); string picked; int dragIdx = -1; Point dragDown, dragOrigin; float dragK = 1f; bool dragging;
+    public event EventHandler PickedChanged, LayoutChanged; static readonly Font Big = new Font("Segoe UI Semibold", 10.5f), Small = new Font("Segoe UI", 8.5f);
     public MonitorMap() { SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.Selectable, true); TabStop = true; AccessibleRole = AccessibleRole.List; AccessibleName = "Your monitors"; }
-    public void Put(List<Monitor2> l, string path) { all = l; picked = path; Monitor2 x = l.FirstOrDefault(y => y.Path == path); AccessibleDescription = x == null ? "" : x.Name + " is picked"; Invalidate(); }
+    public bool Dragging { get { return dragging; } }
+    public bool Dirty { get { return all.Any(m => { Point p; return draft.TryGetValue(m.Path, out p) && (p.X != m.X || p.Y != m.Y); }); } }
+    Point PosOf(Monitor2 m) { Point p; return draft.TryGetValue(m.Path, out p) ? p : new Point(m.X, m.Y); }
+    public List<KeyValuePair<string, Point>> Positions() { return all.Select(m => new KeyValuePair<string, Point>(m.Path, PosOf(m))).ToList(); }
+    public void ResetDraft() { draft.Clear(); dragging = false; dragIdx = -1; Invalidate(); if (LayoutChanged != null) LayoutChanged(this, EventArgs.Empty); }
+    public void Put(List<Monitor2> l, string path) { if (!dragging && !Dirty) { draft.Clear(); all = l; } picked = path; Monitor2 x = all.FirstOrDefault(y => y.Path == path); AccessibleDescription = x == null ? "" : x.Name + " is picked"; Invalidate(); }
     public string Picked { get { return picked; } }
     void Choose(string path) { if (path == picked) return; picked = path; Invalidate(); if (PickedChanged != null) PickedChanged(this, EventArgs.Empty); }
-    List<RectangleF> Boxes()
+    List<RectangleF> Boxes() { float k; return Boxes(out k); }
+    List<RectangleF> Boxes(out float k)
     {
-        List<RectangleF> l = new List<RectangleF>(); if (all.Count == 0) return l; float x0 = all.Min(m => m.X), y0 = all.Min(m => m.Y), w = all.Max(m => m.X + m.W) - x0, h = all.Max(m => m.Y + m.H) - y0, pad = Skin.S(10), k = Math.Min((Width - 2 * pad) / w, (Height - 2 * pad) / h), dx = (Width - w * k) / 2, dy = (Height - h * k) / 2, gap = Skin.S(2);
-        foreach (Monitor2 m in all) l.Add(new RectangleF(dx + (m.X - x0) * k + gap, dy + (m.Y - y0) * k + gap, Math.Max(8, m.W * k - 2 * gap), Math.Max(8, m.H * k - 2 * gap))); return l;
+        List<RectangleF> l = new List<RectangleF>(); k = 1f; if (all.Count == 0) return l;
+        float x0 = all.Min(m => PosOf(m).X), y0 = all.Min(m => PosOf(m).Y), w = all.Max(m => PosOf(m).X + m.W) - x0, h = all.Max(m => PosOf(m).Y + m.H) - y0;
+        float pad = Skin.S(10), foot = all.Count > 1 ? Skin.S(26) : 0, availH = Math.Max(Skin.S(40), Height - foot - 2 * pad);
+        k = Math.Min((Width - 2 * pad) / w, availH / h); float dx = (Width - w * k) / 2, dy = pad + (availH - h * k) / 2, gap = Skin.S(2);
+        foreach (Monitor2 m in all) { Point p = PosOf(m); l.Add(new RectangleF(dx + (p.X - x0) * k + gap, dy + (p.Y - y0) * k + gap, Math.Max(8, m.W * k - 2 * gap), Math.Max(8, m.H * k - 2 * gap))); }
+        return l;
+    }
+    Point Snap(int idx, int rawX, int rawY)
+    {
+        Monitor2 me = all[idx]; int w = me.W, h = me.H, minOverlap = Math.Min(64, Math.Min(w, h) / 2);
+        List<Rectangle> others = new List<Rectangle>();
+        for (int j = 0; j < all.Count; j++) if (j != idx) { Point op = PosOf(all[j]); others.Add(new Rectangle(op.X, op.Y, all[j].W, all[j].H)); }
+        Point best = PosOf(me); double bestDist = double.MaxValue;
+        foreach (Rectangle s in others)
+        {
+            int[] xs = { s.X - w, s.Right };
+            foreach (int cx in xs)
+            {
+                int cy = Math.Max(s.Y - h + minOverlap, Math.Min(s.Bottom - minOverlap, rawY));
+                if (Math.Abs(cy - s.Y) <= 80) cy = s.Y;
+                else if (Math.Abs((cy + h) - s.Bottom) <= 80) cy = s.Bottom - h;
+                else if (Math.Abs((cy + h / 2) - (s.Y + s.Height / 2)) <= 80) cy = s.Y + s.Height / 2 - h / 2;
+                Rectangle cand = new Rectangle(cx, cy, w, h);
+                if (others.Any(o => o.IntersectsWith(cand))) continue;
+                double d = (double)(cx - rawX) * (cx - rawX) + (double)(cy - rawY) * (cy - rawY);
+                if (d < bestDist) { bestDist = d; best = new Point(cx, cy); }
+            }
+            int[] ys = { s.Y - h, s.Bottom };
+            foreach (int cy in ys)
+            {
+                int cx = Math.Max(s.X - w + minOverlap, Math.Min(s.Right - minOverlap, rawX));
+                if (Math.Abs(cx - s.X) <= 80) cx = s.X;
+                else if (Math.Abs((cx + w) - s.Right) <= 80) cx = s.Right - w;
+                else if (Math.Abs((cx + w / 2) - (s.X + s.Width / 2)) <= 80) cx = s.X + s.Width / 2 - w / 2;
+                Rectangle cand = new Rectangle(cx, cy, w, h);
+                if (others.Any(o => o.IntersectsWith(cand))) continue;
+                double d = (double)(cx - rawX) * (cx - rawX) + (double)(cy - rawY) * (cy - rawY);
+                if (d < bestDist) { bestDist = d; best = new Point(cx, cy); }
+            }
+        }
+        return best;
     }
     int Hit(Point p) { return Boxes().FindIndex(r => r.Contains(p)); }
-    protected override void OnMouseDown(MouseEventArgs e) { base.OnMouseDown(e); Focus(); int i = Hit(e.Location); if (i >= 0) Choose(all[i].Path); }
-    protected override void OnMouseMove(MouseEventArgs e) { base.OnMouseMove(e); Cursor = Hit(e.Location) >= 0 ? Cursors.Hand : Cursors.Default; }
+    protected override void OnMouseDown(MouseEventArgs e)
+    {
+        base.OnMouseDown(e); Focus(); int i = Hit(e.Location); if (i < 0) return;
+        Choose(all[i].Path);
+        if (e.Button == MouseButtons.Left && all.Count > 1) { dragIdx = i; dragDown = e.Location; dragOrigin = PosOf(all[i]); float k; Boxes(out k); dragK = k > 0 ? k : 1f; }
+    }
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        base.OnMouseMove(e);
+        if (dragIdx >= 0 && (e.Button & MouseButtons.Left) != 0)
+        {
+            if (!dragging && (Math.Abs(e.X - dragDown.X) > 5 || Math.Abs(e.Y - dragDown.Y) > 5)) { dragging = true; Cursor = Cursors.SizeAll; }
+            if (dragging)
+            {
+                int rx = dragOrigin.X + (int)Math.Round((e.X - dragDown.X) / dragK), ry = dragOrigin.Y + (int)Math.Round((e.Y - dragDown.Y) / dragK);
+                draft[all[dragIdx].Path] = Snap(dragIdx, rx, ry); Invalidate();
+            }
+            return;
+        }
+        Cursor = Hit(e.Location) >= 0 ? Cursors.Hand : Cursors.Default;
+    }
+    protected override void OnMouseUp(MouseEventArgs e)
+    {
+        base.OnMouseUp(e);
+        if (dragIdx < 0) return;
+        bool was = dragging; dragIdx = -1; dragging = false; Cursor = Hit(e.Location) >= 0 ? Cursors.Hand : Cursors.Default;
+        if (was) { Invalidate(); if (LayoutChanged != null) LayoutChanged(this, EventArgs.Empty); }
+    }
     protected override bool IsInputKey(Keys k) { return k == Keys.Left || k == Keys.Right || base.IsInputKey(k); }
-    protected override void OnKeyDown(KeyEventArgs e) { base.OnKeyDown(e); if (all.Count == 0 || e.KeyCode != Keys.Left && e.KeyCode != Keys.Right) return; List<Monitor2> l = all.OrderBy(m => m.X).ToList(); int i = l.FindIndex(m => m.Path == picked) + (e.KeyCode == Keys.Left ? -1 : 1); if (i >= 0 && i < l.Count) Choose(l[i].Path); }
+    protected override void OnKeyDown(KeyEventArgs e) { base.OnKeyDown(e); if (all.Count == 0 || e.KeyCode != Keys.Left && e.KeyCode != Keys.Right) return; List<Monitor2> l = all.OrderBy(m => PosOf(m).X).ToList(); int i = l.FindIndex(m => m.Path == picked) + (e.KeyCode == Keys.Left ? -1 : 1); if (i >= 0 && i < l.Count) Choose(l[i].Path); }
     protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); } protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
     protected override void OnPaint(PaintEventArgs e)
     {
         Graphics g = e.Graphics; g.Clear(Skin.Back); g.SmoothingMode = SmoothingMode.AntiAlias; List<RectangleF> l = Boxes(); const TextFormatFlags F = TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding;
-        for (int i = 0; i < l.Count; i++)
+        List<int> order = Enumerable.Range(0, l.Count).OrderBy(i => dragging && i == dragIdx ? 1 : 0).ToList();
+        foreach (int i in order)
         {
-            Monitor2 m = all[i]; bool on = m.Path == picked; RectangleF r = l[i]; using (GraphicsPath p = Button.Shape(r)) { using (SolidBrush b = new SolidBrush(Skin.Panel)) g.FillPath(b, p); using (Pen q = new Pen(on ? Skin.Accent : Skin.Line, on ? 2f : 1f)) g.DrawPath(q, p); }
+            Monitor2 m = all[i]; bool on = m.Path == picked || (dragging && i == dragIdx); RectangleF r = l[i]; using (GraphicsPath p = Button.Shape(r)) { using (SolidBrush b = new SolidBrush(Skin.Panel)) g.FillPath(b, p); using (Pen q = new Pen(on ? Skin.Accent : Skin.Line, on ? 2f : 1f)) g.DrawPath(q, p); }
             int mid = (int)(r.Y + r.Height / 2), h = Skin.S(19); Rectangle a = new Rectangle((int)r.X + 4, mid - h - Skin.S(6), (int)r.Width - 8, h); TextRenderer.DrawText(g, m.Name, Big, a, on ? Skin.Text : Skin.Muted, F); a.Offset(0, h); TextRenderer.DrawText(g, m.W + " x " + m.H, Small, a, Skin.Muted, F); a.Offset(0, Skin.S(16)); TextRenderer.DrawText(g, Form1.HzWord(m.Hz) + (m.HdrOn ? ", HDR" : "") + (m.Main && all.Count > 1 ? ", main" : ""), Small, a, Skin.Muted, F);
+        }
+        if (all.Count > 1)
+        {
+            bool dirty = Dirty;
+            TextRenderer.DrawText(g, dirty ? "Unsaved monitor arrangement" : "Drag monitors to rearrange", Small, new Rectangle(Skin.S(10), Height - Skin.S(22), Width - Skin.S(260), Skin.S(20)), dirty ? Skin.Accent : Skin.Muted, TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
         }
         if (Focused && ShowFocusCues) ControlPaint.DrawFocusRectangle(g, new Rectangle(2, 2, Width - 4, Height - 4), Skin.Text, Skin.Back);
     }
@@ -58,7 +136,7 @@ class KeepDialog : Form
 partial class Form1
 {
     readonly Panel monPanel = new Panel(); readonly MonitorMap monMap = new MonitorMap(); readonly SoundCard monPicture = new SoundCard { Title = "Picture" }, monColor = new SoundCard { Title = "Colors and Driver" }; readonly System.Windows.Forms.Timer monTick = new System.Windows.Forms.Timer { Interval = 2000 };
-    readonly Pick monSize = new Pick(), monHz = new Pick(), monTurn = new Pick(), monScale = new Pick(), monSdr = new Pick(), monHdrFile = new Pick(); readonly Button monHdr = new Button(), monMain = new Button(), monFind = new Button(), monWindows = new Button(); readonly Slide monBright = new Slide(), monContrast = new Slide(); readonly Label monBrightNo = new Label(), monContrastNo = new Label(), monDriver = new Label();
+    readonly Pick monSize = new Pick(), monHz = new Pick(), monTurn = new Pick(), monScale = new Pick(), monSdr = new Pick(), monHdrFile = new Pick(); readonly Button monHdr = new Button(), monMain = new Button(), monFind = new Button(), monWindows = new Button(), monApply = new Button(), monReset = new Button(); readonly Slide monBright = new Slide(), monContrast = new Slide(); readonly Label monBrightNo = new Label(), monContrastNo = new Label(), monDriver = new Label();
     bool monFill, monBusy, monAgain, monAsking; string monSig = "", monPicked, monCable; Monitor2 monNow; List<PictureMode> monModes = new List<PictureMode>(); List<Size> monSizes = new List<Size>(); List<int> monRates = new List<int>(); int monStep, monBest; List<string> monSdrFiles = new List<string>(), monHdrFiles = new List<string>();
     readonly Dictionary<byte, KeyValuePair<string, double>> monSend = new Dictionary<byte, KeyValuePair<string, double>>(); bool monSending;
     static readonly string[] Turns = { "Landscape", "Portrait", "Landscape (flipped)", "Portrait (flipped)" };
@@ -69,13 +147,16 @@ partial class Form1
     {
         monPanel.Dock = DockStyle.Fill; monPanel.Visible = false; monPanel.BackColor = Skin.Back; monPanel.AccessibleName = "Display"; int w = Skin.S(100); string[] none = { "-" };
         Drop(monSize, "Resolution", none, w); Drop(monHz, "Refresh rate", none, w); Drop(monTurn, "Orientation", Turns, w); Drop(monScale, "Scale", none, w); Drop(monSdr, "Color profile", none, w); Drop(monHdrFile, "Color profile for HDR", none, w);
-        foreach (Button b in new[] { monHdr, monMain, monFind, monWindows }) Flat(b); monHdr.AccessibleName = "HDR"; monMain.Text = "Make This the Main Monitor"; monFind.Text = "Find the Maker's Driver"; monWindows.Text = "Windows Settings"; monBright.AccessibleName = "Brightness"; monContrast.AccessibleName = "Contrast";
+        foreach (Button b in new[] { monHdr, monMain, monFind, monWindows, monApply, monReset }) Flat(b); monHdr.AccessibleName = "HDR"; monMain.Text = "Make This the Main Monitor"; monFind.Text = "Find the Maker's Driver"; monWindows.Text = "Windows Settings"; monApply.Text = "Apply Arrangement"; monApply.FlatAppearance.BorderColor = Skin.Accent; monReset.Text = "Reset"; monApply.Visible = monReset.Visible = false; monBright.AccessibleName = "Brightness"; monContrast.AccessibleName = "Contrast";
         foreach (Label n in new[] { monBrightNo, monContrastNo }) { n.ForeColor = Skin.Text; n.BackColor = Skin.Panel; n.TextAlign = ContentAlignment.MiddleRight; } monDriver.ForeColor = Skin.Text; monDriver.BackColor = Skin.Panel; monDriver.UseMnemonic = false; monDriver.AutoEllipsis = true;
         string[] left = { "Resolution", "Refresh rate", "Orientation", "Scale", "HDR", "Main" }, right = { "Brightness", "Contrast", "Profile", "HDR profile", "Driver" }; for (int i = 0; i < 6; i++) monPicture.Lines.Add(new KeyValuePair<int, string>(SoundY(i), left[i])); for (int i = 0; i < 5; i++) monColor.Lines.Add(new KeyValuePair<int, string>(SoundY(i), right[i]));
         monPicture.Controls.AddRange(new Control[] { monSize, monHz, monTurn, monScale, monHdr, monMain }); monColor.Controls.AddRange(new Control[] { monBright, monBrightNo, monContrast, monContrastNo, monSdr, monHdrFile, monDriver, monFind, monWindows });
         foreach (Pick p in new[] { monSize, monHz, monTurn, monScale, monSdr, monHdrFile }) { p.AutoSize = false; p.TextAlign = ContentAlignment.MiddleLeft; }
-        monPanel.Controls.Add(monMap); monPanel.Controls.Add(monPicture); monPanel.Controls.Add(monColor); monPanel.Resize += delegate { MonLayout(); };
+        monPanel.Controls.Add(monMap); monPanel.Controls.Add(monApply); monPanel.Controls.Add(monReset); monPanel.Controls.Add(monPicture); monPanel.Controls.Add(monColor); monApply.BringToFront(); monReset.BringToFront(); monPanel.Resize += delegate { MonLayout(); };
         monMap.PickedChanged += delegate { monPicked = monMap.Picked; monSig = ""; monCable = null; MonSay("", false); MonLook(); };
+        monMap.LayoutChanged += delegate { monApply.Visible = monReset.Visible = monMap.Dirty; };
+        monReset.Click += delegate { monMap.ResetDraft(); };
+        monApply.Click += delegate { MonArrange(); };
         monSize.SelectedIndexChanged += delegate { if (monFill || monNow == null) return; Size s = monSizes[monSize.SelectedIndex]; List<int> r = monModes.Where(m => m.W == s.Width && m.H == s.Height).Select(m => m.Hz).ToList(); int hz = r.Contains(monNow.Hz) ? monNow.Hz : r.Where(v => v <= monNow.Hz).DefaultIfEmpty(r.Max()).Max(); MonMode(s.Width, s.Height, hz, monNow.Turn); };
         monHz.SelectedIndexChanged += delegate { if (!monFill && monNow != null) MonMode(monNow.W, monNow.H, monRates[monHz.SelectedIndex], monNow.Turn); }; monTurn.SelectedIndexChanged += delegate { if (!monFill && monNow != null) MonMode(monNow.W, monNow.H, monNow.Hz, monTurn.SelectedIndex); };
         monScale.SelectedIndexChanged += delegate { if (monFill || monNow == null) return; Monitor2 x = monNow; int was = monStep, to = monScale.SelectedIndex; string a = MonScaleWord(was), b = MonScaleWord(to); MonDo(delegate { Monitors.SetScale(x, to); }, "scale|" + x.Path, x.Name + " scale", a + " to " + b, was.ToString()); };
@@ -89,7 +170,7 @@ partial class Form1
     void MonLayout()
     {
         int gap = Skin.S(12), left = Skin.S(8), w = (monPanel.Width - left - 2 * gap) / 2, x = Skin.S(112), row = Skin.S(30), h = Skin.S(48 + 6 * 40 + 44); if (w < Skin.S(260)) return; int top = Math.Max(Skin.S(110), Math.Min(Skin.S(210), monPanel.Height - h - 2 * gap)), r = w - x - Skin.S(16), n = Skin.S(48);
-        monMap.SetBounds(left, Skin.S(4), 2 * w + gap, top - Skin.S(4)); monPicture.SetBounds(left, top + gap / 2, w, h); monColor.SetBounds(left + w + gap, top + gap / 2, w, h);
+        monMap.SetBounds(left, Skin.S(4), 2 * w + gap, top - Skin.S(4)); int by = monMap.Bottom - Skin.S(26), rw = Skin.S(68), aw = Skin.S(146); monReset.SetBounds(monMap.Right - rw - Skin.S(8), by, rw, Skin.S(24)); monApply.SetBounds(monReset.Left - aw - Skin.S(6), by, aw, Skin.S(24)); monPicture.SetBounds(left, top + gap / 2, w, h); monColor.SetBounds(left + w + gap, top + gap / 2, w, h);
         Control[] a = { monSize, monHz, monTurn, monScale }; for (int i = 0; i < 4; i++) a[i].SetBounds(x, SoundY(i), r, row); monHdr.SetBounds(x, SoundY(4), Skin.S(90), row); monMain.SetBounds(x, SoundY(5), Math.Min(r, Skin.S(220)), row);
         monBright.SetBounds(x - Skin.S(9), SoundY(0), r - n + Skin.S(9), row); monBrightNo.SetBounds(x + r - n, SoundY(0), n, row); monContrast.SetBounds(x - Skin.S(9), SoundY(1), r - n + Skin.S(9), row); monContrastNo.SetBounds(x + r - n, SoundY(1), n, row); monSdr.SetBounds(x, SoundY(2), r, row); monHdrFile.SetBounds(x, SoundY(3), r, row);
         monDriver.SetBounds(x, SoundY(4) + Skin.S(6), r, Skin.S(40)); int k = Math.Min(Skin.S(180), (r - Skin.S(8)) * 11 / 20); monFind.SetBounds(x, SoundY(5) + Skin.S(8), k, row); monWindows.SetBounds(x + k + Skin.S(8), SoundY(5) + Skin.S(8), Math.Min(Skin.S(150), r - k - Skin.S(8)), row);
@@ -100,7 +181,7 @@ partial class Form1
     // ---- looking, on another thread: some monitors take their time
     void MonLook()
     {
-        if (monAsking) return; if (monBusy) { monAgain = true; return; } monBusy = true; string want = monPicked, had = monSig, cable = monCable;
+        if (monAsking || monMap.Dragging || monMap.Dirty) return; if (monBusy) { monAgain = true; return; } monBusy = true; string want = monPicked, had = monSig, cable = monCable;
         ThreadPool.QueueUserWorkItem(delegate
         {
             List<Monitor2> l = null; Monitor2 x = null; List<PictureMode> modes = null; int[] scales = null; int step = -1, best = -1; string sdr = null, hdr = null, sig = ""; List<Monitors.ColorProfile> files = null; string bad = null;
@@ -163,9 +244,39 @@ partial class Form1
         if (monNow == null) return; lock (monSend) { monSend[code] = new KeyValuePair<string, double>(monNow.Gdi, v); if (monSending) return; monSending = true; }
         ThreadPool.QueueUserWorkItem(delegate { while (true) { byte c; KeyValuePair<string, double> k; lock (monSend) { if (monSend.Count == 0) { monSending = false; return; } c = monSend.Keys.First(); k = monSend[c]; monSend.Remove(c); } bool ok = false; try { ok = Monitors.Write(k.Key, c, k.Value); } catch (Exception) { } if (!ok) Later2(delegate { monColor.Say("The monitor didn't take that. Some lock brightness in HDR or in certain picture modes.", true); }); Thread.Sleep(50); } });
     }
+    void MonArrange()
+    {
+        if (!MonFree()) return;
+        List<Monitor2> cur; Monitors.Kept was;
+        try { cur = Monitors.List(); was = Monitors.Keep(); } catch (Exception e) { MonSay(e.Message, true); return; }
+        string oldStr = string.Join("|", cur.Select(m => m.Path + "=" + m.X + "," + m.Y).ToArray());
+        monAsking = true;
+        try
+        {
+            Monitors.Arrange(monMap.Positions());
+            bool keep; using (KeepDialog d = new KeepDialog("Monitor arrangement changed")) keep = d.ShowDialog() == DialogResult.Yes;
+            if (keep) { Monitors.SaveNow(); MonNote("layout|all", "Monitor arrangement", "Rearranged monitors", oldStr); monMap.ResetDraft(); MonSay("Kept.", false); }
+            else { Monitors.Back(was); monMap.ResetDraft(); MonSay("The old arrangement is back.", false); }
+        }
+        catch (Exception e) { try { Monitors.Back(was); } catch (Exception) { } monMap.ResetDraft(); MonSay(e.Message, true); }
+        finally { monAsking = false; } monSig = ""; MonLook();
+    }
     int MonUndo(Change c)   // 0 when it worked
     {
-        if (Gaming) throw new InvalidOperationException("A game is running. Close it first."); int cut = c.Id.IndexOf('|'); string what = c.Id.Substring(0, cut), path = what == "main" ? c.Old : c.Id.Substring(cut + 1); Monitor2 x = Monitors.List().FirstOrDefault(y => y.Path == path); if (x == null) throw new InvalidOperationException("That monitor isn't connected.");
+        if (Gaming) throw new InvalidOperationException("A game is running. Close it first."); int cut = c.Id.IndexOf('|'); string what = c.Id.Substring(0, cut);
+        if (what == "layout")
+        {
+            List<KeyValuePair<string, Point>> pts = new List<KeyValuePair<string, Point>>();
+            foreach (string part in (c.Old ?? "").Split('|'))
+            {
+                int eq = part.LastIndexOf('='); if (eq <= 0) continue;
+                string[] xy = part.Substring(eq + 1).Split(','); int px, py;
+                if (xy.Length == 2 && int.TryParse(xy[0], out px) && int.TryParse(xy[1], out py)) pts.Add(new KeyValuePair<string, Point>(part.Substring(0, eq), new Point(px, py)));
+            }
+            if (pts.Count == 0) return 87;
+            Monitors.Arrange(pts); Monitors.SaveNow(); return 0;
+        }
+        string path = what == "main" ? c.Old : c.Id.Substring(cut + 1); Monitor2 x = Monitors.List().FirstOrDefault(y => y.Path == path); if (x == null) throw new InvalidOperationException("That monitor isn't connected.");
         if (what == "mode") { int[] n = c.Old.Split(',').Select(int.Parse).ToArray(); bool side = ((n[3] ^ x.Turn) & 1) != 0; Monitors.Try(x, side ? n[1] : n[0], side ? n[0] : n[1], n[2], n[3]); Monitors.SaveNow(); } else if (what == "scale") Monitors.SetScale(x, int.Parse(c.Old)); else if (what == "hdr") Monitors.SetHdr(x, c.Old == "1"); else if (what == "main") Monitors.MakeMain(x); else if (what == "file" || what == "hdrfile") Monitors.SetColor(x, c.Old, what == "hdrfile"); else return 87; return 0;
     }
 

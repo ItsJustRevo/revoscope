@@ -63,11 +63,11 @@ static class Checkup
     {
         const string n = "CPU Boost"; if (battery) return new Finding(n, 3, "The PC runs on battery. Plug it in and run the checkup again."); if (!(perf > 0) || !(baseMhz > 0)) return new Finding(n, 3, "Windows didn't give a clock speed."); string at = (baseMhz * perf / 100000).ToString("0.0") + " GHz", b = (baseMhz / 1000).ToString("0.0#") + " GHz";
         if (perf >= 106) return new Finding(n, 0, "A busy core reached " + at + ", above its base speed of " + b + ".");
-        if (cap > 0 && cap < 100) return new Finding(n, 2, "Stays at " + at + ". The power plan holds the processor to " + cap + "%.", "In the power plan's advanced settings, set Maximum processor state to 100%, or pick the Balanced plan.", "#16", "Open Tweaks");
-        if (mode == 0) return new Finding(n, 2, "Stays at " + at + ". Boost is turned off in the power plan.", "Pick another power plan, for example Balanced.", "#16", "Open Tweaks");
+        if (cap > 0 && cap < 100) return new Finding(n, 2, "Stays at " + at + ". The power plan holds the processor to " + cap + "%.", "In the power plan's advanced settings, set Maximum processor state to 100%, or pick the Balanced plan.", "#16", "Open Graphics & Power");
+        if (mode == 0) return new Finding(n, 2, "Stays at " + at + ". Boost is turned off in the power plan.", "Pick another power plan, for example Balanced.", "#16", "Open Graphics & Power");
         return new Finding(n, 2, "Stays at " + at + " and never goes above its base speed of " + b + ".", "Look in the BIOS for Turbo Boost (Intel) or Core Performance Boost (AMD) and turn it on.");
     }
-    public static Finding Plan(string id, string name) { return id == "a1841308-3541-4fab-bc81-f71556f20b4a" ? new Finding("Power Plan", 2, "Power Saver is on, which keeps the processor slow.", "Pick Balanced. It's just as fast in games as the high performance plans on most PCs.", "#16", "Open Tweaks") : new Finding("Power Plan", 0, (name == "" ? "Your power plan" : name) + " doesn't hold the PC back."); }
+    public static Finding Plan(string id, string name) { return id == "a1841308-3541-4fab-bc81-f71556f20b4a" ? new Finding("Power Plan", 2, "Power Saver is on, which keeps the processor slow.", "Pick Balanced. It's just as fast in games as the high performance plans on most PCs.", "#16", "Open Graphics & Power") : new Finding("Power Plan", 0, (name == "" ? "Your power plan" : name) + " doesn't hold the PC back."); }
 
     // ---- screens and graphics
     public static Finding Refresh(string screen, int w, int h, int now, int best)
@@ -92,7 +92,7 @@ static class Checkup
     public static Finding Room(string drive, double free, double size) { string n = "Space on Drive " + drive.TrimEnd(':'), gb = (free / 1073741824.0).ToString("0") + " GB free"; return free < size * 0.08 || free < 15e9 ? new Finding(n, 1, "Only " + gb + ". Windows and SSDs get slower when they're nearly full.", "Free up some space.", "#14", "Open Disk Cleanup") : new Finding(n, 0, gb + "."); }
     public static Finding Disk(string drive, bool? spins, bool windows) { return spins != true ? null : windows ? new Finding("Windows Drive", 2, "Windows is on a hard drive (" + drive + "), which makes everything slow.", "Moving Windows to an SSD is the biggest upgrade this PC can get.") : new Finding("Drive " + drive.TrimEnd(':'), 1, "This is a hard drive. Games on it load slowly and can stutter.", "Keep the games you play on an SSD."); }
     public static Finding Cable(string card, double bits) { if (Regex.IsMatch(card, @"Wi-?Fi|Wireless|802\.11|WLAN|Bluetooth|Virtual|VPN|TAP", RegexOptions.IgnoreCase) || bits < 1e6) return null; return bits <= 1.01e8 ? new Finding("Network Cable", 1, "Connected at only " + (bits / 1e6).ToString("0") + " Mbps.", "This is often a damaged or very old cable. Try another one, and another port on the router.") : new Finding("Network Cable", 0, "Connected at " + (bits / 1e9).ToString("0.#") + " Gbps."); }
-    public static Finding Mode(bool? on) { return on == false ? new Finding("Game Mode", 1, "Off, so Windows may start updates and other work while you play.", "Turn it on, unless you turned it off for a reason.", "#16", "Open Tweaks") : new Finding("Game Mode", 0, "On."); }
+    public static Finding Mode(bool? on) { return on == false ? new Finding("Game Mode", 1, "Off, so Windows may start updates and other work while you play.", "Turn it on, unless you turned it off for a reason.", "#16", "Open Graphics & Power") : new Finding("Game Mode", 0, "On."); }
 
     // ---- reading the PC
     [DllImport("pdh.dll", CharSet = CharSet.Unicode)] static extern uint PdhOpenQueryW(string src, IntPtr data, out IntPtr q);

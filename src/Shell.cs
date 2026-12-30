@@ -40,8 +40,8 @@ class BatteryStrip : Control
     static Size Room(List<One> l) { return new Size(Math.Max(1, l.Sum(o => Wide(o) + Gap) - Gap + 1), Skin.S(22)); }
     public bool Fit(int wide)   // where it's tight the phone goes first, so the batteries stay. False when even they don't fit
     {
-        List<One> now = full; if (Room(now).Width > wide && now.Any(o => o.Phone)) now = now.Where(o => !o.Phone).ToList();
-        if (now.Count != all.Count) { all = now; Size = Room(all); Invalidate(); } return all.Count > 0 && Width <= wide;
+        List<One> now = new List<One>(full); if (Room(now).Width > wide && now.Any(o => o.Phone)) now = now.Where(o => !o.Phone).ToList(); while (now.Count > 1 && Room(now).Width > wide) now.RemoveAt(now.Count - 1);
+        if (now.Count != all.Count || !now.SequenceEqual(all)) { all = now; Size = Room(all); Invalidate(); } return all.Count > 0 && Width <= wide;
     }
     public bool OnPhone(int at) { int x = 0; foreach (One o in all) { if (o.Phone && at >= x && at < x + Wide(o)) return true; x += Wide(o) + Gap; } return false; }
     public bool Set(List<One> now)   // true when the room it needs may have changed
@@ -96,7 +96,7 @@ partial class Form1
         new Place { View = 26, Name = "Mouse", About = "DPI, polling rate and Windows' pointer settings", Icon = "\uE962" },
         new Place { View = 23, Name = "Phone Access", About = "See this PC's readings on your phone, on your home network only", Icon = "\uE8EA" },
         new Place { View = 5, Name = "Gaming", About = "Overlay, captures and reports", Icon = "\uE7FC", Group = "PERFORMANCE" },
-        new Place { View = 16, Name = "Tweaks", About = "Windows' gaming, graphics and power settings", Icon = "\uE9E9" },
+        new Place { View = 16, Name = "Graphics & Power", About = "Windows' gaming, graphics, per-app GPU and power settings", Icon = "\uE9E9" },
         new Place { View = 21, Name = "PC Checkup", About = "Finds speed this PC is losing. It only looks and changes nothing", Icon = "\uE9D5" },
         new Place { View = 9, Name = "Benchmark", About = "How fast this PC is", Icon = "\uEC4A" },
         new Place { View = 22, Name = "Stability Test", About = "Finds a core that makes mistakes at its highest clock", Icon = "\uEA18" },
@@ -131,7 +131,7 @@ partial class Form1
         string[] cap = { "CPU Temp", "CPU Power", "GPU Temp", "GPU Hot Spot", "GPU Power", "Memory Used" }; for (int i = 0; i < 6; i++) { int n = i; tiles[i] = new Tile { Caption = i == 0 ? "CPU" : i == 2 ? "GPU" : i == 1 || i == 4 ? "" : cap[i], AccessibleName = cap[i] }; tiles[i].Click += delegate { SetView(TileOpens[n]); }; side.Controls.Add(tiles[i]); }
         options.Click += delegate { ShowOptions(); }; side.Controls.Add(options); rule.BackColor = Skin.Line; slider.BackColor = Skin.Accent; side.Controls.Add(rule); side.Controls.Add(slider); slider.BringToFront(); side.Resize += delegate { LayoutSide(); };
 
-        header.Dock = DockStyle.Top; header.Height = Skin.S(50); header.BackColor = Skin.Back; pageName.AutoSize = pageAbout.AutoSize = true; pageName.Font = new Font("Segoe UI Semibold", 16f); pageName.ForeColor = Skin.Text; pageAbout.ForeColor = Skin.Muted; pageName.Location = new Point(Skin.S(7), Skin.S(11)); header.Controls.Add(pageName); header.Controls.Add(pageAbout); header.Controls.Add(rateBox); updateButton.AutoSize = true; updateButton.Visible = false; Flat(updateButton); updateButton.BackColor = Skin.Accent; updateButton.ForeColor = Skin.Back; updateButton.FlatAppearance.BorderColor = Skin.Accent; updateButton.Click += delegate { ShowUpdate(); }; header.Controls.Add(updateButton);
+        header.Dock = DockStyle.Top; header.Height = Skin.S(50); header.BackColor = Skin.Back; pageName.AutoSize = pageAbout.AutoSize = true; pageName.UseMnemonic = pageAbout.UseMnemonic = false; pageName.Font = new Font("Segoe UI Semibold", 16f); pageName.ForeColor = Skin.Text; pageAbout.ForeColor = Skin.Muted; pageName.Location = new Point(Skin.S(7), Skin.S(11)); header.Controls.Add(pageName); header.Controls.Add(pageAbout); header.Controls.Add(rateBox); updateButton.AutoSize = true; updateButton.Visible = false; Flat(updateButton); updateButton.BackColor = Skin.Accent; updateButton.ForeColor = Skin.Back; updateButton.FlatAppearance.BorderColor = Skin.Accent; updateButton.Click += delegate { ShowUpdate(); }; header.Controls.Add(updateButton);
         charge.Visible = false; charge.MouseClick += delegate(object who, MouseEventArgs hit) { if (charge.OnPhone(hit.X)) SetView(23); else { SetView(0); find.Text = "battery"; } }; header.Controls.Add(charge);
         header.Layout += delegate { pageAbout.Location = new Point(pageName.Right + Skin.S(8), Skin.S(20)); rateBox.Location = new Point(header.Width - rateBox.Width - Skin.S(12), Skin.S(12)); updateButton.Location = new Point(rateBox.Left - updateButton.Width - Skin.S(8), rateBox.Top + (rateBox.Height - updateButton.Height) / 2); int end = (updateButton.Visible ? updateButton.Left : rateBox.Left) - Skin.S(12); bool room = charge.Fit(end - pageAbout.Right - Skin.S(12) - 1); charge.Location = new Point(end - charge.Width, rateBox.Top + (rateBox.Height - charge.Height) / 2); if (charge.Visible != room) charge.Visible = room; };
         glide.Tick += delegate { double d = slideTo - slideAt; if (Math.Abs(d) < 0.6) { slideAt = slideTo; glide.Stop(); } else slideAt += d * 0.3; slider.Top = (int)Math.Round(slideAt); };

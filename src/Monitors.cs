@@ -90,6 +90,24 @@ static class Monitors
         Say(ChangeDisplaySettingsExW(null, null, IntPtr.Zero, 0, IntPtr.Zero));
     }
 
+    public static void Arrange(List<KeyValuePair<string, Point>> coords)
+    {
+        List<Monitor2> all = List(); if (all.Count == 0) return;
+        Dictionary<string, Point> map = new Dictionary<string, Point>(StringComparer.OrdinalIgnoreCase);
+        foreach (Monitor2 m in all) map[m.Path] = new Point(m.X, m.Y);
+        foreach (KeyValuePair<string, Point> kv in coords) if (map.ContainsKey(kv.Key)) map[kv.Key] = kv.Value;
+        Monitor2 main = all.FirstOrDefault(m => m.Main) ?? all[0];
+        Point shift = map[main.Path];
+        foreach (Monitor2 y in all.OrderByDescending(y => y == main))
+        {
+            Point pt = map[y.Path];
+            byte[] b = Mode(y.Gdi, -1); if (b == null) continue;
+            Put(b, 72, 0x20); Put(b, 76, pt.X - shift.X); Put(b, 80, pt.Y - shift.Y);
+            Say(ChangeDisplaySettingsExW(y.Gdi, b, IntPtr.Zero, 0x10000001u | (y == main ? 0x10u : 0u), IntPtr.Zero));
+        }
+        Say(ChangeDisplaySettingsExW(null, null, IntPtr.Zero, 0, IntPtr.Zero));
+    }
+
     // ---- scale. Windows has no public call for it, this is the one its own Settings app uses
     static readonly int[] Steps = { 100, 125, 150, 175, 200, 225, 250, 300, 350, 400, 450, 500 };
     public static int[] Scales(Monitor2 x, out int now, out int best)   // null when Windows doesn't answer

@@ -173,7 +173,7 @@ partial class Form1
     }
     void Strip()   // the batteries at the top of the window, and the phone while it's connected
     {
-        if (snap == null) return; List<BatteryStrip.One> l = snap.Hardware.Where(h => h.Type == "Battery").Take(3).Select(h => new BatteryStrip.One { Name = h.Brief, Level = h.Readings[0].Value, Charging = h.Charging, Low = Low(h, h.Readings[0]) }).ToList();
+        if (snap == null) return; List<BatteryStrip.One> l = snap.Hardware.Where(h => h.Type == "Battery").OrderByDescending(h => h.Readings[0].Value.HasValue).Select(h => new BatteryStrip.One { Name = h.Brief, Level = h.Readings[0].Value, Charging = h.Charging, Low = Low(h, h.Readings[0]) }).ToList();
         if (phones != null && phones.On) { List<PhoneRow> here = phones.Phones.Where(x => x.Live).Take(2).ToList(); l.AddRange(here.Select(x => new BatteryStrip.One { Phone = true, Name = here.Count > 1 ? x.Name : "Phone", Level = x.Level, Charging = x.Charging, Low = !x.Charging && x.Level <= (lowAt == 0 ? 10 : lowAt) })); }
         if (charge.Set(l)) header.PerformLayout();
     }
@@ -181,7 +181,7 @@ partial class Form1
     void ShowPhones()
     {
         if (view != 23) return; PhoneStatus s = phones; List<PhoneRow> l = s == null ? new List<PhoneRow>() : s.Phones; bool pairing = s != null && s.Left > 0, grew = phoneCount >= 0 && l.Count > phoneCount; phoneCount = s == null ? -1 : l.Count;
-        List<string[]> rows = l.Select(p => new[] { p.Name, p.Live ? "Connected" : "Not connected", p.Live ? "Now" : PhoneTime(p.Seen), p.Added.ToString("d"), p.Changes ? "Allowed" : "Off" }).ToList(); string now = phonePicked + "|" + string.Join("|", rows.Select(r => string.Join(",", r)));
+        List<string[]> rows = l.Select(p => new[] { p.Name, p.Live ? (p.Level.HasValue ? "Connected (" + Math.Round(p.Level.Value) + "%" + (p.Charging ? ", charging" : "") + ")" : "Connected") : "Not connected", p.Live ? "Now" : PhoneTime(p.Seen), p.Added.ToString("d"), p.Changes ? "Allowed" : "Off" }).ToList(); string now = phonePicked + "|" + string.Join("|", rows.Select(r => string.Join(",", r)));
         if (now != phoneShown) { phoneShown = now; Fill(phoneGrid, l.Select(p => p.Id).ToList(), rows, l.Select(p => !p.Live).ToList(), l.Select(p => p.Name).ToArray(), -1, phonePicked); }
         phoneSwitch.Visible = s != null; phonePair.Visible = s != null && s.On && s.Open; PhoneRow me = l.FirstOrDefault(p => p.Id == phonePicked); phoneDrop.Visible = phoneAllow.Visible = me != null; ShowUnlock(me); if (me != null) phoneAllow.Text = me.Changes ? "Stop Changes" : "Allow Changes"; phoneSwitch.Text = s != null && s.On ? "Turn Off" : "Turn On"; phonePair.Text = pairing ? "Cancel" : "Pair a Phone";
         bool get = phoneApp && !pairing; phoneGet.Visible = phoneAsked; phoneGet.Text = get ? "Hide Code" : "Get the App";   // the page of this very version, so the app and RevoScope fit together

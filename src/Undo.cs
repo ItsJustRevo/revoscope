@@ -47,6 +47,7 @@ partial class Form1
             switch (c.Kind)
             {
                 case "Tweak": if (c.Id == "hags") { Admin("Undo Changes", "--tweak hags " + (c.Old == "2" ? "on" : c.Old == "1" ? "off" : "default"), bad, done); return; } rc = Tweaks.Restore(c.Id, c.Old); break;
+                case "App Graphics": rc = AppGpu.Restore(c.Id, c.Old); if (rc == 0 && view == 16) LoadTweaks(); break;
                 case "Power Plan": rc = Plans.Use(new Guid(c.Old)); break;
                 case "Startup App": if (p.Length < 3) { rc = 87; break; } if (p[0] == "M") { Admin("Undo Changes", "--startup " + p[1] + " " + (c.Old == "on" ? "on" : "off") + " \"" + p[2] + "\"", bad, done); return; } rc = Boots.Set(false, p[1], p[2], c.Old == "on"); break;
                 case "Service": Admin("Undo Changes", "--service " + c.Old + " \"" + c.Id + "\"", bad, done); return;

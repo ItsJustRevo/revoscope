@@ -41,7 +41,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Web.Script.Serialization;
 
-[assembly: AssemblyVersion("1.43.4.0")]
+[assembly: AssemblyVersion("1.43.5.0")]
 [assembly: AssemblyTitle("RevoScope phone link")]
 [assembly: AssemblyProduct("RevoScope")]
 
@@ -271,7 +271,7 @@ class Link
             bool ok = false; try { ok = Near(((IPEndPoint)c.Client.RemoteEndPoint).Address); } catch (Exception) { }
             lock (gate) { if (ok && tcp == t && clients.Count < MaxClients) clients[c] = null; else ok = false; }
             if (!ok) { c.Close(); continue; }
-            new Thread(delegate() { try { Serve(c); } catch (Exception) { } finally { lock (gate) clients.Remove(c); c.Close(); } }) { IsBackground = true, Name = "phone" }.Start();
+            new Thread(delegate() { try { Serve(c); } catch (Exception) { } finally { lock (gate) { string who; if (clients.TryGetValue(c, out who)) { clients.Remove(c); if (who != null && !clients.Values.Contains(who)) cells.Remove(who); } } c.Close(); } }) { IsBackground = true, Name = "phone" }.Start();
         }
     }
     void Answer(UdpClient u)
@@ -312,7 +312,7 @@ class Link
                     if (op == "pair") { key = Pair(Str(q, "code"), Str(q, "name"), out id); if (key == null) { WriteLine(s, "{\"ok\":false,\"error\":\"code\"}"); return; } }
                     else if (op == "hello") { string who = Str(q, "id"); if (!store.Check(who, Str(q, "key"))) { WriteLine(s, "{\"ok\":false,\"error\":\"unknown\"}"); return; } id = who; }
                     else return;
-                    lock (gate) { if (!clients.ContainsKey(c)) return; clients[c] = id; cells.Remove(id); } Cell(id, q); late.Change(Timeout.Infinite, Timeout.Infinite); c.ReceiveTimeout = 60000;
+                    lock (gate) { if (!clients.ContainsKey(c)) return; clients[c] = id; } Cell(id, q); late.Change(Timeout.Infinite, Timeout.Infinite); c.ReceiveTimeout = 60000;
                     Dictionary<string, object> a = new Dictionary<string, object> { { "ok", true }, { "pc", Environment.MachineName }, { "version", Assembly.GetExecutingAssembly().GetName().Version.ToString(3) } }; if (key != null) { a["id"] = id; a["key"] = key; }
                     WriteLine(s, js.Serialize(a)); continue;
                 }

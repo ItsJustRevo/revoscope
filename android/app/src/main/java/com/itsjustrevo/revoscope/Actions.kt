@@ -1,5 +1,6 @@
 package com.itsjustrevo.revoscope
 
+import android.app.AlertDialog
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
@@ -95,8 +96,77 @@ class SpeedPage(a: MainActivity) : ActionPage(a, "Speed Test", "Tests the PC's i
 class CapturePage(a: MainActivity) : ActionPage(a, "Capture", "Records FPS and stutters for a part of your game, for example one match. RevoScope saves a report for each capture.") {
     private val time = a.label(44f, TEXT, true).apply { fontFeatureSettings = "tnum"; gravity = Gravity.CENTER; setPadding(0, a.dp(20), 0, 0) }
     private val hint = a.label(15f, MUTED).apply { setPadding(0, a.dp(16), 0, 0) }
-    init { body.addView(time, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)); body.addView(hint); time.visibility = View.GONE }
+    private val allowNote = a.label(13f, MUTED).apply { text = "Turn on Allow Changes for this phone on the PC to change these."; setPadding(0, a.dp(4), 0, a.dp(6)); visibility = View.GONE }
+    private var may = true
+    private var autoOn = true
+    private var minMins = 2
+    private var keepCount = 0
+    private var notifyOn = true
+
+    private fun choiceRow(label: String, onTap: () -> Unit): Pair<LinearLayout, TextView> {
+        val v = a.label(15f, ACCENT, true).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END; gravity = Gravity.END }
+        val r = a.row().apply {
+            gravity = Gravity.CENTER_VERTICAL; minimumHeight = a.dp(48); a.press(this, a.box(0, 8))
+            setOnClickListener { onTap() }
+            addView(a.label(15f, MUTED).apply { text = label })
+            addView(v, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = a.dp(16) })
+        }
+        return r to v
+    }
+
+    private val autoRow = choiceRow("Auto-Save Full Game Sessions") { if (may) sendSession("auto", if (autoOn) 0 else 1) }
+    private val minRow = choiceRow("Save After") {
+        if (!may || !autoOn) return@choiceRow
+        val vals = intArrayOf(1, 2, 5, 10)
+        val labels = arrayOf("1 Minute", "2 Minutes", "5 Minutes", "10 Minutes")
+        val picked = vals.indexOf(minMins).coerceAtLeast(0)
+        AlertDialog.Builder(a).setTitle("Save a Full Session After").setSingleChoiceItems(labels, picked) { d, i ->
+            d.dismiss()
+            if (vals[i] != minMins) sendSession("min", vals[i])
+        }.setNegativeButton("Cancel", null).show()
+    }
+    private val keepRow = choiceRow("Keep Reports") {
+        if (!may || !autoOn) return@choiceRow
+        val vals = intArrayOf(0, 10, 25, 50)
+        val labels = arrayOf("Keep All", "Last 10", "Last 25", "Last 50")
+        val picked = vals.indexOf(keepCount).coerceAtLeast(0)
+        AlertDialog.Builder(a).setTitle("Keep Full Game Sessions").setSingleChoiceItems(labels, picked) { d, i ->
+            d.dismiss()
+            if (vals[i] != keepCount) sendSession("keep", vals[i])
+        }.setNegativeButton("Cancel", null).show()
+    }
+    private val notifyRow = choiceRow("Saved Notification") { if (may && autoOn) sendSession("notify", if (notifyOn) 0 else 1) }
+
+    private val sessionCard = a.column().apply {
+        background = a.box(PANEL, 16, LINE)
+        setPadding(a.dp(16), a.dp(14), a.dp(16), a.dp(10))
+        addView(a.label(17f, TEXT, true).apply { text = "Full Game Sessions" })
+        addView(allowNote)
+        addView(autoRow.first)
+        addView(minRow.first)
+        addView(keepRow.first)
+        addView(notifyRow.first)
+        visibility = View.GONE
+    }
+
+    init {
+        body.addView(time, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        body.addView(hint)
+        body.addView(sessionCard, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = a.dp(18) })
+        time.visibility = View.GONE
+    }
+
+    private fun sendSession(key: String, value: Int) {
+        a.order(JSONObject().put("op", "test").put("do", "session").put("key", key).put("value", value))
+    }
+
+    override fun show(o: JSONObject) {
+        may = o.optBoolean("changes", true)
+        super.show(o)
+    }
+
     override fun tapped() = send(if (state?.optJSONObject("capture")?.optBoolean("on") == true) "stop" else "start", "capture")
+
     override fun draw(d: JSONObject) {
         val c = d.optJSONObject("capture"); if (c == null) { say("RevoScope on the PC is too old for this page. Update it first."); return }
         val on = c.optBoolean("on"); val can = c.optBoolean("can"); val game = d.optString("game"); val s = c.optInt("secs")
@@ -104,6 +174,26 @@ class CapturePage(a: MainActivity) : ActionPage(a, "Capture", "Records FPS and s
         note.say(if (on) "Capturing $game" else if (can) "Ready: $game" else if (game != "") "$game is running, but its frames aren't being measured yet." else "Start a game on the PC first.")
         time.say(if (on) "${s / 60}:${(s % 60).toString().padStart(2, '0')}" else "")
         hint.text = "When you stop, the report appears under More > Game Reports, after a few seconds."
+
+        if (!c.has("auto")) { sessionCard.visibility = View.GONE; return }
+        sessionCard.visibility = View.VISIBLE
+        autoOn = c.optBoolean("auto", true)
+        minMins = c.optInt("min", 2)
+        keepCount = c.optInt("keep", 0)
+        notifyOn = c.optBoolean("notify", true)
+
+        allowNote.visibility = if (may) View.GONE else View.VISIBLE
+        autoRow.second.text = if (autoOn) "On" else "Off"
+        minRow.second.text = if (minMins == 1) "1 Minute" else "$minMins Minutes"
+        keepRow.second.text = if (keepCount == 0) "Keep All" else "Last $keepCount"
+        notifyRow.second.text = if (notifyOn) "On" else "Off"
+
+        autoRow.first.isEnabled = may; autoRow.first.alpha = if (may) 1f else 0.55f
+        val subOn = may && autoOn
+        for (row in listOf(minRow.first, keepRow.first, notifyRow.first)) {
+            row.isEnabled = subOn
+            row.alpha = if (subOn) 1f else 0.5f
+        }
     }
 }
 

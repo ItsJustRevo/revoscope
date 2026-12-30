@@ -50,6 +50,17 @@ partial class Form1
         if (w[0] == "page" && w.Length == 2) return new JavaScriptSerializer { MaxJsonLength = 1 << 20 }.Serialize(PhonePage(w[1]));
         if (ask == "stop capture") { if (Capturing) StopCapture(); }
         else if (ask == "start capture") { if (Capturing) { } else if (session == null || session.Rec.Count == 0) said = session == null ? "Start a game on the PC first." : "The game's frames aren't being measured yet. Try again in a few seconds."; else ToggleCapture(); }
+        else if (w[0] == "session" && w.Length == 3)
+        {
+            int val;
+            if (int.TryParse(w[2], out val))
+            {
+                if (w[1] == "auto" && (val == 0 || val == 1)) SetAutoSession(val == 1);
+                else if (w[1] == "min" && SessionMins.Contains(val)) SetSessionMin(val);
+                else if (w[1] == "keep" && SessionKeeps.Contains(val)) SetSessionKeep(val);
+                else if (w[1] == "notify" && (val == 0 || val == 1)) SetSessionNotify(val == 1);
+            }
+        }
         else if (w[0] == "stop") { if (speed.Running) speed.Stop(); if (firm.Running) firm.Stop("Stopped from the phone."); if (bench.Running) bench.Stop(); }
         else if (w[0] == "start" && w.Length > 1)
         {
@@ -146,7 +157,7 @@ partial class Form1
         List<SpeedResult> past = netView.Past.ToList(); past.Reverse(); if (run == "speed") note = speed.Phase; SpeedResult done = past.FirstOrDefault(); add("speed", run == "speed" || done == null ? "" : "Download " + done.Down.ToString("0") + " Mbps, upload " + done.Up.ToString("0") + " Mbps, ping " + done.Ping.ToString("0") + " ms");
         Func<double, object> num = v => double.IsNaN(v) || double.IsInfinity(v) ? null : (object)Math.Round(v, 1);
         Dictionary<string, object> net2 = new Dictionary<string, object> { { "live", num(speed.Live) }, { "error", run == "speed" ? "" : speed.Error }, { "past", past.Take(15).Select(x => new Dictionary<string, object> { { "when", x.When.ToString("g") }, { "down", num(x.Down) }, { "up", num(x.Up) }, { "ping", num(x.Ping) }, { "added", num(x.Added) }, { "grade", x.Grade }, { "mb", num(x.MB) }, { "server", x.Server } }).ToArray() } };
-        Dictionary<string, object> cap = new Dictionary<string, object> { { "on", Capturing }, { "can", session != null && session.Rec.Count > 0 }, { "secs", Capturing && session != null ? Math.Max(0, (int)((session.Rec.Now - captureFrom) / 1000)) : 0 } };
+        Dictionary<string, object> cap = new Dictionary<string, object> { { "on", Capturing }, { "can", session != null && session.Rec.Count > 0 }, { "secs", Capturing && session != null ? Math.Max(0, (int)((session.Rec.Now - captureFrom) / 1000)) : 0 }, { "auto", Setting("AutoSession", 1) == 1 }, { "min", Setting("SessionMinMins", 2) }, { "keep", Setting("SessionKeep", 0) }, { "notify", Setting("SessionNotify", 1) == 1 } };
         return new Dictionary<string, object> { { "speed", net2 }, { "capture", cap }, { "run", run }, { "note", note }, { "part", part }, { "said", said }, { "game", game == null ? "" : game.Name }, { "cores", Chip == null ? 0 : Chip.Cores.Count }, { "tests", tests } };
     }
 }

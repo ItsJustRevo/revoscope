@@ -32,17 +32,23 @@ class KeysDialog : Form
     readonly Button[] keys = { new Button(), new Button() }; readonly Label note = new Label(); readonly int[] now; int waiting = -1; public Action<int, int> Changed;
     static readonly string[] What = { "Start or Stop a Capture", "Hide or Show the Overlay" };
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int a, ref int v, int n);
-    public KeysDialog(int capture, int overlay, Pick limit, CheckBox sound)
+    public KeysDialog(int capture, int overlay, Pick limit, CheckBox sound, CheckBox autoSess, Pick minSess, Pick keepSess, CheckBox notifySess)
     {
-        now = new[] { capture, overlay }; Text = "Hotkeys and Captures"; FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = MinimizeBox = ShowInTaskbar = false; StartPosition = FormStartPosition.CenterParent; BackColor = Skin.Back; ForeColor = Skin.Text; Font = new Font("Segoe UI", 9.5f); ClientSize = new Size(Skin.S(470), Skin.S(262)); KeyPreview = true;
+        now = new[] { capture, overlay }; Text = "Hotkeys and Captures"; FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = MinimizeBox = ShowInTaskbar = false; StartPosition = FormStartPosition.CenterParent; BackColor = Skin.Back; ForeColor = Skin.Text; Font = new Font("Segoe UI", 9.5f); ClientSize = new Size(Skin.S(470), Skin.S(418)); KeyPreview = true;
         for (int i = 0; i < 2; i++)
         {
             int n = i; Controls.Add(new Label { Text = What[i], Location = new Point(Skin.S(18), Skin.S(24 + i * 42)), AutoSize = true }); Button b = keys[i]; b.Location = new Point(Skin.S(230), Skin.S(17 + i * 42)); b.Size = new Size(Skin.S(220), Skin.S(32)); b.FlatStyle = FlatStyle.Flat; b.FlatAppearance.BorderColor = Skin.Line; b.BackColor = Skin.Panel; b.AccessibleName = What[i]; b.Text = HotKey.Name(now[i]); b.Click += delegate { Wait(n); }; Controls.Add(b);
         }
         Controls.Add(new Label { Text = "Stop a Capture Automatically After", Location = new Point(Skin.S(18), Skin.S(112)), AutoSize = true }); limit.Location = new Point(Skin.S(230), Skin.S(104)); Controls.Add(limit); sound.Location = new Point(Skin.S(20), Skin.S(148)); Controls.Add(sound);
-        note.Location = new Point(Skin.S(18), Skin.S(178)); note.Size = new Size(Skin.S(434), Skin.S(40)); note.ForeColor = Skin.Muted; note.Text = "Click a key to change it. The key you pick won't reach your games."; Controls.Add(note);
-        Button done = new Button { Text = "Done", Location = new Point(Skin.S(360), Skin.S(220)), Size = new Size(Skin.S(90), Skin.S(30)), FlatStyle = FlatStyle.Flat, BackColor = Skin.Panel }; done.FlatAppearance.BorderColor = Skin.Accent; done.Click += delegate { Close(); }; Controls.Add(done);
-        FormClosing += delegate { Controls.Remove(limit); Controls.Remove(sound); };   // reused the next time
+        Controls.Add(new Panel { Location = new Point(Skin.S(18), Skin.S(180)), Size = new Size(Skin.S(434), 1), BackColor = Skin.Line });
+        Controls.Add(new Label { Text = "Full Game Sessions", Location = new Point(Skin.S(18), Skin.S(190)), AutoSize = true, ForeColor = Skin.Muted });
+        autoSess.Location = new Point(Skin.S(20), Skin.S(214)); Controls.Add(autoSess);
+        Controls.Add(new Label { Text = "Save a Full Session After", Location = new Point(Skin.S(18), Skin.S(250)), AutoSize = true }); minSess.Location = new Point(Skin.S(230), Skin.S(242)); Controls.Add(minSess);
+        Controls.Add(new Label { Text = "Keep Full Game Sessions", Location = new Point(Skin.S(18), Skin.S(290)), AutoSize = true }); keepSess.Location = new Point(Skin.S(230), Skin.S(282)); Controls.Add(keepSess);
+        notifySess.Location = new Point(Skin.S(20), Skin.S(322)); Controls.Add(notifySess);
+        note.Location = new Point(Skin.S(18), Skin.S(350)); note.Size = new Size(Skin.S(434), Skin.S(28)); note.ForeColor = Skin.Muted; note.Text = "Click a key to change it. The key you pick won't reach your games."; Controls.Add(note);
+        Button done = new Button { Text = "Done", Location = new Point(Skin.S(360), Skin.S(378)), Size = new Size(Skin.S(90), Skin.S(30)), FlatStyle = FlatStyle.Flat, BackColor = Skin.Panel }; done.FlatAppearance.BorderColor = Skin.Accent; done.Click += delegate { Close(); }; Controls.Add(done);
+        FormClosing += delegate { Controls.Remove(limit); Controls.Remove(sound); Controls.Remove(autoSess); Controls.Remove(minSess); Controls.Remove(keepSess); Controls.Remove(notifySess); };   // reused the next time
     }
     protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); int dark = 1; DwmSetWindowAttribute(Handle, 20, ref dark, 4); }
     public string Try(int n, Keys k) { Wait(n); Message m = new Message(); ProcessCmdKey(ref m, k); return note.Text; }   // test mode
@@ -65,9 +71,9 @@ class KeysDialog : Form
 partial class Form1
 {
     class Cut { public long[] Counts; public string Path, Exe; public bool Over; public Recording From; public double A, B; public DateTime Asked = DateTime.Now; public string Base; }
-    readonly Button captureButton = new Button(), keysButton = new Button(), saveCut = new Button(), zoomCut = new Button(), openCsv = new Button(), delReport = new Button(); readonly Pick limitBox = new Pick(); readonly CheckBox soundBox = new CheckBox();
-    readonly CaptureView cutView = new CaptureView(); readonly List<Cut> cuts = new List<Cut>(); double captureFrom = double.NaN; int captureKey, overlayKey; readonly HashSet<string> taken = new HashSet<string>(); bool filling;
-    static readonly int[] Limits = { 0, 30, 60, 120, 300, 600 }; const string Tail = " - capture ";
+    readonly Button captureButton = new Button(), keysButton = new Button(), saveCut = new Button(), zoomCut = new Button(), openCsv = new Button(), delReport = new Button(); readonly Pick limitBox = new Pick(), sessionMinBox = new Pick(), sessionKeepBox = new Pick(); readonly CheckBox soundBox = new CheckBox(), autoSessionBox = new CheckBox(), sessionNotifyBox = new CheckBox();
+    readonly CaptureView cutView = new CaptureView(); readonly List<Cut> cuts = new List<Cut>(); double captureFrom = double.NaN; int captureKey, overlayKey; readonly HashSet<string> taken = new HashSet<string>(); bool filling, sessionSync;
+    static readonly int[] Limits = { 0, 30, 60, 120, 300, 600 }, SessionMins = { 1, 2, 5, 10 }, SessionKeeps = { 0, 10, 25, 50 }; const string Tail = " - capture ";
 
     void BuildCaptures(Panel pad)
     {
@@ -76,6 +82,11 @@ partial class Form1
         captureButton.Click += delegate { ToggleCapture(); }; keysButton.Click += delegate { EditKeys(); };
         Drop(limitBox, "Stop a capture by itself after", new[] { "Never", "30 Seconds", "1 Minute", "2 Minutes", "5 Minutes", "10 Minutes" }, Skin.S(220)); limitBox.SelectedIndex = Math.Max(0, Array.IndexOf(Limits, Setting("CaptureLimit", 0))); limitBox.SelectedIndexChanged += delegate { if (TestMode == 0) Remember("CaptureLimit", Limits[limitBox.SelectedIndex]); };
         soundBox.Text = "Play a Sound When a Capture Starts and Stops"; soundBox.AutoSize = true; soundBox.Checked = Setting("CaptureSound", 1) == 1; soundBox.CheckedChanged += delegate { if (TestMode == 0) Remember("CaptureSound", soundBox.Checked ? 1 : 0); };
+        autoSessionBox.Text = "Auto-Save Full Game Sessions"; autoSessionBox.AutoSize = true; autoSessionBox.Checked = Setting("AutoSession", 1) == 1; autoSessionBox.CheckedChanged += delegate { if (!sessionSync) SetAutoSession(autoSessionBox.Checked); };
+        Drop(sessionMinBox, "Save a full game session after", new[] { "1 Minute", "2 Minutes", "5 Minutes", "10 Minutes" }, Skin.S(220)); sessionMinBox.SelectedIndex = Math.Max(0, Array.IndexOf(SessionMins, Setting("SessionMinMins", 2))); sessionMinBox.SelectedIndexChanged += delegate { if (!sessionSync && sessionMinBox.SelectedIndex >= 0) SetSessionMin(SessionMins[sessionMinBox.SelectedIndex]); };
+        Drop(sessionKeepBox, "Keep full game sessions", new[] { "Keep All", "Last 10", "Last 25", "Last 50" }, Skin.S(220)); sessionKeepBox.SelectedIndex = Math.Max(0, Array.IndexOf(SessionKeeps, Setting("SessionKeep", 0))); sessionKeepBox.SelectedIndexChanged += delegate { if (!sessionSync && sessionKeepBox.SelectedIndex >= 0) SetSessionKeep(SessionKeeps[sessionKeepBox.SelectedIndex]); };
+        sessionNotifyBox.Text = "Notify When a Game Session Is Saved"; sessionNotifyBox.AutoSize = true; sessionNotifyBox.Checked = Setting("SessionNotify", 1) == 1; sessionNotifyBox.CheckedChanged += delegate { if (!sessionSync) SetSessionNotify(sessionNotifyBox.Checked); };
+        SyncSessionControls();
         FlowLayoutPanel row = new FlowLayoutPanel { Dock = DockStyle.Top, Height = Skin.S(40), WrapContents = false }; row.Controls.AddRange(new Control[] { saveCut, zoomCut, delReport, openCsv }); ElementHost host = new ElementHost { Dock = DockStyle.Top, Height = Skin.S(280), BackColor = Skin.Back, AccessibleName = "Frame rate and frame times of the selected report", Child = cutView }; cutHost = host;
         pad.Controls.Add(host); pad.Controls.Add(row); BuildGlance(pad); cutView.Picked += delegate { CutButtons(); }; saveCut.Click += delegate { string s = list.SelectedItem as string; if (cutView.Has && s != null) Write(new Cut { From = cutView.R, A = cutView.A, B = cutView.B, Base = Root(s) }, true); };
         zoomCut.Click += delegate { cutView.Zoom(); CutButtons(); }; delReport.Click += delegate { DeleteReports(); }; list.KeyDown += delegate(object o, KeyEventArgs e) { if (e.KeyCode == Keys.Delete) DeleteReports(); };
@@ -114,13 +125,47 @@ partial class Form1
         bool ok = Bin.Send(s.SelectMany(x => new[] { ".txt", ".csv", ".frames" }.Select(e => Path.Combine(Session.Folder, x + e)))); int at = list.SelectedIndex; list.ClearSelected(); ShowSessions(null); if (list.Items.Count > 0) { list.ClearSelected(); list.SelectedIndex = Math.Min(Math.Max(0, at), list.Items.Count - 1); } if (!ok) report.Text = "Some files couldn't be deleted. They may be open in another program.";
     }
 
+    void SyncSessionControls() { bool on = autoSessionBox.Checked; sessionMinBox.Enabled = sessionKeepBox.Enabled = sessionNotifyBox.Enabled = on; }
+    void SetAutoSession(bool on)
+    {
+        sessionSync = true; try { autoSessionBox.Checked = on; SyncSessionControls(); } finally { sessionSync = false; }
+        if (TestMode == 0) Remember("AutoSession", on ? 1 : 0);
+        if (list.Items.Count == 0 && view == 5) ShowSessions(null);
+    }
+    void SetSessionMin(int mins)
+    {
+        int i = Array.IndexOf(SessionMins, mins); if (i < 0) return;
+        sessionSync = true; try { sessionMinBox.SelectedIndex = i; } finally { sessionSync = false; }
+        if (TestMode == 0) Remember("SessionMinMins", mins);
+        if (list.Items.Count == 0 && view == 5) ShowSessions(null);
+    }
+    void SetSessionKeep(int keep)
+    {
+        int i = Array.IndexOf(SessionKeeps, keep); if (i < 0) return;
+        sessionSync = true; try { sessionKeepBox.SelectedIndex = i; } finally { sessionSync = false; }
+        if (TestMode == 0) Remember("SessionKeep", keep);
+    }
+    void SetSessionNotify(bool on)
+    {
+        sessionSync = true; try { sessionNotifyBox.Checked = on; } finally { sessionSync = false; }
+        if (TestMode == 0) Remember("SessionNotify", on ? 1 : 0);
+    }
+    void PruneSessions()
+    {
+        if (TestMode != 0) return;
+        int keep = Setting("SessionKeep", 0); if (keep <= 0 || !Directory.Exists(Session.Folder)) return;
+        string[] drop = Directory.GetFiles(Session.Folder, "*.txt").Select(Path.GetFileNameWithoutExtension).Where(x => Nth(x) == 0).OrderByDescending(x => Root(x)).Skip(keep).ToArray();
+        if (drop.Length == 0) return;
+        Bin.Send(drop.SelectMany(x => new[] { ".txt", ".csv", ".frames" }.Select(e => Path.Combine(Session.Folder, x + e))));
+    }
+
     // ---- hotkeys
     void SetKeys() { if (TestMode != 0) return; HotKey.Set(Handle, 1, overlayKey); HotKey.Set(Handle, 3, soundKey); if (!HotKey.Set(Handle, 2, captureKey) && !keyTold) { keyTold = true; tray.ShowBalloonTip(8000, "Capture hotkey not available", HotKey.Name(captureKey) + " is used by another program. Pick a different one under Gaming, Hotkeys.", ToolTipIcon.Warning); } }
     bool keyTold;
     void EditKeys()
     {
         HotKey.Clear(Handle, 1); HotKey.Clear(Handle, 2); HotKey.Clear(Handle, 3);
-        using (KeysDialog d = new KeysDialog(captureKey, overlayKey, limitBox, soundBox)) { d.Changed = (n, v) => { if (n == 0) { captureKey = v; Remember("KeyCapture", v); } else { overlayKey = v; Remember("KeyOverlay", v); } }; d.ShowDialog(this); } keyTold = false; SetKeys(); if (list.Items.Count == 0) ShowSessions(null);
+        using (KeysDialog d = new KeysDialog(captureKey, overlayKey, limitBox, soundBox, autoSessionBox, sessionMinBox, sessionKeepBox, sessionNotifyBox)) { d.Changed = (n, v) => { if (n == 0) { captureKey = v; Remember("KeyCapture", v); } else { overlayKey = v; Remember("KeyOverlay", v); } }; d.ShowDialog(this); } keyTold = false; SetKeys(); if (list.Items.Count == 0) ShowSessions(null);
     }
 
     // ---- capturing
@@ -173,7 +218,7 @@ partial class Form1
         {
             StringBuilder o = new StringBuilder(); saveCut.PerformClick(); o.AppendLine("after saving a selection: " + string.Join(" | ", list.Items.Cast<string>()) + "; selected " + list.SelectedItem); list.ClearSelected(); for (int i = 1; i < list.Items.Count; i++) list.SetSelected(i, true); o.AppendLine(report.Text);
             Remove(new[] { (string)list.Items[2] }); o.AppendLine("after deleting capture 2: " + string.Join(" | ", list.Items.Cast<string>()) + "; files " + Directory.GetFiles(Session.Folder).Length);
-            KeysDialog d = new KeysDialog(captureKey, overlayKey, limitBox, soundBox); d.Changed = (n, v) => o.AppendLine("changed " + n + " to " + HotKey.Name(v)); d.Show(); foreach (Keys k in new[] { Keys.G, Keys.F10 | Keys.Control | Keys.Shift, Keys.Tab | Keys.Alt, Keys.F8, Keys.Delete, Keys.K | Keys.Control | Keys.Alt }) o.AppendLine(k + ": " + d.Try(0, k));
+            KeysDialog d = new KeysDialog(captureKey, overlayKey, limitBox, soundBox, autoSessionBox, sessionMinBox, sessionKeepBox, sessionNotifyBox); d.Changed = (n, v) => o.AppendLine("changed " + n + " to " + HotKey.Name(v)); d.Show(); foreach (Keys k in new[] { Keys.G, Keys.F10 | Keys.Control | Keys.Shift, Keys.Tab | Keys.Alt, Keys.F8, Keys.Delete, Keys.K | Keys.Control | Keys.Alt }) o.AppendLine(k + ": " + d.Try(0, k));
             using (Bitmap b = new Bitmap(d.Width, d.Height)) { d.DrawToBitmap(b, new Rectangle(Point.Empty, b.Size)); b.Save(Path.Combine(Session.Folder, "keys.png")); } d.Close(); File.WriteAllText(Path.Combine(Session.Folder, "test.log"), o.ToString());
         });
     }

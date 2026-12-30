@@ -41,7 +41,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Web.Script.Serialization;
 
-[assembly: AssemblyVersion("1.46.0.0")]
+[assembly: AssemblyVersion("1.46.1.0")]
 [assembly: AssemblyTitle("RevoScope phone link")]
 [assembly: AssemblyProduct("RevoScope")]
 
@@ -354,7 +354,22 @@ class Link
                 }
                 else if (op == "history") { object m; int mins = q.TryGetValue("mins", out m) && m is int ? (int)m : 60; WriteLine(s, past.Get(Str(q, "id"), Math.Max(1, Math.Min(360, mins)))); }
                 else if (op == "alerts") WriteLine(s, Alerts(q, id, cpu, gpu));
-                else if (op == "test") WriteLine(s, Test(Str(q, "do"), Str(q, "test"), q.ContainsKey("secs") ? q["secs"] as int? : null));
+                else if (op == "test")
+                {
+                    Phone me = store.Get(id); bool may = me != null && me.Changes; string what = Str(q, "do");
+                    if (what == "session")
+                    {
+                        string key = Str(q, "key") ?? ""; object v; int n = q.TryGetValue("value", out v) && v is int ? (int)v : -1;
+                        bool valid = ((key == "auto" || key == "notify") && (n == 0 || n == 1)) || (key == "min" && (n == 1 || n == 2 || n == 5 || n == 10)) || (key == "keep" && (n == 0 || n == 10 || n == 25 || n == 50));
+                        if (!valid) WriteLine(s, "{\"ok\":false,\"error\":\"session\"}"); else if (!may) WriteLine(s, "{\"ok\":false,\"error\":\"off\"}");
+                        else { string r = Window("session " + key + " " + n, 1500); WriteLine(s, r.StartsWith("{\"ok\":true") ? "{\"ok\":true,\"changes\":true" + r.Substring(10) : r); }
+                    }
+                    else
+                    {
+                        string r = Test(what, Str(q, "test"), q.ContainsKey("secs") ? q["secs"] as int? : null);
+                        WriteLine(s, r.StartsWith("{\"ok\":true") ? "{\"ok\":true,\"changes\":" + (may ? "true" : "false") + r.Substring(10) : r);
+                    }
+                }
                 else WriteLine(s, "{\"ok\":false,\"error\":\"op\"}");
             }
         }

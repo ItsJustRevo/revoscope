@@ -19,7 +19,7 @@ using System.Windows.Forms;
 using System.Windows.Forms.Integration;
 using Microsoft.Win32;
 
-[assembly: AssemblyVersion("1.46.0.0")]
+[assembly: AssemblyVersion("1.46.1.0")]
 [assembly: AssemblyTitle("RevoScope")]
 [assembly: AssemblyProduct("RevoScope")]
 
@@ -367,6 +367,7 @@ partial class Form1 : Form
         LowMenu();
         Option("Pause Animations While You Play", still, true, delegate { still = !still; Remember("Still", still ? 1 : 0); });
         Option("Show Which Apps Use Each Core", coreOn, true, delegate { coreOn = !coreOn; Remember("Cores", coreOn ? 1 : 0); if (!coreOn) TakeCores(null); if (cpuView != null) cpuView.Update(); });
+        Option("Auto-Save Full Game Sessions", Setting("AutoSession", 1) == 1, true, delegate { SetAutoSession(Setting("AutoSession", 1) != 1); });
         optionMenu.Items.Add(new ToolStripSeparator());
         Option("Check for Updates Automatically", Setting("CheckUpdates", 1) == 1, true, delegate { Remember("CheckUpdates", 1 - Setting("CheckUpdates", 1)); if (Setting("CheckUpdates", 1) == 1) LookForUpdate(false); });
         Option(newer != null ? "Update to " + newer.V : "Check for Updates Now (You Have " + Updates.Mine + ")", false, true, delegate { if (newer != null) ShowUpdate(); else LookForUpdate(true); });

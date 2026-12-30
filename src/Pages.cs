@@ -160,11 +160,13 @@ partial class Form1
 
     void SaveSession()
     {
-        Session s = finished; finished = null; if (s == null || ((s.End - s.Game.Start).TotalMinutes < 2 && TestMode == 0)) return;
+        Session s = finished; finished = null; if (s == null) return;
+        if (TestMode == 0 && Setting("AutoSession", 1) != 1) return;
+        int minMins = Math.Max(1, Setting("SessionMinMins", 2)); if ((s.End - s.Game.Start).TotalMinutes < minMins && TestMode == 0) return;
         try
         {
-            string f = s.Save(), cpu = s.Peak("CPU temp"), gpu = s.Peak("GPU hot spot"); if (view == 5) ShowSessions(Path.GetFileNameWithoutExtension(f));
-            if (!closing && TestMode == 0) tray.ShowBalloonTip(8000, s.Game.Name + " session saved", (s.Last != null && s.Last.SFps.HasValue ? "Average " + s.Last.SFps.Value.ToString("0") + " FPS. " : "") + "Highest temps: CPU " + cpu + ", GPU hot spot " + gpu + ".", ToolTipIcon.Info);
+            string f = s.Save(), cpu = s.Peak("CPU temp"), gpu = s.Peak("GPU hot spot"); PruneSessions(); if (view == 5) ShowSessions(Path.GetFileNameWithoutExtension(f));
+            if (!closing && TestMode == 0 && Setting("SessionNotify", 1) == 1) tray.ShowBalloonTip(8000, s.Game.Name + " session saved", (s.Last != null && s.Last.SFps.HasValue ? "Average " + s.Last.SFps.Value.ToString("0") + " FPS. " : "") + "Highest temps: CPU " + cpu + ", GPU hot spot " + gpu + ".", ToolTipIcon.Info);
         }
         catch (Exception e) { report.Text = "The session couldn't be saved: " + e.Message; }
     }
@@ -173,7 +175,9 @@ partial class Form1
     {
         string[] f = Directory.Exists(Session.Folder) ? Directory.GetFiles(Session.Folder, "*.txt").Select(Path.GetFileNameWithoutExtension).OrderByDescending(x => Root(x)).ThenBy(x => Nth(x)).ToArray() : new string[0];
         string keep = pick ?? list.SelectedItem as string; filling = true; list.BeginUpdate(); list.Items.Clear(); list.Items.AddRange(f); list.EndUpdate(); filling = false;
-        if (f.Length == 0) { cutView.Show(null); CutButtons(); report.Text = "No sessions yet.\r\n\r\nPlay a game for at least 2 minutes with this app open or in the tray.\r\nA report appears here about 25 seconds after you quit.\r\n\r\nTo measure only a match, press " + HotKey.Name(captureKey) + " when it starts and again when it ends.\r\nEach capture gets its own report. You can also cut one out of the graph afterwards.\r\n\r\nTurn the in-game overlay on with the menu above.\r\n" + HotKey.Name(overlayKey) + " hides or shows it while you play.\r\nTo move it, click Preview and Move, then drag it anywhere. Pull an edge or corner to resize it, double-click for the normal size."; return; }
+        int minMins = Math.Max(1, Setting("SessionMinMins", 2)); string minWord = minMins == 1 ? "1 minute" : minMins + " minutes";
+        string autoLine = Setting("AutoSession", 1) != 1 ? "Automatic full-game session reports are turned off (turn them back on under Gaming, Hotkeys, or Settings)." : "Play a game for at least " + minWord + " with this app open or in the tray.\r\nA report appears here about 25 seconds after you quit.";
+        if (f.Length == 0) { cutView.Show(null); CutButtons(); report.Text = "No sessions yet.\r\n\r\n" + autoLine + "\r\n\r\nTo measure only a match, press " + HotKey.Name(captureKey) + " when it starts and again when it ends.\r\nEach capture gets its own report. You can also cut one out of the graph afterwards.\r\n\r\nTurn the in-game overlay on with the menu above.\r\n" + HotKey.Name(overlayKey) + " hides or shows it while you play.\r\nTo move it, click Preview and Move, then drag it anywhere. Pull an edge or corner to resize it, double-click for the normal size."; return; }
         list.SelectedItem = keep != null && f.Contains(keep) ? keep : f[0];
     }
 

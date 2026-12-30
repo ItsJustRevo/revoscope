@@ -205,6 +205,12 @@ class ListPage(a: MainActivity, title: String, name: String, private val groups:
     private fun tap(x: Item) {
         val b = android.app.AlertDialog.Builder(a).setTitle(x.name).setMessage(x.more).setPositiveButton("Close", null)
         if (x.act != "") b.setNeutralButton(x.label) { _, _ -> a.change(x.act, x.key, if (x.act == "power") "${x.name} the PC?" else "${x.label}: ${x.name}?") { ok -> if (ok) { ask = page(source); a.reask() } } }
+        else if (source == "reports" && x.more.isNotEmpty()) b.setNeutralButton("Share") { _, _ ->
+            val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(android.content.Intent.EXTRA_SUBJECT, x.name)
+                .putExtra(android.content.Intent.EXTRA_TEXT, x.name + "\n\n" + x.more)
+            a.startActivity(android.content.Intent.createChooser(send, "Share report"))
+        }
         b.show()
     }
 

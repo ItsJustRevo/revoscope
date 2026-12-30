@@ -95,11 +95,33 @@ class Recording
         return "The game was drawn through the Windows desktop (Composed), which can add response time." + (!overlay ? "" : " The overlay on the game screen can cause this. " + (System.Windows.Forms.Screen.AllScreens.Length > 1 ? "Overlay - Other Screen avoids it." : "Hiding the overlay while you play avoids it."));
     }
 
+    public static List<string> Diagnose(double cpuTempMax, double gpuTempMax, double hotSpotMax, double gpuMemTempMax, double vramMax, double vramTotal, double ramMax, double stuttersPerMin, string displayPath, bool overlay)
+    {
+        List<string> w = new List<string>();
+        if (!double.IsNaN(cpuTempMax) && cpuTempMax >= 95) w.Add("CPU hit " + cpuTempMax.ToString("0") + " \u00B0C \u2014 possible thermal throttling.");
+        if (!double.IsNaN(gpuTempMax) && gpuTempMax >= 88) w.Add("GPU hit " + gpuTempMax.ToString("0") + " \u00B0C \u2014 possible thermal throttling.");
+        if (!double.IsNaN(hotSpotMax) && hotSpotMax >= 105) w.Add("GPU hot spot hit " + hotSpotMax.ToString("0") + " \u00B0C \u2014 near thermal limit.");
+        if (!double.IsNaN(gpuMemTempMax) && gpuMemTempMax >= 100) w.Add("GPU memory hit " + gpuMemTempMax.ToString("0") + " \u00B0C \u2014 high memory temperature.");
+        if (vramTotal > 0 && !double.IsNaN(vramMax) && vramMax >= vramTotal * 0.92) w.Add("VRAM peaked at " + (vramMax * 100.0 / vramTotal).ToString("0") + "% \u2014 near capacity, which can cause texture-streaming stutters.");
+        if (!double.IsNaN(ramMax) && ramMax >= 92) w.Add("RAM peaked at " + ramMax.ToString("0") + "% \u2014 memory pressure or paging stutters likely.");
+        if (stuttersPerMin >= 4 && !string.IsNullOrEmpty(displayPath) && displayPath.StartsWith("Composed")) w.Add("Frequent stutters (" + stuttersPerMin.ToString("0.#") + "/min) while drawn through Windows desktop (Composed)" + (overlay ? " with the overlay on this screen." : "."));
+        return w;
+    }
+    static double MaxOf(IEnumerable<float> col) { float[] v = col.ToArray(); return v.Length == 0 ? double.NaN : (double)v.Max(); }
+
     public string Text(string title)
     {
         StringBuilder b = new StringBuilder(); b.AppendLine(Name); b.AppendLine(title + ", " + Start.ToString("d MMM yyyy, h:mm:ss tt") + " (" + Span(Length) + ")"); b.AppendLine(); b.AppendLine("PERFORMANCE (this capture only)"); Figures f = Work(0, Length);
         if (f == null) b.AppendLine("  No frame data."); else { string[] c = Cells(f); for (int i = 0; i < c.Length; i++) b.AppendLine(("  " + Titles[i]).PadRight(28) + c[i]); if (Route.Length > 0) b.AppendLine("  Display path".PadRight(28) + Route); }
-        b.AppendLine(); b.AppendLine("HARDWARE".PadRight(28) + "Average".PadRight(16) + "Highest"); foreach (int i in Order) { float[] v = Column(i).ToArray(); if (v.Length > 0) b.AppendLine(("  " + Sensors[i]).PadRight(28) + Hub.Format(Kinds[i], v.Average(x => (double)x)).PadRight(16) + Hub.Format(Kinds[i], v.Max())); }
+        bool anyHw = false; b.AppendLine(); b.AppendLine("HARDWARE".PadRight(28) + "Average".PadRight(16) + "Highest"); foreach (int i in Order) { float[] v = Column(i).ToArray(); if (v.Length > 0) { anyHw = true; b.AppendLine(("  " + Sensors[i]).PadRight(28) + Hub.Format(Kinds[i], v.Average(x => (double)x)).PadRight(16) + Hub.Format(Kinds[i], v.Max())); } }
+        if (anyHw)
+        {
+            double mins = Math.Max(0.1, Length / 60000.0);
+            List<string> diag = Diagnose(MaxOf(Column(0)), MaxOf(Column(3)), MaxOf(Column(4)), MaxOf(Column(5)), MaxOf(Column(9)), Video, MaxOf(Column(10)), f == null ? 0 : f.Stutters / mins, Route, Overlay);
+            b.AppendLine(); b.AppendLine("DIAGNOSIS");
+            if (diag.Count == 0) b.AppendLine("  No thermal throttling or memory pressure warnings detected.");
+            else foreach (string x in diag) b.AppendLine("  - " + x);
+        }
         string why = Hitch.Report(this, f == null ? -1 : f.Stutters); if (why.Length > 0) { b.AppendLine(); b.Append(why); }
         if (Places.Count > 0) { b.AppendLine(); b.AppendLine("WHERE THE GAME RAN"); foreach (string x in Places) b.AppendLine(x); }
         if (Lost > 0) { b.AppendLine(); b.AppendLine("  " + Lost + " frames weren't recorded because the PC was too busy."); } string note = PathNote(Route, Overlay); float[] clock = Column(11).ToArray(); string slow = clock.Length == 0 ? null : BoostNote(clock.Max(), Mean(2), clock.Length); if (note != null || Held != null || slow != null) { b.AppendLine(); b.AppendLine("NOTES"); if (note != null) b.AppendLine("  " + note); if (Held != null) b.AppendLine("  " + Held); if (slow != null) b.AppendLine("  " + slow); } return b.ToString();

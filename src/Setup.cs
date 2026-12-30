@@ -13,13 +13,13 @@ using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-[assembly: AssemblyVersion("1.46.1.0")]
+[assembly: AssemblyVersion("1.47.0.0")]
 [assembly: AssemblyTitle("RevoScope Setup")]
 [assembly: AssemblyProduct("RevoScope")]
 
 static class Core
 {
-    public const string Version = "1.46.1", Svc = "PCSensorHub", App = "RevoScope", OldApp = "PC Sensor Hub";   // the name before 1.15. The service, registry and pipe ids keep the old name so upgrades and the Claude connector go on working.
+    public const string Version = "1.47.0", Svc = "PCSensorHub", App = "RevoScope", OldApp = "PC Sensor Hub";   // the name before 1.15. The service, registry and pipe ids keep the old name so upgrades and the Claude connector go on working.
     const string Arp = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\PCSensorHub", Own = @"SOFTWARE\PCSensorHub";
     public static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "RevoScope"), OldDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "PCSensorHub");
     static readonly string SvcExe = Path.Combine(Dir, "RevoScope.Service.exe"), OldWindow = Path.Combine(OldDir, OldApp + ".exe");

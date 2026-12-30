@@ -19,12 +19,12 @@ partial class Form1
 
 
     readonly Grid procGrid = new Grid(); readonly GpuView gpuView = new GpuView(); ElementHost gpuHost; readonly Panel gamesPanel = new Panel(); readonly ListBox list = new ListBox(); readonly TextBox report = new TextBox();
-    readonly Pick overlayBox = new Pick(); readonly CheckBox alerts = new CheckBox(); readonly Button preview = new Button(), folder = new Button();
+    readonly Pick overlayBox = new Pick(), sessionFilter = new Pick(); readonly CheckBox alerts = new CheckBox(); readonly Button preview = new Button(), folder = new Button(); bool filterSync; string[] filterOpts = new string[0]; readonly ToolTip gameTips = new ToolTip { InitialDelay = 450, ReshowDelay = 200, AutoPopDelay = 8000 };
     Control[] barOrder; readonly Button dataButton = new Button(); readonly ContextMenuStrip dataMenu = new ContextMenuStrip(); volatile int items;
     static readonly string[] ItemText = { "FPS", "1% Low", "Frame Time", "Response Time", "Limited By", "Frame Time Graph", "CPU Temperature", "CPU Power", "CPU Use", "CPU Use per CCD or Core Type", "GPU Temperature", "GPU Power", "GPU Use", "GPU Hot Spot", "GPU Memory Temperature", "GPU Clock", "Video Memory Used", "RAM Used", "Pump or Fan Speed", "Time of Day", "Wireless Battery" };
     const int ItemDefault = 0x13FFF;   // the first 14 and video memory
     bool Shows(int i) { return (items >> i & 1) == 1; }
-    Overlay overlay; int overlayPos; Point overlayAt; bool overlayOff; DateTime previewUntil = DateTime.MinValue;
+    Overlay overlay; int overlayPos; Point overlayAt; bool overlayOff, overlayCompact; DateTime previewUntil = DateTime.MinValue;
     volatile Game game; volatile int wantPid; Session session, finished; int sortBy = 1; List<Proc> procs = new List<Proc>(); Dictionary<int, double> gpuUse = new Dictionary<int, double>();
     readonly Queue<KeyValuePair<DateTime, double>> memClock = new Queue<KeyValuePair<DateTime, double>>();
     readonly Dictionary<string, DateTime> since = new Dictionary<string, DateTime>(), told = new Dictionary<string, DateTime>(); readonly HashSet<string> spun = new HashSet<string>();
@@ -38,7 +38,7 @@ partial class Form1
     {
         Color[] old = Skin.All; Skin.Use(n, scheme); foreach (LiveView v in styles) v.Live = false; styles[n] = NewStyle(n); styles[n].D = live; styles[n].Delay = rate + 300; styles[n].Span = Spans[spanBox.SelectedIndex] * 60000;   // a fresh view, so nothing keeps the old colors
         Color[] now = Skin.All; Dictionary<int, Color> map = new Dictionary<int, Color>(); for (int i = 0; i < old.Length; i++) map[old[i].ToArgb()] = now[i];
-        SuspendLayout(); Recolor(this, map); ResumeLayout(); graphs[0].Tint = Skin.Accent; liveHost.Child = styles[n]; GroundMenu(); styleBox.Repaint(); groundBox.Repaint(); rateBox.Repaint(); spanBox.Repaint(); overlayBox.Repaint(); siteBox.Repaint(); if (styleBox.SelectedIndex != n) styleBox.SelectedIndex = n; colorBox.Repaint(); if (colorBox.SelectedIndex != Skin.Scheme) colorBox.SelectedIndex = Skin.Scheme;
+        SuspendLayout(); Recolor(this, map); ResumeLayout(); graphs[0].Tint = Skin.Accent; liveHost.Child = styles[n]; GroundMenu(); styleBox.Repaint(); groundBox.Repaint(); rateBox.Repaint(); spanBox.Repaint(); overlayBox.Repaint(); sessionFilter.Repaint(); siteBox.Repaint(); if (styleBox.SelectedIndex != n) styleBox.SelectedIndex = n; colorBox.Repaint(); if (colorBox.SelectedIndex != Skin.Scheme) colorBox.SelectedIndex = Skin.Scheme;
         foreach (Plots p in new Plots[] { graphs[0], graphs[1], gpuView, cpuView, netView, healthView, scoreView, cutView }) if (p != null) p.Update(); Invalidate(true);
     }
     static Color To(Color c, Dictionary<int, Color> m) { Color n; return m.TryGetValue(c.ToArgb(), out n) ? n : c; }
@@ -69,20 +69,37 @@ partial class Form1
         }
         BuildTasks(); BuildMove(); BuildConns(); BuildManage(); BuildSoftware(); BuildRepair(); BuildTweaks(); BuildCheckup(); BuildSound(); BuildMonitors(); BuildMouse(); BuildKeyboard(); BuildStorage(); BuildPhone(); BuildPhoneTests(); BuildFirm(); BuildCrashes(); BuildUndo(); BuildDrivers(); BuildStale(); BuildUps(); BuildTrials(); procGrid.ColumnHeaderMouseClick += delegate(object o, DataGridViewCellMouseEventArgs e) { sortBy = e.ColumnIndex; ShowProcs(); };
 
-        list.Dock = DockStyle.Left; list.Width = Skin.S(250); list.BackColor = Skin.Panel; list.ForeColor = Skin.Text; list.BorderStyle = BorderStyle.None; list.IntegralHeight = false; list.AccessibleName = "Game sessions";
+        list.Dock = DockStyle.Fill; list.BackColor = Skin.Panel; list.ForeColor = Skin.Text; list.BorderStyle = BorderStyle.None; list.IntegralHeight = false; list.AccessibleName = "Game sessions";
         report.Dock = DockStyle.Fill; report.Multiline = report.ReadOnly = true; report.ScrollBars = ScrollBars.Vertical; report.BackColor = Skin.Back; report.ForeColor = Skin.Text; report.BorderStyle = BorderStyle.None; report.Font = new Font("Consolas", 10f); report.AccessibleName = "Session report";
         DarkBars(list); DarkBars(report);
+        Flat(sessionFilter); sessionFilter.Dock = DockStyle.Fill; sessionFilter.UseMnemonic = false; sessionFilter.AccessibleName = "Filter game sessions"; sessionFilter.TextAlign = ContentAlignment.MiddleLeft;
+        sessionFilter.SelectedIndexChanged += delegate { if (!filterSync) ShowSessions(null); };
+        Panel filterWrap = new Panel { Dock = DockStyle.Top, Height = Skin.S(34), Padding = new Padding(0, 0, 0, Skin.S(4)), BackColor = Skin.Back };
+        filterWrap.Controls.Add(sessionFilter);
+        Panel listCol = new Panel { Dock = DockStyle.Left, Width = Skin.S(286), BackColor = Skin.Back };
+        listCol.Controls.Add(list); listCol.Controls.Add(filterWrap);
         Panel pad = new Panel { Dock = DockStyle.Fill, Padding = new Padding(Skin.S(16), Skin.S(6), 0, 0) }; pad.Controls.Add(report);
-        gamesPanel.Dock = DockStyle.Fill; gamesPanel.Visible = false; gamesPanel.Padding = new Padding(Skin.S(9), Skin.S(4), 0, 0); gamesPanel.Controls.Add(pad); gamesPanel.Controls.Add(list);
+        gamesPanel.Dock = DockStyle.Fill; gamesPanel.Visible = false; gamesPanel.Padding = new Padding(Skin.S(9), Skin.S(4), 0, 0); gamesPanel.Controls.Add(pad); gamesPanel.Controls.Add(listCol);
         overlayNote.Dock = DockStyle.Top; overlayNote.Height = Skin.S(26); overlayNote.TextAlign = ContentAlignment.MiddleLeft; overlayNote.AutoEllipsis = true; overlayNote.UseMnemonic = false; overlayNote.Visible = false; gamesPanel.Controls.Add(overlayNote);
-        BuildCaptures(pad); list.SelectedIndexChanged += delegate { ShowReport(); };
+        BuildCaptures(pad); BuildTrends(); list.SelectedIndexChanged += delegate { ShowReport(); };
 
-        Drop(overlayBox, "In-game overlay", OverlayText, Skin.S(190)); overlayPos = Math.Max(0, Math.Min(6, Setting("Overlay", 0))); overlayBox.SelectedIndex = overlayPos; overlayAt = new Point(Setting("OverlayX", 40), Setting("OverlayY", 40));
+        Drop(overlayBox, "In-game overlay", OverlayText, Skin.S(190)); overlayPos = Math.Max(0, Math.Min(6, Setting("Overlay", 0))); overlayCompact = Setting("OverlayCompact", 0) == 1; overlayBox.SelectedIndex = overlayPos; overlayAt = new Point(Setting("OverlayX", 40), Setting("OverlayY", 40));
         overlayBox.SelectedIndexChanged += delegate { overlayPos = overlayBox.SelectedIndex; overlayOff = false; Remember("Overlay", overlayPos); if (overlayPos > 0) previewUntil = DateTime.Now.AddSeconds(10); OverlayTick(); };
         preview.Text = "Preview and Move"; preview.AutoSize = true; Flat(preview); preview.Click += delegate { if (overlayPos == 0) overlayBox.SelectedIndex = Screen.AllScreens.Length > 1 ? 5 : 1; previewUntil = DateTime.Now.AddSeconds(20); OverlayTick(); };
         dataButton.Text = "Choose Data  \u25BE"; dataButton.AutoSize = true; Flat(dataButton); dataButton.Click += delegate { ShowItems(); }; items = Setting("OverlayItems", ItemDefault);
         dataMenu.ShowImageMargin = false; dataMenu.Renderer = new ToolStripProfessionalRenderer(new MenuColors()); dataMenu.Closing += delegate(object o, ToolStripDropDownClosingEventArgs e) { if (e.CloseReason == ToolStripDropDownCloseReason.ItemClicked) e.Cancel = true; };   // stays open while you tick things
         folder.Text = "Open Folder"; folder.AutoSize = true; Flat(folder); folder.Click += delegate { try { Directory.CreateDirectory(Session.Folder); Process.Start(Session.Folder); } catch { } };
+        gameTips.SetToolTip(captureButton, "Start or stop a manual match capture while a game is running.");
+        gameTips.SetToolTip(testButton, "Compare before-and-after captures to test whether a tweak helped.");
+        gameTips.SetToolTip(trendsButton, "Plot FPS, 1% low, and stutters across past sessions for any game.");
+        gameTips.SetToolTip(profButton, "Switch power plan, HDR, refresh rate, sound output, mouse, and overlay per game.");
+        gameTips.SetToolTip(limitButton, "Set per-game or global FPS limits using RivaTuner (RTSS).");
+        gameTips.SetToolTip(keysButton, "Configure capture and overlay hotkeys, auto-stop, and full game session options.");
+        gameTips.SetToolTip(overlayBox, "Choose where the in-game performance overlay appears, or turn it off.");
+        gameTips.SetToolTip(dataButton, "Pick which FPS, frame time, CPU, GPU, and battery readings appear in the overlay.");
+        gameTips.SetToolTip(preview, "Show the overlay for 20 seconds so you can drag or resize it on screen.");
+        gameTips.SetToolTip(folder, "Open the folder where game session reports and CSV frame logs are saved.");
+        gameTips.SetToolTip(sessionFilter, "Filter saved reports by game or show only manual captures.");
         alerts.Text = "Alerts"; alerts.AutoSize = true; alerts.Checked = Setting("Alerts", 1) == 1; alerts.Margin = new Padding(Skin.S(8), Skin.S(6), 0, 0); alerts.CheckedChanged += delegate { Remember("Alerts", alerts.Checked ? 1 : 0); };
     }
 
@@ -101,7 +118,7 @@ partial class Form1
     void PagesView(int v)
     {
         liveHost.Visible = v == 6 && snap != null; styleBox.Visible = colorBox.Visible = groundBox.Visible = v == 6; gpuHost.Visible = v == 3; procGrid.Visible = v == 4; gamesPanel.Visible = v == 5; spanBox.Visible = v == 0 || v == 3 || v == 6;
-        radeonFix.Visible = radeonOn && v == 6; testButton.Visible = profButton.Visible = limitButton.Visible = captureButton.Visible = keysButton.Visible = overlayBox.Visible = preview.Visible = dataButton.Visible = folder.Visible = v == 5; MoreView(v); bar.Visible = v != 8 && v != 24 && v != 25 && v != 26 && v != 28; NetView2(v); ManageView(v); SoftView(v); TweakView(v); CheckView(v); PhoneView(v); SoundView(v); MonView(v); MouseView(v); KeyboardView(v); StorageView(v); FirmView(v); CrashView(v); UndoView(v); DrvView(v); DeadView(v); for (int i = 0; i < barOrder.Length; i++) bar.Controls.SetChildIndex(barOrder[i], i);   // Windows reorders buttons when they are first shown
+        radeonFix.Visible = radeonOn && v == 6; testButton.Visible = trendsButton.Visible = profButton.Visible = limitButton.Visible = captureButton.Visible = keysButton.Visible = gameBar2.Visible = v == 5; if (v == 5) GlanceView(); bar.Visible = v != 8 && v != 24 && v != 25 && v != 26 && v != 28; NetView2(v); ManageView(v); SoftView(v); TweakView(v); CheckView(v); PhoneView(v); SoundView(v); MonView(v); MouseView(v); KeyboardView(v); StorageView(v); FirmView(v); CrashView(v); UndoView(v); DrvView(v); DeadView(v); for (int i = 0; i < barOrder.Length; i++) bar.Controls.SetChildIndex(barOrder[i], i);   // Windows reorders buttons when they are first shown
         connGrid.Visible = v == 10; if (v == 4) ShowProcs(); if (v == 10) ShowConns(); if (v == 4 || v == 10) procNudge.Set(); if (v == 5) ShowSessions(null);
     }
 
@@ -173,11 +190,30 @@ partial class Form1
 
     void ShowSessions(string pick)
     {
-        string[] f = Directory.Exists(Session.Folder) ? Directory.GetFiles(Session.Folder, "*.txt").Select(Path.GetFileNameWithoutExtension).OrderByDescending(x => Root(x)).ThenBy(x => Nth(x)).ToArray() : new string[0];
+        string[] all = Directory.Exists(Session.Folder) ? Directory.GetFiles(Session.Folder, "*.txt").Select(Path.GetFileNameWithoutExtension).OrderByDescending(x => Root(x)).ThenBy(x => Nth(x)).ToArray() : new string[0];
+        string[] opts = new[] { "All Games", "Captures Only" }.Concat(all.Select(GameOf).Where(g => g.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(g => g, StringComparer.OrdinalIgnoreCase)).ToArray();
+        string cur = sessionFilter.SelectedIndex >= 0 && sessionFilter.SelectedIndex < filterOpts.Length ? filterOpts[sessionFilter.SelectedIndex] : "All Games";
+        if (!opts.SequenceEqual(filterOpts))
+        {
+            filterSync = true;
+            try
+            {
+                filterOpts = opts;
+                sessionFilter.Fill(opts);
+                int wantIdx = Array.FindIndex(opts, o => o.Equals(cur, StringComparison.OrdinalIgnoreCase));
+                sessionFilter.SelectedIndex = wantIdx >= 0 ? wantIdx : 0;
+                sessionFilter.Repaint();
+            }
+            finally { filterSync = false; }
+        }
+        int fi = sessionFilter.SelectedIndex;
+        string[] f = fi == 1 ? all.Where(x => Nth(x) > 0).ToArray() : (fi >= 2 && fi < filterOpts.Length ? all.Where(x => GameOf(x).Equals(filterOpts[fi], StringComparison.OrdinalIgnoreCase)).ToArray() : all);
+        if (pick != null && all.Contains(pick) && !f.Contains(pick)) { filterSync = true; try { sessionFilter.SelectedIndex = 0; sessionFilter.Repaint(); } finally { filterSync = false; } f = all; }
         string keep = pick ?? list.SelectedItem as string; filling = true; list.BeginUpdate(); list.Items.Clear(); list.Items.AddRange(f); list.EndUpdate(); filling = false;
         int minMins = Math.Max(1, Setting("SessionMinMins", 2)); string minWord = minMins == 1 ? "1 minute" : minMins + " minutes";
-        string autoLine = Setting("AutoSession", 1) != 1 ? "Automatic full-game session reports are turned off (turn them back on under Gaming, Hotkeys, or Settings)." : "Play a game for at least " + minWord + " with this app open or in the tray.\r\nA report appears here about 25 seconds after you quit.";
-        if (f.Length == 0) { cutView.Show(null); CutButtons(); report.Text = "No sessions yet.\r\n\r\n" + autoLine + "\r\n\r\nTo measure only a match, press " + HotKey.Name(captureKey) + " when it starts and again when it ends.\r\nEach capture gets its own report. You can also cut one out of the graph afterwards.\r\n\r\nTurn the in-game overlay on with the menu above.\r\n" + HotKey.Name(overlayKey) + " hides or shows it while you play.\r\nTo move it, click Preview and Move, then drag it anywhere. Pull an edge or corner to resize it, double-click for the normal size."; return; }
+        string autoLine = Setting("AutoSession", 1) != 1 ? "Automatic full-game session reports are turned off (turn them back on under Gaming, Hotkeys & Captures, or Settings)." : "Play a game for at least " + minWord + " with this app open or in the tray.\r\nA report appears here about 25 seconds after you quit.";
+        if (all.Length == 0) { cutView.Show(null); CutButtons(); report.Text = "No sessions yet.\r\n\r\n" + autoLine + "\r\n\r\nTo measure only a match, press " + HotKey.Name(captureKey) + " when it starts and again when it ends.\r\nEach capture gets its own report. You can also cut one out of the graph afterwards.\r\n\r\nTurn the in-game overlay on with the menu above.\r\n" + HotKey.Name(overlayKey) + " hides or shows it while you play.\r\nTo move it, click Preview and Move, then drag it anywhere. Pull an edge or corner to resize it, double-click for the normal size."; return; }
+        if (f.Length == 0) { cutView.Show(null); CutButtons(); report.Text = "No matching sessions.\r\n\r\nSwitch the filter on the left back to All Games to see your other reports."; return; }
         list.SelectedItem = keep != null && f.Contains(keep) ? keep : f[0];
     }
 
@@ -245,7 +281,7 @@ partial class Form1
             if (l.Count == 0 && !Shows(5)) l.Add(Say("Nothing chosen", ""));
             if (overlay == null)
             {
-                overlay = new Overlay { Zoom = Setting("OverlayZoom", 100) }; overlay.Resized += delegate { Remember("OverlayZoom", overlay.Zoom); if (overlayPos == 6) { overlayAt = overlay.Location; Remember("OverlayX", overlayAt.X); Remember("OverlayY", overlayAt.Y); } if (DateTime.Now.AddSeconds(-5) < previewUntil) previewUntil = DateTime.Now.AddSeconds(20); };
+                overlay = new Overlay { Zoom = Setting("OverlayZoom", 100), Compact = overlayCompact }; overlay.Resized += delegate { Remember("OverlayZoom", overlay.Zoom); if (overlayPos == 6) { overlayAt = overlay.Location; Remember("OverlayX", overlayAt.X); Remember("OverlayY", overlayAt.Y); } if (DateTime.Now.AddSeconds(-5) < previewUntil) previewUntil = DateTime.Now.AddSeconds(20); };
                 overlay.Dropped += delegate(Point p) { overlayAt = p; Remember("OverlayX", p.X); Remember("OverlayY", p.Y); overlayBox.SelectedIndex = 6; };
             }
             overlay.Feed(f); overlay.Set(l, Shows(5));
@@ -294,18 +330,46 @@ partial class Form1
         return !Screen.FromHandle(g.Window).Bounds.IntersectsWith(new Rectangle(overlayAt, overlay.Size)) && Screen.AllScreens.Any(s => s.Bounds.IntersectsWith(new Rectangle(overlayAt, overlay.Size)));
     }
 
+    void SetOverlayCompact(bool on)
+    {
+        overlayCompact = on; if (TestMode == 0) Remember("OverlayCompact", on ? 1 : 0);
+        if (overlay != null) overlay.Compact = on;
+        if (overlayPos > 0) previewUntil = DateTime.Now.AddSeconds(10);
+        OverlayTick(); Ticks();
+    }
+
     public ContextMenuStrip ShowItems()
     {
         dataMenu.Items.Clear(); dataMenu.BackColor = Skin.Panel;
+        ToolStripMenuItem barItem = new ToolStripMenuItem { BackColor = Skin.Panel, Tag = "compact" };
+        barItem.Click += delegate { SetOverlayCompact(!overlayCompact); };
+        dataMenu.Items.Add(barItem);
+        dataMenu.Items.Add(new ToolStripSeparator());
         for (int i = 0; i < ItemText.Length; i++)
         {
             int n = i; if (i == 6 || i == 10 || i == 17) dataMenu.Items.Add(new ToolStripSeparator()); ToolStripMenuItem m = new ToolStripMenuItem { BackColor = Skin.Panel, Tag = n };
             m.Click += delegate { SetItems(items ^ 1 << n); }; dataMenu.Items.Add(m);
         }
         dataMenu.Items.Add(new ToolStripSeparator()); ToolStripMenuItem back = new ToolStripMenuItem("      Back to the Standard Set") { BackColor = Skin.Panel, ForeColor = Skin.Text }; back.Click += delegate { SetItems(ItemDefault); }; dataMenu.Items.Add(back);
-        Ticks(); Button from = dataButton.Visible ? dataButton : moreButton; dataMenu.Show(from, 0, from.Height); return dataMenu;
+        Ticks(); dataMenu.Show(dataButton, 0, dataButton.Height); return dataMenu;
     }
-    void Ticks() { foreach (ToolStripMenuItem m in dataMenu.Items.OfType<ToolStripMenuItem>()) if (m.Tag != null) { int n = (int)m.Tag; bool on = Shows(n); m.Text = (on ? "\u2713  " : "      ") + ItemText[n]; m.ForeColor = on ? Skin.Accent : Skin.Text; m.AccessibleName = ItemText[n] + (on ? ", shown" : ", hidden"); } }
+    void Ticks()
+    {
+        foreach (ToolStripMenuItem m in dataMenu.Items.OfType<ToolStripMenuItem>())
+        {
+            if (m.Tag is string && (string)m.Tag == "compact") { m.Text = (overlayCompact ? "\u2713  " : "      ") + "Compact Horizontal Bar"; m.ForeColor = overlayCompact ? Skin.Accent : Skin.Text; continue; }
+            if (m.Tag is int) { int n = (int)m.Tag; bool on = Shows(n); m.Text = (on ? "\u2713  " : "      ") + ItemText[n]; m.ForeColor = on ? Skin.Accent : Skin.Text; m.AccessibleName = ItemText[n] + (on ? ", shown" : ", hidden"); }
+        }
+    }
+    public void TestCompactOverlay(string file)
+    {
+        bool was = overlayCompact; int wasPos = overlayPos;
+        overlayCompact = true; if (overlayPos == 0) overlayBox.SelectedIndex = 1; previewUntil = DateTime.Now.AddSeconds(20);
+        if (overlay != null) overlay.Compact = true;
+        if (snap != null) OnSnap(snap); OverlayTick();
+        if (overlay != null) { overlay.Refresh(); Application.DoEvents(); using (Bitmap b = new Bitmap(overlay.Width, overlay.Height)) { overlay.DrawToBitmap(b, new Rectangle(Point.Empty, b.Size)); b.Save(file + ".compact.png"); } }
+        overlayCompact = was; if (overlay != null) overlay.Compact = was; if (wasPos == 0) overlayBox.SelectedIndex = 0; OverlayTick();
+    }
     void SetItems(int v) { items = v; if (TestMode == 0) Remember("OverlayItems", v); Ticks(); if (overlayPos > 0) previewUntil = DateTime.Now.AddSeconds(20); if (snap != null) OnSnap(snap); OverlayTick(); }
 
     // test mode: treats this window as the game, so real frames are measured without one

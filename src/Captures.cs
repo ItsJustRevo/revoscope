@@ -34,7 +34,7 @@ class KeysDialog : Form
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int a, ref int v, int n);
     public KeysDialog(int capture, int overlay, Pick limit, CheckBox sound, CheckBox autoSess, Pick minSess, Pick keepSess, CheckBox notifySess)
     {
-        now = new[] { capture, overlay }; Text = "Hotkeys and Captures"; FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = MinimizeBox = ShowInTaskbar = false; StartPosition = FormStartPosition.CenterParent; BackColor = Skin.Back; ForeColor = Skin.Text; Font = new Font("Segoe UI", 9.5f); ClientSize = new Size(Skin.S(470), Skin.S(418)); KeyPreview = true;
+        now = new[] { capture, overlay }; Text = "Hotkeys & Captures"; FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = MinimizeBox = ShowInTaskbar = false; StartPosition = FormStartPosition.CenterParent; BackColor = Skin.Back; ForeColor = Skin.Text; Font = new Font("Segoe UI", 9.5f); ClientSize = new Size(Skin.S(470), Skin.S(418)); KeyPreview = true;
         for (int i = 0; i < 2; i++)
         {
             int n = i; Controls.Add(new Label { Text = What[i], Location = new Point(Skin.S(18), Skin.S(24 + i * 42)), AutoSize = true }); Button b = keys[i]; b.Location = new Point(Skin.S(230), Skin.S(17 + i * 42)); b.Size = new Size(Skin.S(220), Skin.S(32)); b.FlatStyle = FlatStyle.Flat; b.FlatAppearance.BorderColor = Skin.Line; b.BackColor = Skin.Panel; b.AccessibleName = What[i]; b.Text = HotKey.Name(now[i]); b.Click += delegate { Wait(n); }; Controls.Add(b);
@@ -72,14 +72,14 @@ partial class Form1
 {
     class Cut { public long[] Counts; public string Path, Exe; public bool Over; public Recording From; public double A, B; public DateTime Asked = DateTime.Now; public string Base; }
     readonly Button captureButton = new Button(), keysButton = new Button(), saveCut = new Button(), zoomCut = new Button(), openCsv = new Button(), delReport = new Button(); readonly Pick limitBox = new Pick(), sessionMinBox = new Pick(), sessionKeepBox = new Pick(); readonly CheckBox soundBox = new CheckBox(), autoSessionBox = new CheckBox(), sessionNotifyBox = new CheckBox();
-    readonly CaptureView cutView = new CaptureView(); readonly List<Cut> cuts = new List<Cut>(); double captureFrom = double.NaN; int captureKey, overlayKey; readonly HashSet<string> taken = new HashSet<string>(); bool filling, sessionSync;
+    readonly CaptureView cutView = new CaptureView(); readonly List<Cut> cuts = new List<Cut>(); double captureFrom = double.NaN; int captureKey, overlayKey; readonly HashSet<string> taken = new HashSet<string>(); bool filling, sessionSync; readonly ContextMenuStrip listMenu = new ContextMenuStrip();
     static readonly int[] Limits = { 0, 30, 60, 120, 300, 600 }, SessionMins = { 1, 2, 5, 10 }, SessionKeeps = { 0, 10, 25, 50 }; const string Tail = " - capture ";
 
     void BuildCaptures(Panel pad)
     {
         captureKey = Setting("KeyCapture", HotKey.Capture); overlayKey = Setting("KeyOverlay", HotKey.Overlay);
-        captureButton.Text = "Start Capture"; keysButton.Text = "Hotkeys"; saveCut.Text = "Save Selection as Capture"; zoomCut.Text = "Zoom to Selection"; openCsv.Text = "Open in Excel"; delReport.Text = "Delete"; foreach (Button b in new[] { captureButton, keysButton, saveCut, zoomCut, openCsv, delReport }) { b.AutoSize = true; Flat(b); }
-        captureButton.Click += delegate { ToggleCapture(); }; keysButton.Click += delegate { EditKeys(); };
+        captureButton.Text = "Start Capture"; keysButton.Text = "Hotkeys & Captures"; keysButton.UseMnemonic = false; saveCut.Text = "Save Selection as Capture"; zoomCut.Text = "Zoom to Selection"; shareCard.Text = "Share Card"; openCsv.Text = "Open in Excel"; delReport.Text = "Delete"; foreach (Button b in new[] { captureButton, keysButton, saveCut, zoomCut, shareCard, openCsv, delReport }) { b.AutoSize = true; Flat(b); }
+        captureButton.Click += delegate { ToggleCapture(); }; keysButton.Click += delegate { EditKeys(); }; shareCard.Click += delegate { ShareCurrentCard(); };
         Drop(limitBox, "Stop a capture by itself after", new[] { "Never", "30 Seconds", "1 Minute", "2 Minutes", "5 Minutes", "10 Minutes" }, Skin.S(220)); limitBox.SelectedIndex = Math.Max(0, Array.IndexOf(Limits, Setting("CaptureLimit", 0))); limitBox.SelectedIndexChanged += delegate { if (TestMode == 0) Remember("CaptureLimit", Limits[limitBox.SelectedIndex]); };
         soundBox.Text = "Play a Sound When a Capture Starts and Stops"; soundBox.AutoSize = true; soundBox.Checked = Setting("CaptureSound", 1) == 1; soundBox.CheckedChanged += delegate { if (TestMode == 0) Remember("CaptureSound", soundBox.Checked ? 1 : 0); };
         autoSessionBox.Text = "Auto-Save Full Game Sessions"; autoSessionBox.AutoSize = true; autoSessionBox.Checked = Setting("AutoSession", 1) == 1; autoSessionBox.CheckedChanged += delegate { if (!sessionSync) SetAutoSession(autoSessionBox.Checked); };
@@ -87,11 +87,47 @@ partial class Form1
         Drop(sessionKeepBox, "Keep full game sessions", new[] { "Keep All", "Last 10", "Last 25", "Last 50" }, Skin.S(220)); sessionKeepBox.SelectedIndex = Math.Max(0, Array.IndexOf(SessionKeeps, Setting("SessionKeep", 0))); sessionKeepBox.SelectedIndexChanged += delegate { if (!sessionSync && sessionKeepBox.SelectedIndex >= 0) SetSessionKeep(SessionKeeps[sessionKeepBox.SelectedIndex]); };
         sessionNotifyBox.Text = "Notify When a Game Session Is Saved"; sessionNotifyBox.AutoSize = true; sessionNotifyBox.Checked = Setting("SessionNotify", 1) == 1; sessionNotifyBox.CheckedChanged += delegate { if (!sessionSync) SetSessionNotify(sessionNotifyBox.Checked); };
         SyncSessionControls();
-        FlowLayoutPanel row = new FlowLayoutPanel { Dock = DockStyle.Top, Height = Skin.S(40), WrapContents = false }; row.Controls.AddRange(new Control[] { saveCut, zoomCut, delReport, openCsv }); ElementHost host = new ElementHost { Dock = DockStyle.Top, Height = Skin.S(280), BackColor = Skin.Back, AccessibleName = "Frame rate and frame times of the selected report", Child = cutView }; cutHost = host;
+        FlowLayoutPanel row = new FlowLayoutPanel { Dock = DockStyle.Top, Height = Skin.S(40), WrapContents = false }; row.Controls.AddRange(new Control[] { saveCut, zoomCut, shareCard, delReport, openCsv }); ElementHost host = new ElementHost { Dock = DockStyle.Top, Height = Skin.S(280), BackColor = Skin.Back, AccessibleName = "Frame rate and frame times of the selected report", Child = cutView }; cutHost = host;
         pad.Controls.Add(host); pad.Controls.Add(row); BuildGlance(pad); cutView.Picked += delegate { CutButtons(); }; saveCut.Click += delegate { string s = list.SelectedItem as string; if (cutView.Has && s != null) Write(new Cut { From = cutView.R, A = cutView.A, B = cutView.B, Base = Root(s) }, true); };
         zoomCut.Click += delegate { cutView.Zoom(); CutButtons(); }; delReport.Click += delegate { DeleteReports(); }; list.KeyDown += delegate(object o, KeyEventArgs e) { if (e.KeyCode == Keys.Delete) DeleteReports(); };
         openCsv.Click += delegate { string f = Path.Combine(Session.Folder, list.SelectedItem + ".csv"); try { Process.Start(f); } catch { try { Process.Start("notepad.exe", "\"" + f + "\""); } catch { } } };
-        list.SelectionMode = SelectionMode.MultiExtended; list.DrawMode = DrawMode.OwnerDrawFixed; list.ItemHeight = Skin.S(26); list.Width = Skin.S(286);
+        list.SelectionMode = SelectionMode.MultiExtended; list.DrawMode = DrawMode.OwnerDrawFixed; list.ItemHeight = Skin.S(26);
+        listMenu.ShowImageMargin = false; listMenu.Renderer = new ToolStripProfessionalRenderer(new MenuColors()); list.ContextMenuStrip = listMenu;
+        list.MouseDown += delegate(object o, MouseEventArgs e)
+        {
+            if (e.Button != MouseButtons.Right) return;
+            int idx = list.IndexFromPoint(e.Location);
+            if (idx >= 0 && !list.GetSelected(idx)) { list.ClearSelected(); list.SelectedIndex = idx; }
+        };
+        listMenu.Opening += delegate
+        {
+            listMenu.Items.Clear(); listMenu.BackColor = Skin.Panel;
+            int n = list.SelectedItems.Count; string s = list.SelectedItem as string;
+            Action<string, Color, EventHandler> addItem = (text, color, handler) => { ToolStripItem it = listMenu.Items.Add(text, null, handler); it.ForeColor = color; it.BackColor = Skin.Panel; };
+            Color hot = Button.Mix(Skin.Hot, Color.White, 0.35);
+            if (n == 1 && s != null)
+            {
+                addItem("Share Report Card...", Skin.Accent, delegate { ShareCurrentCard(); });
+                addItem("View Trends", Skin.Text, delegate { OpenTrends(GameOf(s)); });
+                addItem("Copy Report", Skin.Text, delegate { try { if (report.Text.Length > 0) Clipboard.SetText(report.Text); } catch { } });
+                if (File.Exists(Path.Combine(Session.Folder, s + ".csv"))) addItem("Open in Excel", Skin.Text, delegate { openCsv.PerformClick(); });
+                addItem("Show in Folder", Skin.Text, delegate { try { string p = Path.Combine(Session.Folder, s + ".txt"); if (File.Exists(p)) Process.Start("explorer.exe", "/select,\"" + p + "\""); else Process.Start(Session.Folder); } catch { } });
+                listMenu.Items.Add(new ToolStripSeparator());
+                addItem("Delete", hot, delegate { DeleteReports(); });
+            }
+            else if (n >= 2)
+            {
+                if (s != null) addItem("View Trends", Skin.Text, delegate { OpenTrends(GameOf(s)); });
+                addItem("Copy Comparison", Skin.Text, delegate { try { if (report.Text.Length > 0) Clipboard.SetText(report.Text); } catch { } });
+                addItem("Open Folder", Skin.Text, delegate { try { Directory.CreateDirectory(Session.Folder); Process.Start(Session.Folder); } catch { } });
+                listMenu.Items.Add(new ToolStripSeparator());
+                addItem("Delete " + n, hot, delegate { DeleteReports(); });
+            }
+            else
+            {
+                addItem("Open Folder", Skin.Text, delegate { try { Directory.CreateDirectory(Session.Folder); Process.Start(Session.Folder); } catch { } });
+            }
+        };
         list.DrawItem += delegate(object o, DrawItemEventArgs e)
         {
             if (e.Index < 0) return; string s = (string)list.Items[e.Index]; bool on = (e.State & DrawItemState.Selected) != 0; int at = s.IndexOf(Tail); using (SolidBrush b = new SolidBrush(on ? Skin.Pick : Skin.Panel)) e.Graphics.FillRectangle(b, e.Bounds);
@@ -102,7 +138,8 @@ partial class Form1
     static string When(string s) { DateTime t; return s.Length > 15 && DateTime.TryParseExact(s.Substring(0, 15), "yyyy-MM-dd HHmm", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out t) ? t.ToString("MMM d, h:mm tt") : s; }
     static string Root(string s) { int i = s.IndexOf(Tail); return i > 0 ? s.Substring(0, i) : s; }
     static int Nth(string s) { int i = s.IndexOf(Tail), n; return i > 0 && int.TryParse(s.Substring(i + Tail.Length), out n) ? n : 0; }
-    void CutButtons() { string s = list.SelectedItem as string; int n = list.SelectedItems.Count; saveCut.ForeColor = n == 1 && cutView.Has ? Skin.Text : Skin.Muted; zoomCut.ForeColor = cutView.Zoomed || cutView.Has ? Skin.Text : Skin.Muted; zoomCut.Text = cutView.Zoomed ? "Show All" : "Zoom to Selection"; openCsv.Visible = n == 1 && File.Exists(Path.Combine(Session.Folder, s + ".csv")); delReport.ForeColor = n > 0 ? Skin.Text : Skin.Muted; delReport.Text = n > 1 ? "Delete " + n : "Delete"; GlanceView(); }
+    static string GameOf(string s) { string r = Root(s); return r.Length > 16 ? r.Substring(16).Trim() : r; }
+    void CutButtons() { string s = list.SelectedItem as string; int n = list.SelectedItems.Count; saveCut.ForeColor = n == 1 && cutView.Has ? Skin.Text : Skin.Muted; zoomCut.ForeColor = cutView.Zoomed || cutView.Has ? Skin.Text : Skin.Muted; zoomCut.Text = cutView.Zoomed ? "Show All" : "Zoom to Selection"; shareCard.ForeColor = n == 1 ? Skin.Text : Skin.Muted; openCsv.Visible = n == 1 && File.Exists(Path.Combine(Session.Folder, s + ".csv")); delReport.ForeColor = n > 0 ? Skin.Text : Skin.Muted; delReport.Text = n > 1 ? "Delete " + n : "Delete"; GlanceView(); }
 
     void ShowReport()
     {
@@ -160,7 +197,7 @@ partial class Form1
     }
 
     // ---- hotkeys
-    void SetKeys() { if (TestMode != 0) return; HotKey.Set(Handle, 1, overlayKey); HotKey.Set(Handle, 3, soundKey); if (!HotKey.Set(Handle, 2, captureKey) && !keyTold) { keyTold = true; tray.ShowBalloonTip(8000, "Capture hotkey not available", HotKey.Name(captureKey) + " is used by another program. Pick a different one under Gaming, Hotkeys.", ToolTipIcon.Warning); } }
+    void SetKeys() { if (TestMode != 0) return; HotKey.Set(Handle, 1, overlayKey); HotKey.Set(Handle, 3, soundKey); if (!HotKey.Set(Handle, 2, captureKey) && !keyTold) { keyTold = true; tray.ShowBalloonTip(8000, "Capture hotkey not available", HotKey.Name(captureKey) + " is used by another program. Pick a different one under Gaming, Hotkeys & Captures.", ToolTipIcon.Warning); } }
     bool keyTold;
     void EditKeys()
     {

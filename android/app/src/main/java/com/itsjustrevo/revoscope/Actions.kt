@@ -149,10 +149,18 @@ class CapturePage(a: MainActivity) : ActionPage(a, "Capture", "Records FPS and s
         visibility = View.GONE
     }
 
+    private val reportsButton = a.label(16f, TEXT, true).apply {
+        text = "View Game Reports"
+        gravity = Gravity.CENTER
+        a.press(this, a.box(PANEL, 12, LINE))
+        setOnClickListener { a.open(ListPage(a, "Game Reports", "reports", listOf("All" to 0, "Sessions" to 1, "Captures" to 2))) }
+    }
+
     init {
         body.addView(time, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         body.addView(hint)
         body.addView(sessionCard, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = a.dp(18) })
+        body.addView(reportsButton, LinearLayout.LayoutParams(MATCH_PARENT, a.dp(50)).apply { topMargin = a.dp(12) })
         time.visibility = View.GONE
     }
 

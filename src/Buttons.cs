@@ -57,23 +57,14 @@ class Button : System.Windows.Forms.Button
 
 partial class Form1
 {
-    readonly Pick groundBox = new Pick(); readonly Button moreButton = new Button(); readonly ContextMenuStrip moreMenu = new ContextMenuStrip();
+    readonly Pick groundBox = new Pick();
 
     void BuildLooks()   // the Background menu, More, and which buttons stand out
     {
         Drop(groundBox, "Background of the whole app", new[] { "Original", "Inside the Chip", "Instrument Cluster", "Event Horizon", "Night City", "Reactor", "Retro Terminal" }.Select(s => "Background - " + s).ToArray(), Skin.S(215)); groundBox.SelectedIndex = Math.Max(0, Math.Min(6, Skin.Ground)); GroundMenu();
         groundBox.SelectedIndexChanged += delegate { if (groundBox.SelectedIndex == Skin.Ground) return; Skin.Ground = groundBox.SelectedIndex; if (TestMode == 0) Remember("Background", Skin.Ground); SetLook(Skin.Style, Skin.Scheme); };
-        moreButton.Text = "More  \u25BE"; moreButton.AutoSize = true; moreButton.Visible = false; moreButton.AccessibleName = "More: hotkeys, overlay data, preview and the reports folder"; Flat(moreButton);
-        moreMenu.ShowImageMargin = false; moreMenu.Renderer = new ToolStripProfessionalRenderer(new MenuColors());
-        moreButton.Click += delegate
-        {
-            moreMenu.Items.Clear(); moreMenu.BackColor = Skin.Panel;
-            foreach (Button b in new[] { keysButton, dataButton, preview, folder }) { Button to = b; ToolStripItem i = moreMenu.Items.Add(b.Text.Replace("  \u25BE", ""), null, delegate { BeginInvoke((MethodInvoker)delegate { to.Press(); }); }); i.ForeColor = Skin.Text; i.BackColor = Skin.Panel; }
-            moreMenu.Show(moreButton, 0, moreButton.Height);
-        };
         foreach (Button b in new[] { captureButton, checkRun, firmRun, cleanRun, runJob }) b.Role = 1;
         foreach (Button b in new[] { delReport, softRemove, endTask, phoneDrop }) b.Role = 2;
     }
     void GroundMenu() { for (int i = 1; i <= 6; i++) groundBox.Offer(i, !Skin.Alike(i)); }   // only what makes a visible difference
-    void MoreView(int v) { bool on = v == 5; moreButton.Visible = on; if (v == 5) keysButton.Visible = dataButton.Visible = preview.Visible = folder.Visible = !on; if (v == 5) GlanceView(); }
 }

@@ -70,13 +70,13 @@ class Snap(val hardware: List<Hw>, private val frames: JSONObject?) {
             val top = h.readings.filter { it.type == "Clock" && it.label.contains("Core #") && !it.label.contains("Effective") && it.value != null }.maxByOrNull { it.value!! }
             out += Card("CPU", h.name, buildList { put("Temperature", t, heat(t, 85, 95)); put("Load", h.pick("Load", "CPU Total")); put("Power", h.pick("Power", "Package")); put("Top clock", top) })
         }
-        val builtRe = Regex("Intel(?!.*Arc\\(TM\\) [AB]\\d)|Radeon(\\(TM\\))? (\\d{3}M? )?Graphics|Radeon(\\(TM\\))? \\d{3}M|Vega \\d+ Graphics", RegexOption.IGNORE_CASE)
+        val builtRe = Regex("Intel(?!.*Arc\\(TM\\) [AB]\\d)|Radeon(\\(TM\\))? (\\d{3}M? )?Graphics|Radeon(\\(TM\\))? \\d{3}M|Vega \\d+ Graphics|Qualcomm|Adreno", RegexOption.IGNORE_CASE)
         val gpus = hardware.filter { it.type.startsWith("Gpu") }.sortedWith(compareBy<Hw> { if (builtRe.containsMatchIn(it.name)) 1 else 0 }.thenByDescending { it.pick("SmallData", "GPU Memory Total")?.value ?: 0.0 })
         gpus.firstOrNull()?.let { h ->
             val t = h.pick("Temperature", "GPU Core", "GPU"); val spot = h.pick("Temperature", "Hot Spot")
             out += Card("GPU", h.name, buildList {
                 put("Temperature", t, heat(t, 80, 90)); put("Load", h.pick("Load", "GPU Core", "D3D 3D")); put("Power", h.pick("Power", "Package", "GPU Core"))
-                put("Clock", h.pick("Clock", "GPU Core")); put("Hot spot", spot, heat(spot, 95, 105)); put("Memory used", h.pick("SmallData", "GPU Memory Used"), 0, h.pick("SmallData", "GPU Memory Total")?.value)
+                put("Clock", h.pick("Clock", "GPU Core")); put("Hot spot", spot, heat(spot, 95, 105)); put("Memory used", h.pick("SmallData", "GPU Memory Used", "Dedicated Memory Used", "D3D Dedicated Memory Used"), 0, h.pick("SmallData", "GPU Memory Total", "D3D Dedicated Memory Total")?.value)
             })
         }
         gpus.drop(1).forEachIndexed { idx, h ->

@@ -161,6 +161,15 @@ class Session
         }
         b.AppendLine(); Row(b, "HARDWARE", "Average", "Highest", "");
         foreach (string k in order) { string[] n = k.Split('|'); Row(b, n[0], Hub.Format(n[1], data[k].Sum / data[k].N), Hub.Format(n[1], data[k].Max)); }
+        if (order.Count > 0)
+        {
+            Func<string, double> maxOf = k => data.ContainsKey(k) ? data[k].Max : double.NaN;
+            double mins = Math.Max(0.1, (End - Game.Start).TotalMinutes);
+            List<string> diag = Recording.Diagnose(maxOf("CPU temp|Temperature"), maxOf("GPU temp|Temperature"), maxOf("GPU hot spot|Temperature"), maxOf("GPU memory temp|Temperature"), maxOf("VRAM used|SmallData"), Rec.Video, maxOf("RAM used|Load"), Last == null ? 0 : Last.SStutters / mins, Last == null ? "" : Last.SMode, Overlay);
+            b.AppendLine(); b.AppendLine("DIAGNOSIS");
+            if (diag.Count == 0) b.AppendLine("  No thermal throttling or memory pressure warnings detected.");
+            else foreach (string x in diag) b.AppendLine("  - " + x);
+        }
         string why = Hitch.Report(Rec, Last == null ? -1 : Last.SStutters); if (why.Length > 0) { b.AppendLine(); b.Append(why); }
         if (Places.Count > 0) { b.AppendLine(); b.AppendLine("WHERE THE GAME RAN"); foreach (string x in Places) b.AppendLine(x); }
         List<string> notes = new List<string>(); if (Held != null) notes.Add(Held);; string slow = Clocks == 0 ? null : Recording.BoostNote(TopClock, CpuUse / Clocks, Clocks); if (slow != null) notes.Add(slow);
@@ -183,9 +192,24 @@ class Session
 class Overlay : Form
 {
     public class Line { public string Name, Value; public int Heat; }
-    List<Line> lines = new List<Line>(); bool graph; double zoom = 1; bool guide; Font name = new Font("Segoe UI", 9f), value = new Font("Segoe UI Semibold", 11f);
+    List<Line> lines = new List<Line>(); bool graph, compact; double zoom = 1; bool guide; Font name = new Font("Segoe UI", 9f), value = new Font("Segoe UI Semibold", 11f);
     int P(int n) { return (int)Math.Round(Skin.S(n) * zoom); }
-    Size Want() { return new Size(P(236), P(12) + lines.Count * P(22) + (graph ? P(66) : 0) + (guide ? P(20) : 0)); }
+    public bool Compact { get { return compact; } set { if (compact == value) return; compact = value; Size = Want(); Invalidate(); } }
+    Size Want() { return compact ? WantCompact() : new Size(P(236), P(12) + lines.Count * P(22) + (graph ? P(66) : 0) + (guide ? P(20) : 0)); }
+    Size WantCompact()
+    {
+        TextFormatFlags f = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
+        int w = P(16);
+        for (int i = 0; i < lines.Count; i++)
+        {
+            if (i > 0) w += P(17);
+            if (!string.IsNullOrEmpty(lines[i].Name)) w += TextRenderer.MeasureText(lines[i].Name, name, Size.Empty, f).Width + P(5);
+            if (!string.IsNullOrEmpty(lines[i].Value)) w += TextRenderer.MeasureText(lines[i].Value, value, Size.Empty, f).Width;
+        }
+        if (graph) w += P(116);
+        int maxW = Math.Max(P(400), Screen.PrimaryScreen.Bounds.Width - Skin.S(28));
+        return new Size(Math.Max(P(180), Math.Min(maxW, w)), P(30) + (guide ? P(18) : 0));
+    }
 
     // The whole overlay scales together: text, spacing and graph.
     public int Zoom
@@ -275,7 +299,34 @@ public void Place(IntPtr game, int where, Point custom)   // 1 top left, 2 top r
     }
     protected override void OnPaint(PaintEventArgs e)
     {
-        int y = P(6), h = P(22); TextFormatFlags f = TextFormatFlags.NoPadding | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix;
+        TextFormatFlags f = TextFormatFlags.NoPadding | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix;
+        if (compact)
+        {
+            if (graph && !area.IsEmpty && area.Contains(e.ClipRectangle)) { Frames(e.Graphics, area); return; }
+            int band = P(30), x = P(10), limit = Width - P(10) - (graph ? P(114) : 0);
+            using (Pen edge = new Pen(Color.FromArgb(42, 48, 60))) e.Graphics.DrawRectangle(edge, 0, 0, Width - 1, Height - 1);
+            using (Pen div = new Pen(Color.FromArgb(52, 58, 72)))
+            {
+                for (int i = 0; i < lines.Count; i++)
+                {
+                    Line l = lines[i];
+                    Size ns = string.IsNullOrEmpty(l.Name) ? Size.Empty : TextRenderer.MeasureText(e.Graphics, l.Name, name, Size.Empty, f | TextFormatFlags.SingleLine);
+                    Size vs = string.IsNullOrEmpty(l.Value) ? Size.Empty : TextRenderer.MeasureText(e.Graphics, l.Value, value, Size.Empty, f | TextFormatFlags.SingleLine);
+                    int need = (i > 0 ? P(17) : 0) + (ns.Width > 0 ? ns.Width + P(5) : 0) + vs.Width;
+                    if (x + need > limit && i > 0) break;
+                    if (i > 0) { int dx = x + P(8); e.Graphics.DrawLine(div, dx, P(7), dx, band - P(7)); x += P(17); }
+                    if (ns.Width > 0) { TextRenderer.DrawText(e.Graphics, l.Name, name, new Rectangle(x, 0, ns.Width + 2, band), Color.FromArgb(178, 186, 200), f | TextFormatFlags.SingleLine); x += ns.Width + P(5); }
+                    if (vs.Width > 0) { TextRenderer.DrawText(e.Graphics, l.Value, value, new Rectangle(x, 0, vs.Width + 2, band), Skin.ForHeat(l.Heat), f | TextFormatFlags.SingleLine); x += vs.Width; }
+                }
+            }
+            if (graph) { area = new Rectangle(Width - P(112), P(4), P(104), band - P(8)); Frames(e.Graphics, area); }
+            if (!guide) return;
+            using (Font small = new Font("Segoe UI", (float)(7.5 * zoom))) TextRenderer.DrawText(e.Graphics, Dragging && side != 0 ? "Size " + Zoom + "%" : "Drag to move, pull an edge to resize", small, new Rectangle(0, band, Width, P(18)), Skin.Accent, f | TextFormatFlags.HorizontalCenter);
+            int c2 = Skin.S(6); using (Pen p2 = new Pen(Skin.Accent)) e.Graphics.DrawRectangle(p2, 0, 0, Width - 1, Height - 1);
+            using (SolidBrush b2 = new SolidBrush(Skin.Accent)) foreach (Point q in new[] { new Point(0, 0), new Point(Width - c2, 0), new Point(0, Height - c2), new Point(Width - c2, Height - c2) }) e.Graphics.FillRectangle(b2, q.X, q.Y, c2, c2);
+            return;
+        }
+        int y = P(6), h = P(22);
         if (graph && !area.IsEmpty && area.Contains(e.ClipRectangle) && area.Y == y + lines.Count * h + P(2)) { Frames(e.Graphics, new Rectangle(P(10), area.Y + P(2), Width - P(20), P(56))); return; }   // only the graph moved
         foreach (Line l in lines)
         {
@@ -294,7 +345,7 @@ public void Place(IntPtr game, int where, Point custom)   // 1 top left, 2 top r
         using (Pen p = new Pen(Color.FromArgb(58, 64, 76))) { g.DrawLine(p, r.Left, r.Top, r.Right, r.Top); g.DrawLine(p, r.Left, r.Bottom, r.Right, r.Bottom); }
         using (Font small = new Font("Segoe UI", (float)(7.5 * zoom)))
         {
-            if (shots.Count < 2) { TextRenderer.DrawText(g, "Frame times show here in a game", small, new Rectangle(r.X, r.Y, r.Width, r.Height), dim, f | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter); return; }
+            if (shots.Count < 2) { TextRenderer.DrawText(g, r.Width < P(150) ? "Frame graph" : "Frame times show here in a game", small, new Rectangle(r.X, r.Y, r.Width, r.Height), dim, f | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter); return; }
             double gone = Math.Min(200, Ms - painted), edge = Edge(), from = edge - SpanMs; int a = 0; while (a + 1 < shots.Count && shots[a + 1].T < from) a++; int b = a; while (b < shots.Count && shots[b].T <= edge) b++; if (b < shots.Count) b++; int n = b - a; if (n < 2) return;
             float[] all = new float[n]; for (int i = 0; i < n; i++) all[i] = shots[a + i].Ms; Array.Sort(all); double mid = all[n / 2], most = all[n - 1];
             double hi = Math.Max(mid * 2, Math.Min(most * 1.1, mid * 5)); hi = hi <= 10 ? 10 : hi <= 20 ? 20 : hi <= 34 ? 34 : hi <= 50 ? 50 : hi <= 100 ? 100 : Math.Ceiling(hi / 100) * 100; scale = Math.Abs(hi - scale) < 0.2 ? hi : scale + (hi - scale) * Math.Min(1, gone / 250);   // the scale glides too

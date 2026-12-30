@@ -17,7 +17,7 @@ using System.Threading;
 using LibreHardwareMonitor.Hardware;
 using Microsoft.Win32;
 
-[assembly: AssemblyVersion("1.46.1.0")]
+[assembly: AssemblyVersion("1.47.0.0")]
 [assembly: AssemblyTitle("RevoScope service")]
 [assembly: AssemblyProduct("RevoScope")]
 
@@ -25,7 +25,7 @@ class Stat { public double Min = double.MaxValue, Max = double.MinValue, Sum, N;
 
 class Poller
 {
-    public readonly FrameWatch Frames = new FrameWatch(); public readonly CoreWatch Cores = new CoreWatch(); public readonly Placer Rules = new Placer(); readonly Batteries wireless = new Batteries();
+    public readonly FrameWatch Frames = new FrameWatch(); public readonly CoreWatch Cores = new CoreWatch(); public readonly Placer Rules = new Placer(); readonly Batteries wireless = new Batteries(); readonly GpuFallback gpuFallback = new GpuFallback();
     const int BaseMs = 2000, FastestMs = 250, SlowestMs = 5000, LeaseMs = 12000, SpdMs = 5000;
     readonly AutoResetEvent wake = new AutoResetEvent(false);
     volatile int wantedMs = BaseMs; long wantedAt; double weight = 1;
@@ -78,6 +78,7 @@ class Poller
         pc.IsControllerEnabled = false;   // leave USB fan/RGB controllers alone
         try { pc.Open(); }
         catch (Exception e) { errors["open"] = e.GetType().Name + ": " + e.Message; }
+        try { gpuFallback.Init(pc.Hardware); } catch { }
 
         do
         {
@@ -90,6 +91,7 @@ class Poller
             {
                 List<IHardware> all = new List<IHardware>();
                 foreach (IHardware h in pc.Hardware) Refresh(h, storage, all);
+                gpuFallback.Sample();
                 Frames.Tick(); json = Build(all, (DateTime.UtcNow - t0).TotalMilliseconds).Split('\u0001');
             }
             catch (Exception e) { errors["poll"] = e.GetType().Name + ": " + e.Message; }
@@ -97,7 +99,7 @@ class Poller
             if (WaitHandle.WaitAny(new WaitHandle[] { stop, wake }, Math.Max(50, left)) == 0) break;
         } while (true);
 
-        Frames.Stop(); Cores.Stop(); try { pc.Close(); } catch { }
+        gpuFallback.Close(); Frames.Stop(); Cores.Stop(); try { pc.Close(); } catch { }
     }
 
     void Refresh(IHardware h, bool storage, List<IHardware> all)
@@ -158,6 +160,8 @@ class Poller
             }
             b.Append("]}");
         }
+        string gf = gpuFallback.BuildJson(weight);
+        if (gf.Length > 0) { b.Append(first ? gf.TrimStart(',') : gf); first = false; }
         string w = wireless.Json; b.Append(first ? w.TrimStart(',') : w);
         return b.Append("]}").ToString();
     }

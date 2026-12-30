@@ -14,21 +14,21 @@ using System.Windows.Forms;
 
 class Profile
 {
-    public string Exe { get; set; } public string Name { get; set; } public string Plan { get; set; } public int Hdr { get; set; } public int Overlay { get; set; } public bool Quiet { get; set; } public List<string> Pause { get; set; } public int Dpi { get; set; } public int Rate { get; set; } public string Steps { get; set; }   // Dpi, Rate and Steps: the mouse, 0 or empty leaves it alone. Hdr and Overlay: 0 leave alone, 1 on, 2 off. Plan: empty leaves it alone
-    public Profile() { Exe = Name = Plan = Steps = ""; Pause = new List<string>(); }
-    public Profile Copy() { return new Profile { Exe = Exe, Name = Name, Plan = Plan, Hdr = Hdr, Overlay = Overlay, Quiet = Quiet, Pause = Pause.ToList(), Dpi = Dpi, Rate = Rate, Steps = Steps }; }
+    public string Exe { get; set; } public string Name { get; set; } public string Plan { get; set; } public int Hdr { get; set; } public int Overlay { get; set; } public bool Quiet { get; set; } public List<string> Pause { get; set; } public int Dpi { get; set; } public int Rate { get; set; } public string Steps { get; set; } public string SoundId { get; set; } public string SoundName { get; set; } public int RefreshHz { get; set; }   // Dpi, Rate and Steps: the mouse, 0 or empty leaves it alone. Hdr and Overlay: 0 leave alone, 1 on, 2 off. Plan/SoundId: empty leaves it alone. RefreshHz: 0 leaves it alone.
+    public Profile() { Exe = Name = Plan = Steps = SoundId = SoundName = ""; Pause = new List<string>(); }
+    public Profile Copy() { return new Profile { Exe = Exe, Name = Name, Plan = Plan, Hdr = Hdr, Overlay = Overlay, Quiet = Quiet, Pause = Pause.ToList(), Dpi = Dpi, Rate = Rate, Steps = Steps, SoundId = SoundId, SoundName = SoundName, RefreshHz = RefreshHz }; }
     public bool Mouse { get { return Dpi > 0 || Rate > 0 || Steps != ""; } }
-    public bool Empty { get { return Plan == "" && Hdr == 0 && Overlay == 0 && !Quiet && Pause.Count == 0 && !Mouse; } }
+    public bool Empty { get { return Plan == "" && Hdr == 0 && Overlay == 0 && !Quiet && Pause.Count == 0 && !Mouse && SoundId == "" && RefreshHz == 0; } }
     public string Say(Func<string, string> plan)
     {
-        List<string> l = new List<string>(); if (Plan != "") l.Add(plan(Plan) + " power plan"); if (Hdr != 0) l.Add("HDR " + (Hdr == 1 ? "on" : "off")); if (Overlay != 0) l.Add("overlay " + (Overlay == 1 ? "on" : "off")); if (Quiet) l.Add("Do Not Disturb"); if (Dpi > 0) l.Add(Dpi + " DPI"); if (Steps != "") l.Add("DPI button " + Steps.Replace(", ", "/")); if (Rate > 0) l.Add(Rate + " Hz mouse"); if (Pause.Count > 0) l.Add("pauses " + (Pause.Count == 1 ? Tasks.Plain(Pause[0]) : Pause.Count + " apps")); string s = string.Join(", ", l); return s == "" ? "Nothing yet" : char.ToUpper(s[0]) + s.Substring(1);
+        List<string> l = new List<string>(); if (Plan != "") l.Add(plan(Plan) + " power plan"); if (Hdr != 0) l.Add("HDR " + (Hdr == 1 ? "on" : "off")); if (RefreshHz > 0) l.Add(RefreshHz + " Hz screen"); if (SoundId != "") l.Add((SoundName != "" ? SoundName : "custom") + " audio"); if (Overlay != 0) l.Add("overlay " + (Overlay == 1 ? "on" : "off")); if (Quiet) l.Add("Do Not Disturb"); if (Dpi > 0) l.Add(Dpi + " DPI"); if (Steps != "") l.Add("DPI button " + Steps.Replace(", ", "/")); if (Rate > 0) l.Add(Rate + " Hz mouse"); if (Pause.Count > 0) l.Add("pauses " + (Pause.Count == 1 ? Tasks.Plain(Pause[0]) : Pause.Count + " apps")); string s = string.Join(", ", l); return s == "" ? "Nothing yet" : char.ToUpper(s[0]) + s.Substring(1);
     }
 }
 
 // what a profile changed: the value before and the one it set. Something the person changes during the game isn't touched afterwards
 class Applied
 {
-    public string Game { get; set; } public string PlanWas { get; set; } public string PlanSet { get; set; } public string QuietWas { get; set; } public string QuietSet { get; set; } public string HdrScreen { get; set; } public bool HdrWas { get; set; } public bool HdrSet { get; set; } public List<Frozen> Paused { get; set; } public string MouseHome { get; set; }
+    public string Game { get; set; } public string PlanWas { get; set; } public string PlanSet { get; set; } public string QuietWas { get; set; } public string QuietSet { get; set; } public string HdrScreen { get; set; } public bool HdrWas { get; set; } public bool HdrSet { get; set; } public string SoundWas { get; set; } public string SoundSet { get; set; } public string HzScreen { get; set; } public int HzWas { get; set; } public int HzSet { get; set; } public List<Frozen> Paused { get; set; } public string MouseHome { get; set; }
     public Applied() { Paused = new List<Frozen>(); }
 }
 class Frozen { public int Pid { get; set; } public string Exe { get; set; } public long Start { get; set; } }
@@ -98,7 +98,7 @@ static class Profiles
 {
     static string Folder { get { return Path.GetDirectoryName(Session.Folder); } } static string FileName { get { return Path.Combine(Folder, "Profiles.json"); } } public static string Marker { get { return Path.Combine(Folder, "Profile in use.json"); } }
     static readonly object gate = new object(); public static List<Profile> All = new List<Profile>(); static bool loaded;
-    public static void Load() { if (loaded) return; loaded = true; try { if (File.Exists(FileName)) All = new JavaScriptSerializer().Deserialize<List<Profile>>(File.ReadAllText(FileName)) ?? All; All.RemoveAll(p => p == null || string.IsNullOrEmpty(p.Exe)); foreach (Profile p in All) { p.Plan = p.Plan ?? ""; p.Name = p.Name ?? p.Exe; List<int> steps = MouseHold.List(p.Steps); p.Steps = steps == null || steps.Count > Mouse2.MostStages || steps.Any(v => v < Mouse2.Lowest || v > 60000) ? "" : string.Join(", ", steps); if (p.Dpi < Mouse2.Lowest || p.Dpi > 60000) p.Dpi = 0; if (!Mouse2.Rates.Contains(p.Rate)) p.Rate = 0; p.Quiet = false; p.Pause = (p.Pause ?? new List<string>()).Where(Freezer.Can).ToList(); } } catch (Exception) { try { File.Copy(FileName, FileName + ".damaged", true); } catch (Exception) { } } }
+    public static void Load() { if (loaded) return; loaded = true; try { if (File.Exists(FileName)) All = new JavaScriptSerializer().Deserialize<List<Profile>>(File.ReadAllText(FileName)) ?? All; All.RemoveAll(p => p == null || string.IsNullOrEmpty(p.Exe)); foreach (Profile p in All) { p.Plan = p.Plan ?? ""; p.Name = p.Name ?? p.Exe; p.SoundId = p.SoundId ?? ""; p.SoundName = p.SoundName ?? ""; if (p.RefreshHz < 24 || p.RefreshHz > 1000) p.RefreshHz = 0; List<int> steps = MouseHold.List(p.Steps); p.Steps = steps == null || steps.Count > Mouse2.MostStages || steps.Any(v => v < Mouse2.Lowest || v > 60000) ? "" : string.Join(", ", steps); if (p.Dpi < Mouse2.Lowest || p.Dpi > 60000) p.Dpi = 0; if (!Mouse2.Rates.Contains(p.Rate)) p.Rate = 0; p.Quiet = false; p.Pause = (p.Pause ?? new List<string>()).Where(Freezer.Can).ToList(); } } catch (Exception) { try { File.Copy(FileName, FileName + ".damaged", true); } catch (Exception) { } } }
     public static void Save() { if (Form1.TestMode != 0) return; Directory.CreateDirectory(Folder); string t = FileName + ".new"; File.WriteAllText(t, new JavaScriptSerializer().Serialize(All), Encoding.UTF8); if (File.Exists(FileName)) File.Replace(t, FileName, null); else File.Move(t, FileName); }
     public static Profile For(string exe) { Load(); return All.FirstOrDefault(p => p.Exe.Equals(exe ?? "", StringComparison.OrdinalIgnoreCase)); }
     public static void Put(string exe, Profile p) { Load(); All.RemoveAll(x => x.Exe.Equals(exe, StringComparison.OrdinalIgnoreCase)); if (p != null) All.Add(p); Save(); }
@@ -113,6 +113,41 @@ static class Profiles
             if (p.Plan != "") { Guid want, was = Plans.Active(); if (Guid.TryParse(p.Plan, out want) && want != was) { a.PlanWas = was.ToString(); a.PlanSet = want.ToString(); Note(a); if (Plans.Use(want) != 0) { a.PlanSet = null; bad.Add("the power plan"); } } }
             if (p.Quiet) { string was = Quiet.Before ?? Quiet.Settling ?? Quiet.Now(); if (was == null) bad.Add("Do Not Disturb"); else if (was.EndsWith("Unrestricted")) { a.QuietWas = was; a.QuietSet = Quiet.On; Note(a); if (!Quiet.Set(Quiet.On)) { a.QuietSet = null; bad.Add("Do Not Disturb"); } else Quiet.Keep(Quiet.On); } }
             if (p.Hdr != 0) { bool? was = Hdr.Now(screen); bool want = p.Hdr == 1; if (was == null) bad.Add("HDR"); else if (was != want) { a.HdrScreen = screen; a.HdrWas = was.Value; a.HdrSet = want; Note(a); if (!Hdr.Set(screen, want)) { a.HdrScreen = null; bad.Add("HDR"); } } }
+            if (p.RefreshHz > 0)
+            {
+                try
+                {
+                    Monitor2 mon = Monitors.List().FirstOrDefault(m => m.Gdi.Equals(screen, StringComparison.OrdinalIgnoreCase));
+                    if (mon == null) bad.Add("refresh rate");
+                    else if (mon.Hz != p.RefreshHz)
+                    {
+                        if (Monitors.Modes(mon).Any(m => m.W == mon.W && m.H == mon.H && m.Hz == p.RefreshHz))
+                        {
+                            a.HzScreen = mon.Gdi; a.HzWas = mon.Hz; a.HzSet = p.RefreshHz; Note(a);
+                            Monitors.Try(mon, mon.W, mon.H, p.RefreshHz, mon.Turn);
+                        }
+                        else bad.Add(p.RefreshHz + " Hz refresh rate (not supported at " + mon.W + "x" + mon.H + ")");
+                    }
+                }
+                catch (Exception) { a.HzScreen = null; bad.Add("refresh rate"); }
+            }
+            if (p.SoundId != "")
+            {
+                try
+                {
+                    string was = Sound.Default(false, false);
+                    if (was != null && !was.Equals(p.SoundId, StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (Sound.List(false).Any(d => d.Id.Equals(p.SoundId, StringComparison.OrdinalIgnoreCase)))
+                        {
+                            a.SoundWas = was; a.SoundSet = p.SoundId; Note(a);
+                            Sound.SetDefault(p.SoundId, false);
+                        }
+                        else bad.Add("sound output (not connected)");
+                    }
+                }
+                catch (Exception) { a.SoundSet = null; bad.Add("sound output"); }
+            }
             foreach (string exe in p.Pause) { bool any = false, ok = false; foreach (Proc x in running.Where(r => r.Pid != game && r.Name.Equals(exe, StringComparison.OrdinalIgnoreCase))) { any = true; Frozen f = Freezer.Pause(x.Pid, x.Name, q => { a.Paused.Add(q); Note(a); }); if (f != null) ok = true; else a.Paused.RemoveAll(q => q.Pid == x.Pid); } if (any && !ok) bad.Add("pausing " + Tasks.Plain(exe) + " (it protects itself)"); }
             Note(a); return bad;
         }
@@ -128,6 +163,24 @@ static class Profiles
             {
                 foreach (Frozen f in a.Paused ?? new List<Frozen>()) Freezer.Resume(f); if (a.MouseHome != null) MouseHold.PutBack(a.MouseHome); Guid g; if (a.PlanSet != null && Guid.TryParse(a.PlanWas, out g) && Plans.Active().ToString() == a.PlanSet) Plans.Use(g);
                 if (a.QuietSet != null && (Quiet.Now() == a.QuietSet || Quiet.Settling == a.QuietSet)) { Quiet.Set(a.QuietWas); Quiet.Keep(a.QuietWas); } if (a.HdrScreen != null && Hdr.Now(a.HdrScreen) == a.HdrSet) Hdr.Set(a.HdrScreen, a.HdrWas);
+                if (!string.IsNullOrEmpty(a.HzScreen) && a.HzWas > 0 && a.HzSet > 0)
+                {
+                    try
+                    {
+                        Monitor2 mon = Monitors.List().FirstOrDefault(m => m.Gdi.Equals(a.HzScreen, StringComparison.OrdinalIgnoreCase));
+                        if (mon != null && mon.Hz == a.HzSet) Monitors.Try(mon, mon.W, mon.H, a.HzWas, mon.Turn);
+                    }
+                    catch (Exception) { }
+                }
+                if (!string.IsNullOrEmpty(a.SoundSet) && !string.IsNullOrEmpty(a.SoundWas))
+                {
+                    try
+                    {
+                        string now = Sound.Default(false, false);
+                        if (now != null && now.Equals(a.SoundSet, StringComparison.OrdinalIgnoreCase)) Sound.SetDefault(a.SoundWas, false);
+                    }
+                    catch (Exception) { }
+                }
             }
             try { File.Delete(Marker); } catch (IOException) { }
         }
@@ -144,20 +197,31 @@ static class Profiles
 
 class ProfileDialog : Form
 {
-    readonly Pick plan = new Pick(), hdr = new Pick(), over = new Pick(), rate = new Pick(); readonly TextBox dpi = new TextBox(), steps = new TextBox(); readonly Label mouseNote = new Label(); int most = 30000; readonly CheckBox quiet = new CheckBox(); readonly CheckedListBox apps = new CheckedListBox(); readonly List<string> ids = new List<string> { "" }, exes = new List<string>(); readonly Profile p; readonly Label fps = new Label(), cores = new Label(); Func<string> sayFps, sayCores;
-    public Profile Made { get { Profile q = p.Copy(); q.Plan = ids[Math.Max(0, plan.SelectedIndex)]; q.Hdr = Math.Max(0, hdr.SelectedIndex); q.Overlay = Math.Max(0, over.SelectedIndex); q.Quiet = quiet.Checked; int v; q.Dpi = int.TryParse(dpi.Text.Trim(), out v) ? v : 0; List<int> l = MouseHold.List(steps.Text); q.Steps = l == null ? "" : string.Join(", ", l); q.Rate = rate.SelectedIndex <= 0 ? 0 : Mouse2.Rates[rate.SelectedIndex - 1]; q.Pause = exes.Where((e, i) => apps.GetItemChecked(i)).ToList(); return q; } }
-    public ProfileDialog(Profile from, List<KeyValuePair<Guid, string>> plans, bool canHdr, bool canQuiet, List<string> running, Func<string> f, Action setFps, Func<string> c, Action setCores)
+    readonly Pick plan = new Pick(), hdr = new Pick(), hz = new Pick(), snd = new Pick(), over = new Pick(), rate = new Pick(); readonly TextBox dpi = new TextBox(), steps = new TextBox(); readonly Label mouseNote = new Label(); int most = 30000; readonly CheckBox quiet = new CheckBox(); readonly CheckedListBox apps = new CheckedListBox(); readonly List<string> ids = new List<string> { "" }, sndIds = new List<string> { "" }, sndNames = new List<string> { "" }, exes = new List<string>(); readonly List<int> hzVals = new List<int> { 0 }; readonly Profile p; readonly Label fps = new Label(), cores = new Label(); Func<string> sayFps, sayCores;
+    public Profile Made { get { Profile q = p.Copy(); q.Plan = ids[Math.Max(0, plan.SelectedIndex)]; q.Hdr = Math.Max(0, hdr.SelectedIndex); q.RefreshHz = hzVals[Math.Max(0, hz.SelectedIndex)]; int si = Math.Max(0, snd.SelectedIndex); q.SoundId = sndIds[si]; q.SoundName = sndNames[si]; q.Overlay = Math.Max(0, over.SelectedIndex); q.Quiet = quiet.Checked; int v; q.Dpi = int.TryParse(dpi.Text.Trim(), out v) ? v : 0; List<int> l = MouseHold.List(steps.Text); q.Steps = l == null ? "" : string.Join(", ", l); q.Rate = rate.SelectedIndex <= 0 ? 0 : Mouse2.Rates[rate.SelectedIndex - 1]; q.Pause = exes.Where((e, i) => apps.GetItemChecked(i)).ToList(); return q; } }
+    public ProfileDialog(Profile from, List<KeyValuePair<Guid, string>> plans, bool canHdr, bool canQuiet, List<int> rates, List<SoundDevice> sounds, List<string> running, Func<string> f, Action setFps, Func<string> c, Action setCores)
     {
         p = from; sayFps = f; sayCores = c; Text = "Game Profile"; FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = MinimizeBox = ShowInTaskbar = false; StartPosition = FormStartPosition.CenterParent; BackColor = Skin.Back; ForeColor = Skin.Text; Font = new Font("Segoe UI", 9.5f); KeyPreview = true; int w = Skin.S(520), x = Skin.S(20), y = Skin.S(16), at = Skin.S(180), wide = w - at - x;
         Controls.Add(new Label { Text = p.Name, UseMnemonic = false, Font = new Font("Segoe UI Semibold", 13f), AutoSize = true, Location = new Point(x - Skin.S(2), y) }); y += Skin.S(34); Controls.Add(new Label { Text = "These switch on when the game starts and go back when it closes.", ForeColor = Skin.Muted, AutoSize = true, Location = new Point(x, y) }); y += Skin.S(34);
         Action<string, Control> row = (n, k) => { Controls.Add(new Label { Text = n, AutoSize = true, Location = new Point(x, y + Skin.S(5)) }); k.SetBounds(at, y, wide, Skin.S(30)); Controls.Add(k); y += Skin.S(38); };
         plan.AccessibleName = "Power plan"; plan.Fill(new[] { "Leave As Is" }.Concat(plans.Select(q => q.Value)).ToArray()); ids.AddRange(plans.Select(q => q.Key.ToString())); plan.SelectedIndex = Math.Max(0, ids.IndexOf(p.Plan)); row("Power Plan", plan);
-        hdr.AccessibleName = "HDR"; hdr.Fill(new[] { "Leave As Is", "On", "Off" }); hdr.SelectedIndex = p.Hdr; if (canHdr || p.Hdr != 0) row("HDR", hdr); over.AccessibleName = "Overlay"; over.Fill(new[] { "Leave As Is", "Show", "Hide" }); over.SelectedIndex = p.Overlay; row("Overlay", over); foreach (Pick q in new[] { plan, hdr, over }) { q.AutoSize = false; q.FlatStyle = FlatStyle.Flat; q.FlatAppearance.BorderColor = Skin.Line; q.BackColor = Skin.Panel; q.ForeColor = Skin.Text; }
-        bool mouse = p.Mouse; try { Mouse2 m = Mouse2.Find().FirstOrDefault(); if (m != null) { mouse = true; most = m.Highest; } } catch (Exception) { } dpi.AccessibleName = "Starting DPI"; steps.AccessibleName = "Steps of the DPI button"; rate.AccessibleName = "Polling rate"; dpi.Text = p.Dpi > 0 ? p.Dpi.ToString() : ""; steps.Text = p.Steps; rate.Fill(new[] { "Leave As Is" }.Concat(Mouse2.Rates.Select(r => r + " Hz")).ToArray()); rate.SelectedIndex = Array.IndexOf(Mouse2.Rates, p.Rate) + 1; rate.AutoSize = false; Dress(rate); foreach (TextBox b in new[] { dpi, steps }) { b.BackColor = Skin.Panel; b.ForeColor = Skin.Text; b.BorderStyle = BorderStyle.FixedSingle; b.MaxLength = 60; }
+        hdr.AccessibleName = "HDR"; hdr.Fill(new[] { "Leave As Is", "On", "Off" }); hdr.SelectedIndex = p.Hdr; if (canHdr || p.Hdr != 0) row("HDR", hdr);
+        hz.AccessibleName = "Refresh rate"; List<string> hzLabels = new List<string> { "Leave As Is" };
+        List<int> distinctRates = (rates ?? new List<int>()).Where(r => r >= 24 && r <= 1000).Distinct().OrderByDescending(r => r).ToList();
+        if (p.RefreshHz > 0 && !distinctRates.Contains(p.RefreshHz)) distinctRates.Add(p.RefreshHz);
+        foreach (int r in distinctRates.OrderByDescending(r => r)) { hzVals.Add(r); hzLabels.Add(r + " Hz"); }
+        hz.Fill(hzLabels.ToArray()); hz.SelectedIndex = Math.Max(0, hzVals.IndexOf(p.RefreshHz)); if (hzVals.Count > 1) row("Refresh Rate", hz);
+        snd.AccessibleName = "Sound output"; snd.UseMnemonic = false; List<string> sndLabels = new List<string> { "Leave As Is" };
+        foreach (SoundDevice d in (sounds ?? new List<SoundDevice>())) { sndIds.Add(d.Id); sndNames.Add(d.Name); sndLabels.Add(d.Name); }
+        if (p.SoundId != "" && !sndIds.Any(id => id.Equals(p.SoundId, StringComparison.OrdinalIgnoreCase))) { sndIds.Add(p.SoundId); sndNames.Add(p.SoundName); sndLabels.Add((p.SoundName != "" ? p.SoundName : "Saved device") + " (unplugged)"); }
+        snd.Fill(sndLabels.ToArray()); int sAt = sndIds.FindIndex(id => id.Equals(p.SoundId, StringComparison.OrdinalIgnoreCase)); snd.SelectedIndex = Math.Max(0, sAt); if (sndIds.Count > 1) row("Sound Output", snd);
+        over.AccessibleName = "Overlay"; over.Fill(new[] { "Leave As Is", "Show", "Hide" }); over.SelectedIndex = p.Overlay; row("Overlay", over);
+        foreach (Pick q in new[] { plan, hdr, hz, snd, over }) { q.AutoSize = false; Dress(q); q.Repaint(); }
+        bool mouse = p.Mouse; try { Mouse2 m = Mouse2.Find().FirstOrDefault(); if (m != null) { mouse = true; most = m.Highest; } } catch (Exception) { } dpi.AccessibleName = "Starting DPI"; steps.AccessibleName = "Steps of the DPI button"; rate.AccessibleName = "Polling rate"; dpi.Text = p.Dpi > 0 ? p.Dpi.ToString() : ""; steps.Text = p.Steps; rate.Fill(new[] { "Leave As Is" }.Concat(Mouse2.Rates.Select(r => r + " Hz")).ToArray()); rate.SelectedIndex = Array.IndexOf(Mouse2.Rates, p.Rate) + 1; rate.AutoSize = false; Dress(rate); rate.Repaint(); foreach (TextBox b in new[] { dpi, steps }) { b.BackColor = Skin.Panel; b.ForeColor = Skin.Text; b.BorderStyle = BorderStyle.FixedSingle; b.MaxLength = 60; }
         if (mouse) { row("Starting DPI", dpi); row("DPI Button Steps", steps); row("Polling Rate", rate); dpi.HandleCreated += delegate { Example(dpi.Handle, 0x1501, (IntPtr)1, "One number, like 1600"); }; steps.HandleCreated += delegate { Example(steps.Handle, 0x1501, (IntPtr)1, "Up to 5, like 1600, 1200, 800"); }; dpi.Leave += delegate { MoveSteps(); }; mouseNote.Text = MouseHint; mouseNote.UseMnemonic = false; mouseNote.ForeColor = Skin.Muted; mouseNote.SetBounds(at, y - Skin.S(4), wide, Skin.S(36)); Controls.Add(mouseNote); y += Skin.S(38); } FormClosing += delegate(object o, FormClosingEventArgs e) { string wrong = DialogResult == DialogResult.OK ? MouseWrong() : null; if (wrong != null) { e.Cancel = true; mouseNote.ForeColor = Skin.Warm; mouseNote.Text = wrong; } };
         quiet.Text = "Turn on Do Not Disturb, so no notification pops up"; quiet.AutoSize = true; quiet.Checked = p.Quiet; quiet.Location = new Point(x, y + Skin.S(2)); if (canQuiet || p.Quiet) { Controls.Add(quiet); y += Skin.S(36); }
-        Controls.Add(new Label { Text = "Pause These Apps", AutoSize = true, Location = new Point(x, y + Skin.S(2)) }); Controls.Add(new Label { Text = "They freeze while you play and use no processor time. Don't pick chat or music apps.", UseMnemonic = false, ForeColor = Skin.Muted, Bounds = new Rectangle(x, y + Skin.S(26), at - x - Skin.S(10), Skin.S(110)) });
-        exes.AddRange(p.Pause.Concat(running).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(e => p.Pause.Contains(e, StringComparer.OrdinalIgnoreCase) ? 0 : 1).ThenBy(e => Tasks.Plain(e), StringComparer.OrdinalIgnoreCase)); foreach (string e in exes) apps.Items.Add(Tasks.Plain(e), p.Pause.Contains(e, StringComparer.OrdinalIgnoreCase)); apps.AccessibleName = "Apps to pause"; apps.CheckOnClick = true; apps.BorderStyle = BorderStyle.FixedSingle; apps.BackColor = Skin.Panel; apps.ForeColor = Skin.Text; apps.IntegralHeight = false; apps.SetBounds(at, y, wide, Skin.S(150)); Controls.Add(apps); y += Skin.S(162);
+        Controls.Add(new Label { Text = "Pause These Apps", AutoSize = true, Location = new Point(x, y + Skin.S(2)) }); Controls.Add(new Label { Text = "They freeze while you play and use no processor time. Don't pick chat or music apps.", UseMnemonic = false, ForeColor = Skin.Muted, Bounds = new Rectangle(x, y + Skin.S(26), at - x - Skin.S(10), Skin.S(90)) });
+        exes.AddRange(p.Pause.Concat(running).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(e => p.Pause.Contains(e, StringComparer.OrdinalIgnoreCase) ? 0 : 1).ThenBy(e => Tasks.Plain(e), StringComparer.OrdinalIgnoreCase)); foreach (string e in exes) apps.Items.Add(Tasks.Plain(e), p.Pause.Contains(e, StringComparer.OrdinalIgnoreCase)); apps.AccessibleName = "Apps to pause"; apps.CheckOnClick = true; apps.BorderStyle = BorderStyle.FixedSingle; apps.BackColor = Skin.Panel; apps.ForeColor = Skin.Text; apps.IntegralHeight = false; apps.SetBounds(at, y, wide, Skin.S(116)); Controls.Add(apps); y += Skin.S(128);
         Controls.Add(new Panel { BackColor = Skin.Line, Bounds = new Rectangle(x, y, w - 2 * x, 1) }); y += Skin.S(10); Controls.Add(new Label { Text = "These two always belong to the game, so they're saved right away.", ForeColor = Skin.Muted, AutoSize = true, Location = new Point(x, y) }); y += Skin.S(28);
         Action<string, Label, Action> extra = (n, l, go) => { Controls.Add(new Label { Text = n, AutoSize = true, Location = new Point(x, y + Skin.S(6)) }); l.UseMnemonic = false; l.AutoEllipsis = true; l.ForeColor = Skin.Muted; l.SetBounds(at, y + Skin.S(6), wide - Skin.S(96), Skin.S(22)); Controls.Add(l); Button b = new Button { Text = "Change", AccessibleName = "Change " + n, Bounds = new Rectangle(w - x - Skin.S(88), y, Skin.S(88), Skin.S(30)) }; Dress(b); b.Click += delegate { go(); Say(); }; Controls.Add(b); y += Skin.S(38); }; extra("FPS Limit", fps, setFps); extra("Cores", cores, setCores);
         y += Skin.S(8); Button save = new Button { Text = "Save", DialogResult = DialogResult.OK, Bounds = new Rectangle(w - x - Skin.S(192), y, Skin.S(92), Skin.S(32)) }, no = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel, Bounds = new Rectangle(w - x - Skin.S(92), y, Skin.S(92), Skin.S(32)) }; Dress(save); Dress(no); save.FlatAppearance.BorderColor = Skin.Accent; Controls.Add(save); Controls.Add(no); AcceptButton = save; CancelButton = no; ClientSize = new Size(w, y + Skin.S(46)); Say(); System.Windows.Forms.Timer t = new System.Windows.Forms.Timer { Interval = 1000 }; t.Tick += delegate { Say(); }; t.Start(); FormClosed += delegate { t.Dispose(); };
@@ -220,10 +284,19 @@ partial class Form1
         profNote.Text = profState != "" ? profState : l.Count == 0 ? "No profiles yet. Add a game to start." : "";
     }
     List<string> Pausable() { int me = Process.GetCurrentProcess().SessionId; string win = Environment.GetFolderPath(Environment.SpecialFolder.Windows).Substring(2).ToLowerInvariant() + "\\"; return procs.Where(p => Freezer.Can(p.Name)).GroupBy(p => p.Name.ToLowerInvariant()).Select(g => g.First()).Where(p => { string t = Pins.Tail(Procs.PathOf(p.Pid) ?? ""); if (t == "" || t.StartsWith(win) || t.StartsWith(win.TrimStart('\\')) || Pins.IsGame(t)) return false; try { using (Process q = Process.GetProcessById(p.Pid)) return q.SessionId == me; } catch (Exception) { return false; } }).Select(p => p.Name).ToList(); }
+    static List<int> PrimaryRates()
+    {
+        try { Monitor2 mon = Monitors.List().FirstOrDefault(m => m.Main) ?? Monitors.List().FirstOrDefault(); if (mon == null) return new List<int>(); return Monitors.Modes(mon).Where(m => m.W == mon.W && m.H == mon.H).Select(m => m.Hz).Distinct().OrderByDescending(r => r).ToList(); }
+        catch (Exception) { return new List<int>(); }
+    }
+    static List<SoundDevice> OutputDevices()
+    {
+        try { return Sound.List(false); } catch (Exception) { return new List<SoundDevice>(); }
+    }
     void EditProfile(string exe, string name)
     {
         if (exe == null) { Message("Game Profiles", "Pick a game first", "Click one in the list, then Change. Or add a new one."); return; } if (Pins.IsGuard(exe) || Pins.IsVital(exe)) { Message("Game Profiles", Tasks.Plain(exe) + " isn't a game", "Pick the game's own program."); return; } Profile p = Profiles.For(exe), old = p; if (p == null) p = new Profile { Exe = exe, Name = name ?? (game != null && game.Exe.Equals(exe, StringComparison.OrdinalIgnoreCase) ? game.Name : Tasks.Plain(exe)) };
-        using (ProfileDialog d = new ProfileDialog(p, Plans.All(), Hdr.Now(Screen.PrimaryScreen.DeviceName) != null, false, Pausable(), () => Rtss.Say(Rtss.For(exe)), delegate { ChangeLimit(exe); }, () => CoreSay(Chip, exe), delegate { MovePicked(exe); }))
+        using (ProfileDialog d = new ProfileDialog(p, Plans.All(), Hdr.Now(Screen.PrimaryScreen.DeviceName) != null, false, PrimaryRates(), OutputDevices(), Pausable(), () => Rtss.Say(Rtss.For(exe)), delegate { ChangeLimit(exe); }, () => CoreSay(Chip, exe), delegate { MovePicked(exe); }))
         {
             if (d.ShowDialog(profForm ?? (IWin32Window)this) != DialogResult.OK) return; Profile q = d.Made; try { Profiles.Put(exe, q); } catch (Exception e) { Message("Game Profiles", "The profile wasn't saved", e.Message); return; } if (q.Mouse && mouseHome == null && game == null) ThreadPool.QueueUserWorkItem(delegate { lock (mouseOwn) try { Mouse2 m = Mouse2.Find().FirstOrDefault(); if (m != null) GuardMine(m); } catch (Exception) { } });   /* how the mouse is now is what comes back after the game */ profPicked = exe; AgainProfile(exe); ShowProfiles();
         }
@@ -231,7 +304,7 @@ partial class Form1
     void DropProfile() { if (profPicked == null) { Message("Game Profiles", "Pick a game first", "Click one in the list, then Remove."); return; } Profile p = Profiles.For(profPicked); if (p == null) return; using (AskDialog d = new AskDialog("Game Profiles", "Remove the profile for " + p.Name + "?", "Its FPS limit and cores stay as they are.", "Remove")) if (d.ShowDialog(this) != DialogResult.Yes) return; try { Profiles.Put(p.Exe, null); } catch (Exception e) { Message("Game Profiles", "The profile wasn't removed", e.Message); } AgainProfile(p.Exe); profPicked = null; ShowProfiles(); }
     public void TestProfiles(string file)   // pictures of both windows, nothing is saved
     {
-        Action<Form, string> shot = (f, n) => { Application.DoEvents(); using (Bitmap b = new Bitmap(f.Width, f.Height)) { f.DrawToBitmap(b, new Rectangle(Point.Empty, b.Size)); b.Save(file + n); } }; Profiles.Load(); Profile p = new Profile { Exe = "HuntGame.exe", Name = "Hunt Showdown 1896", Quiet = true, Overlay = 1, Dpi = 900, Steps = "800, 900, 1600", Rate = 1000, Plan = Plans.Active().ToString(), Pause = new List<string> { "SignalRgb.exe" } }; Profiles.All = new List<Profile> { p, new Profile { Exe = "cod.exe", Name = "Call of Duty HQ" } }; OpenProfiles(); shot(profForm, ".prof.png");
-        using (ProfileDialog d = new ProfileDialog(p, Plans.All(), true, true, Pausable(), () => Rtss.Say(Rtss.For(p.Exe)), delegate { }, () => CoreSay(Chip, p.Exe), delegate { })) { d.Show(profForm); shot(d, ".edit.png"); d.Close(); } using (ProfileDialog d = new ProfileDialog(new Profile { Exe = "cod.exe", Name = "Call of Duty HQ" }, Plans.All(), true, false, Pausable(), () => "", delegate { }, () => "", delegate { })) { d.Show(profForm); shot(d, ".empty.png"); File.WriteAllText(file + ".move.txt", d.TestMove("1600, 1400, 1200")); d.Close(); } profForm.Close();
+        Action<Form, string> shot = (f, n) => { Application.DoEvents(); using (Bitmap b = new Bitmap(f.Width, f.Height)) { f.DrawToBitmap(b, new Rectangle(Point.Empty, b.Size)); b.Save(file + n); } }; Profiles.Load(); List<int> rates = PrimaryRates(); List<SoundDevice> sounds = OutputDevices(); Profile p = new Profile { Exe = "HuntGame.exe", Name = "Hunt Showdown 1896", Quiet = true, Overlay = 1, RefreshHz = rates.FirstOrDefault(), SoundId = sounds.Count > 0 ? sounds[0].Id : "", SoundName = sounds.Count > 0 ? sounds[0].Name : "", Dpi = 900, Steps = "800, 900, 1600", Rate = 1000, Plan = Plans.Active().ToString(), Pause = new List<string> { "SignalRgb.exe" } }; Profiles.All = new List<Profile> { p, new Profile { Exe = "cod.exe", Name = "Call of Duty HQ" } }; OpenProfiles(); shot(profForm, ".prof.png");
+        using (ProfileDialog d = new ProfileDialog(p, Plans.All(), true, true, rates, sounds, Pausable(), () => Rtss.Say(Rtss.For(p.Exe)), delegate { }, () => CoreSay(Chip, p.Exe), delegate { })) { d.Show(profForm); shot(d, ".edit.png"); d.Close(); } using (ProfileDialog d = new ProfileDialog(new Profile { Exe = "cod.exe", Name = "Call of Duty HQ" }, Plans.All(), true, false, rates, sounds, Pausable(), () => "", delegate { }, () => "", delegate { })) { d.Show(profForm); shot(d, ".empty.png"); File.WriteAllText(file + ".move.txt", d.TestMove("1600, 1400, 1200")); d.Close(); } profForm.Close();
     }
 }

@@ -75,7 +75,7 @@ static class Checkup
         string n = "Refresh Rate, " + screen, size = w + " x " + h; if (now <= 1 || best <= 1) return new Finding(n, 3, "Windows doesn't say how fast this screen runs."); if (now >= best - 2) return new Finding(n, 0, now + " Hz, the fastest this screen offers at " + size + ".");
         return new Finding(n, best - now >= 15 ? 2 : 1, "Runs at " + now + " Hz but can do " + best + " Hz at " + size + ".", "Pick " + best + " Hz in Windows' display settings. If you lowered it on purpose, leave it.", "ms-settings:display-advanced", "Open Display Settings");
     }
-    public static bool Built(string gpu) { return Regex.IsMatch(gpu ?? "", @"Intel(?!.*Arc\(TM\) [AB]\d)|Radeon(\(TM\))? (\d{3}M? )?Graphics|Radeon(\(TM\))? \d{3}M|Vega \d+ Graphics", RegexOptions.IgnoreCase); }
+    public static bool Built(string gpu) { return Regex.IsMatch(gpu ?? "", @"Intel(?!.*Arc\(TM\) [AB]\d)|Radeon(\(TM\))? (\d{3}M? )?Graphics|Radeon(\(TM\))? \d{3}M|Vega \d+ Graphics|Qualcomm|Adreno", RegexOptions.IgnoreCase); }
     public static bool DualGpu(out string igpu, out string dgpu)
     {
         igpu = ""; dgpu = "";

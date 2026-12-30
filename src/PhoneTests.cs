@@ -34,7 +34,7 @@ partial class Form1
                 using (NamedPipeServerStream p = new NamedPipeServerStream(PhoneStatus.Installed ? "RevoScopeTests" : "RevoScopeTestsTest", PipeDirection.InOut, 2, PipeTransmissionMode.Byte, PipeOptions.Asynchronous, 256, 65536, PhoneDoorRules()))
                 {
                     p.WaitForConnection(); byte[] b = new byte[4096]; IAsyncResult r = p.BeginRead(b, 0, b.Length, null, null); if (!r.AsyncWaitHandle.WaitOne(2000)) continue; string ask = Encoding.ASCII.GetString(b, 0, p.EndRead(r)).Trim(), say = null;
-                    if (ask.StartsWith("display ") || ask.StartsWith("mouse ")) { say = PhoneGear(ask); if (say == null) continue; } else { r = BeginInvoke((Action)delegate { say = PhoneAsk(ask); }); if (!r.AsyncWaitHandle.WaitOne(5000) || say == null) continue; }
+                    if (ask.StartsWith("display ") || ask.StartsWith("mouse ") || ask.StartsWith("keyboard ")) { say = PhoneGear(ask); if (say == null) continue; } else { r = BeginInvoke((Action)delegate { say = PhoneAsk(ask); }); if (!r.AsyncWaitHandle.WaitOne(5000) || say == null) continue; }
                     b = Encoding.UTF8.GetBytes(say + "\n"); r = p.BeginWrite(b, 0, b.Length, null, null); if (!r.AsyncWaitHandle.WaitOne(3000)) continue; p.EndWrite(r); r = p.BeginRead(new byte[1], 0, 1, null, null); r.AsyncWaitHandle.WaitOne(2000);
                 }
             }

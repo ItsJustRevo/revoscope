@@ -51,7 +51,7 @@ partial class Form1
     void MouseLook()
     {
         if (mouseBusy || mouseWait.Enabled || mouseDpi.Dragging) return; mouseBusy = true;
-        ThreadPool.QueueUserWorkItem(delegate { Mouse2 m = null; MouseState s = null; try { m = Mouse2.Find().FirstOrDefault(); if (m != null) s = m.Read(); } catch (Exception) { } bool app = false; try { foreach (Process p in Process.GetProcesses()) using (p) if (p.ProcessName == "RazerAppEngine" || p.ProcessName.StartsWith("Razer Synapse") || p.ProcessName == "lghub_agent") app = true; } catch (Exception) { } Later2(delegate { mouseBusy = false; MouseShow(m, s, app); }); });
+        ThreadPool.QueueUserWorkItem(delegate { Mouse2 m = null; MouseState s = null; try { m = Mouse2.Find().FirstOrDefault(); if (m != null) s = m.Read(); } catch (Exception) { } bool app = false; try { foreach (Process p in Process.GetProcesses()) using (p) if (p.ProcessName == "RazerAppEngine" || p.ProcessName.StartsWith("Razer Synapse") || p.ProcessName == "lghub_agent" || p.ProcessName.StartsWith("SteelSeries") || p.ProcessName.StartsWith("ArmouryCrate")) app = true; } catch (Exception) { } Later2(delegate { mouseBusy = false; MouseShow(m, s, app); }); });
     }
     void MouseShow(Mouse2 m, MouseState s, bool app)
     {
@@ -64,11 +64,11 @@ partial class Form1
             if (m != null && m.SupportedRates.Length > 0 && !mouseRatesNow.SequenceEqual(m.SupportedRates)) { mouseRatesNow = m.SupportedRates; mouseRate.Fill(mouseRatesNow.Select(x => x + " Hz").ToArray()); }
             mouseRate.Enabled = on && m.SupportedRates.Length > 0;
             mouseName.Text = m == null ? "No supported mouse found" : m.Name + (m.Wired ? ", on its cable" : ", wireless");
-            if (!on) { mouseCard.Say(m == null ? "DPI and polling rate work with Razer and Logitech G (HID++ 2.0) mice. The settings on the right work with every mouse." : "It doesn't answer. Move it to wake it up.", false); return; }
+            if (!on) { mouseCard.Say(m == null ? "DPI and polling rate work with Razer, Logitech G, ASUS ROG and SteelSeries mice. The settings on the right work with every mouse." : "It doesn't answer. Move it to wake it up.", false); return; }
             mouseDpi.At = MouseAt(s.Dpi, m.Low, m.Highest); if (!mouseDpiBox.Focused) mouseDpiBox.Text = s.Dpi.ToString();
             int r = Array.IndexOf(mouseRatesNow, s.Hz); if (m.SupportedRates.Length == 0) mouseRate.Text = "Not supported"; else if (r >= 0) mouseRate.SelectedIndex = r; else mouseRate.Text = "Unknown  \u25BE";
             if (!mouseEdit) for (int i = 0; i < mouseSteps.Length; i++) mouseSteps[i].Text = m.CanStages && i < s.Stages.Count ? s.Stages[i].ToString() : "";
-            if (!mouseCard.Bad && mouseCard.Note == "" && app) mouseCard.Say("Razer Synapse or Logitech G HUB has profiles of its own and replaces these settings when it switches, such as when a game starts or closes.", false);
+            if (!mouseCard.Bad && mouseCard.Note == "" && app) mouseCard.Say("Your mouse's own app (Synapse, G HUB, Armoury Crate or SteelSeries GG) has profiles of its own and replaces these settings when it switches, such as when a game starts or closes.", false);
         }
         finally { mouseFill = false; }
     }

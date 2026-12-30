@@ -14,11 +14,12 @@ partial class Form1
     class GearLevel { public double Bright, Contrast; public int At; }
     readonly object gear = new object(); readonly Dictionary<string, GearLevel> gearLevels = new Dictionary<string, GearLevel>(); readonly Dictionary<string, int[]> gearRates = new Dictionary<string, int[]>();
     Monitors.Kept gearKept; string gearPath, gearName, gearFrom, gearOld; int gearTo; DateTime gearEnds; Timer gearTimer; Mouse2 gearMouse; MouseState gearState; int gearMouseAt; bool gearApp;
+    Keyboard2 gearKbd; KeyboardState gearKbdState; int gearKbdAt;
 
     string PhoneGear(string ask)
     {
         string[] w = ask.Split(' '); if (w.Length != 3) return null; string[] p = Encoding.UTF8.GetString(Convert.FromBase64String(w[2])).Split(new[] { '\n' }, 2); int n = int.Parse(p[0]);
-        lock (gear) { Dictionary<string, object> o; try { o = w[0] == "display" ? PhoneDisplay(w[1], n, p[1]) : PhoneMouse(w[1], n, p[1]); } catch (Exception e) { o = w[0] == "display" ? PhoneDisplay("state", -1, "") : PhoneMouse("state", -1, ""); o["said"] = e.Message; } return new JavaScriptSerializer().Serialize(o); }
+        lock (gear) { Dictionary<string, object> o; try { o = w[0] == "display" ? PhoneDisplay(w[1], n, p[1]) : w[0] == "keyboard" ? PhoneKeyboard(w[1], n, p[1]) : PhoneMouse(w[1], n, p[1]); } catch (Exception e) { o = w[0] == "display" ? PhoneDisplay("state", -1, "") : w[0] == "keyboard" ? PhoneKeyboard("state", -1, "") : PhoneMouse("state", -1, ""); o["said"] = e.Message; } return new JavaScriptSerializer().Serialize(o); }
     }
 
     // ---- monitors
@@ -76,5 +77,42 @@ partial class Form1
     }
     const string GearNo = "The mouse didn't take that. Move it to wake it up and try again.";
     void GearNote(string id, string name, string what, string old) { Later2(delegate { if (TestMode == 0) Note("Mouse", id, name, what + ", from the phone", old); }); }
-    void GearMouseRead() { gearMouse = Mouse2.Find().FirstOrDefault(); gearState = gearMouse == null ? null : gearMouse.Read(); gearMouseAt = Environment.TickCount; try { Process[] a = Process.GetProcessesByName("RazerAppEngine"); Process[] b = Process.GetProcessesByName("lghub_agent"); gearApp = a.Length > 0 || b.Length > 0; foreach (Process p in a) p.Dispose(); foreach (Process p in b) p.Dispose(); } catch (Exception) { } }
+    void GearMouseRead() { gearMouse = Mouse2.Find().FirstOrDefault(); gearState = gearMouse == null ? null : gearMouse.Read(); gearMouseAt = Environment.TickCount; gearApp = false; try { foreach (Process p in Process.GetProcesses()) using (p) { string n = p.ProcessName; if (n == "RazerAppEngine" || n == "lghub_agent" || n.StartsWith("SteelSeries") || n.StartsWith("ArmouryCrate")) { gearApp = true; break; } } } catch (Exception) { } }
+
+    // ---- keyboard
+    Dictionary<string, object> PhoneKeyboard(string what, int n, string id)
+    {
+        string said = "";
+        if (what != "state" || gearKbd == null || gearKbdState == null || unchecked(Environment.TickCount - gearKbdAt) > 6000)
+        {
+            gearKbd = Keyboard2.Find().FirstOrDefault();
+            gearKbdState = gearKbd == null ? null : gearKbd.Read();
+            gearKbdAt = Environment.TickCount;
+        }
+        Keyboard2 k = gearKbd; KeyboardState s = gearKbdState;
+        if (what != "state")
+        {
+            if (k == null) said = "No supported keyboard is connected to the PC.";
+            else if (s == null) said = "The keyboard didn't answer. Wake it up and try again.";
+            else if (what == "rate") { if (!k.SupportedRates.Contains(n)) said = "This keyboard doesn't offer that rate."; else if (!k.SetRate(n)) said = "The keyboard didn't take that change."; else Later2(delegate { if (TestMode == 0) Note("Keyboard", "rate|" + k.Name, k.Name + " polling rate", (s.Hz == 0 ? "Unknown" : s.Hz + " Hz") + " to " + n + " Hz, from the phone", s.Hz == 0 ? null : s.Hz.ToString()); }); }
+            else if (what == "fn") { if (!k.CanFnLock) said = "Fn-lock isn't supported on this keyboard."; else { bool to = n > 0; if (!k.SetFnLock(to)) said = "The keyboard didn't take that change."; else if (s.FnLock.HasValue) Later2(delegate { if (TestMode == 0) Note("Keyboard", "fn|" + k.Name, k.Name + " Fn-key lock", (s.FnLock.Value ? "On" : "Off") + " to " + (to ? "On" : "Off") + ", from the phone", s.FnLock.Value ? "1" : "0"); }); } }
+            else if (what == "light") { if (!k.CanBrightness) said = "Lighting isn't supported on this keyboard."; else { int to = Math.Max(0, Math.Min(100, n)); if (!k.SetBrightness(to)) said = "The keyboard didn't take that change."; else if (s.Brightness >= 0) Later2(delegate { if (TestMode == 0) Note("Keyboard", "light|" + k.Name, k.Name + " lighting", s.Brightness + "% to " + to + "%, from the phone", s.Brightness.ToString()); }); } }
+            if (k != null) { KeyboardState t = k.Read(); if (t != null) gearKbdState = t; gearKbdAt = Environment.TickCount; }
+        }
+        k = gearKbd; s = gearKbdState;
+        return new Dictionary<string, object>
+        {
+            { "said", said },
+            { "name", k == null ? "" : k.Name },
+            { "wired", k != null && k.Wired },
+            { "awake", s != null },
+            { "rates", k == null ? new int[0] : k.SupportedRates },
+            { "hz", s == null ? 0 : s.Hz },
+            { "canFn", k != null && k.CanFnLock },
+            { "fn", s != null && s.FnLock == true },
+            { "canLight", k != null && k.CanBrightness },
+            { "lightToggle", k != null && k.BrightnessToggleOnly },
+            { "light", s == null ? -1 : s.Brightness }
+        };
+    }
 }

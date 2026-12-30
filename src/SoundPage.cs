@@ -9,13 +9,14 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
 // a volume slider with the live level inside its track
 class Slide : Control
 {
-    float at, level; bool drag, dim; public event EventHandler Moved;
+    float at, level; bool drag, dim; public event EventHandler Moved; public event EventHandler Done;
     public Slide() { SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.Selectable, true); TabStop = true; Cursor = Cursors.Hand; AccessibleRole = AccessibleRole.Slider; }
     public bool Dragging { get { return drag; } }
     public float At { get { return at; } set { value = Math.Max(0, Math.Min(1, value)); if (Math.Abs(value - at) < 0.0005f) return; at = value; AccessibleDescription = Math.Round(at * 100) + " %"; Invalidate(); } }
@@ -25,9 +26,9 @@ class Slide : Control
     int Pad { get { return Skin.S(9); } }
     protected override void OnMouseDown(MouseEventArgs e) { base.OnMouseDown(e); Focus(); if (e.Button == MouseButtons.Left) { drag = true; Go((e.X - Pad) / (float)(Width - 2 * Pad)); } }
     protected override void OnMouseMove(MouseEventArgs e) { base.OnMouseMove(e); if (drag) Go((e.X - Pad) / (float)(Width - 2 * Pad)); }
-    protected override void OnMouseUp(MouseEventArgs e) { base.OnMouseUp(e); drag = false; Invalidate(); }
+    protected override void OnMouseUp(MouseEventArgs e) { base.OnMouseUp(e); bool was = drag; drag = false; Invalidate(); if (was && Done != null) Done(this, EventArgs.Empty); }
     protected override bool IsInputKey(Keys k) { return k == Keys.Left || k == Keys.Right || k == Keys.Up || k == Keys.Down || base.IsInputKey(k); }
-    protected override void OnKeyDown(KeyEventArgs e) { base.OnKeyDown(e); if (e.KeyCode == Keys.Left || e.KeyCode == Keys.Down) Go(at - 0.02f); if (e.KeyCode == Keys.Right || e.KeyCode == Keys.Up) Go(at + 0.02f); if (e.KeyCode == Keys.Home) Go(0); if (e.KeyCode == Keys.End) Go(1); }
+    protected override void OnKeyDown(KeyEventArgs e) { base.OnKeyDown(e); float was = at; if (e.KeyCode == Keys.Left || e.KeyCode == Keys.Down) Go(at - 0.02f); if (e.KeyCode == Keys.Right || e.KeyCode == Keys.Up) Go(at + 0.02f); if (e.KeyCode == Keys.Home) Go(0); if (e.KeyCode == Keys.End) Go(1); if (at != was && Done != null) Done(this, EventArgs.Empty); }
     protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); } protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
     protected override void OnPaint(PaintEventArgs e)
     {
@@ -62,7 +63,12 @@ partial class Form1
     }
     class SoundRow { public string Name; public List<SoundProgram> Parts; public Label Title = new Label(), Number = new Label(); public Slide Volume = new Slide(); public Button Mute = new Button(); }
 
-    readonly Panel soundPanel = new Panel(), soundList = new Panel(); readonly SoundCard soundCard = new SoundCard(); readonly System.Windows.Forms.Timer soundTick = new System.Windows.Forms.Timer { Interval = 50 }; SoundSide soundOut, soundIn; readonly List<SoundRow> soundRows = new List<SoundRow>();
+    readonly Panel soundPanel = new Panel(), soundList = new Panel(); readonly SoundCard soundCard = new SoundCard(), hsCard = new SoundCard(), micHwCard = new SoundCard(); readonly System.Windows.Forms.Timer soundTick = new System.Windows.Forms.Timer { Interval = 50 }; SoundSide soundOut, soundIn; readonly List<SoundRow> soundRows = new List<SoundRow>();
+    readonly Slide hsSide = new Slide(), micGain = new Slide(); readonly Label hsSideNum = new Label(), hsChat = new Label(), hsEqLbl = new Label(), hsNoiseLbl = new Label(), micLedLbl = new Label(), micGainLbl = new Label(), micGainNum = new Label(), micHpfLbl = new Label(); readonly Pick hsIdle = new Pick(), hsEq = new Pick(), hsNoise = new Pick(), micLed = new Pick(), micHpf = new Pick(); readonly Button micHwMute = new Button();
+    Headset hsNow; UsbMic micHwNow; bool hsFill, hsBusy; int hsTick;
+    static readonly string[] NoiseNames = { "Off", "Low", "High" };
+    static string IdleText(int m) { return m <= 0 ? "Off" : m < 60 ? m + " min" : m == 60 ? "1 hr" : (m % 60 == 0 ? (m / 60) + " hrs" : (m / 60.0).ToString("0.0") + " hrs"); }
+    static string ChatMixText(int v) { int g = v >= 50 ? 100 : v * 2, c = v <= 50 ? 100 : (100 - v) * 2; return v == 50 ? "ChatMix: 50 / 50" : "ChatMix: Game " + g + "% / Chat " + c + "%"; }
     bool soundFill, soundWait; int soundBeat, soundKey; string soundProgs = "";
     static string SoundSaved(string n) { try { return Registry.GetValue(@"HKEY_CURRENT_USER\Software\PCSensorHub", n, null) as string; } catch (Exception) { return null; } }
     static void SoundSave(string n, string v) { if (TestMode == 0) try { Registry.SetValue(@"HKEY_CURRENT_USER\Software\PCSensorHub", n, v ?? ""); } catch (Exception) { } }
@@ -70,8 +76,161 @@ partial class Form1
     void BuildSound()
     {
         soundKey = Setting("KeySound", 0); soundPanel.Dock = DockStyle.Fill; soundPanel.Visible = false; soundPanel.BackColor = Skin.Back; soundPanel.AccessibleName = "Sound"; soundOut = SoundMake(false); soundIn = SoundMake(true);
+        BuildHeadsetCard();
         soundCard.Title = "Programs"; soundList.BackColor = Skin.Panel; soundList.AutoScroll = true; soundList.HandleCreated += delegate { SetWindowTheme(soundList.Handle, "DarkMode_Explorer", null); }; soundCard.Controls.Add(soundList); soundPanel.Controls.Add(soundCard); soundPanel.Resize += delegate { SoundLayout(); };
-        soundTick.Tick += delegate { if (view != 24) { soundTick.Stop(); SoundQuiet(); return; } if (!drawn) { SoundQuiet(); return; } SoundLevels(); if (++soundBeat % 20 == 0) { SoundFill(soundOut, false); SoundFill(soundIn, false); SoundPrograms(); } };
+        soundTick.Tick += delegate { if (view != 24) { soundTick.Stop(); SoundQuiet(); return; } if (!drawn) { SoundQuiet(); return; } SoundLevels(); if (++soundBeat % 20 == 0) { SoundFill(soundOut, false); SoundFill(soundIn, false); SoundPrograms(); } if (++hsTick % 200 == 0) SoundHeadsetRefresh(false); };
+    }
+    void BuildHeadsetCard()
+    {
+        int w = Skin.S(100);
+        hsCard.Title = "Headset"; hsCard.Visible = false;
+        hsSide.AccessibleName = "Headset sidetone";
+        hsSideNum.ForeColor = Skin.Text; hsSideNum.BackColor = Skin.Panel; hsSideNum.TextAlign = ContentAlignment.MiddleRight;
+        hsChat.ForeColor = Skin.Muted; hsChat.BackColor = Skin.Panel; hsChat.TextAlign = ContentAlignment.MiddleRight; hsChat.Font = new Font("Segoe UI", 9f);
+        hsEqLbl.Text = "EQ preset"; hsEqLbl.ForeColor = Skin.Muted; hsEqLbl.BackColor = Skin.Panel; hsEqLbl.Font = new Font("Segoe UI", 9.5f); hsEqLbl.TextAlign = ContentAlignment.MiddleLeft;
+        hsNoiseLbl.Text = "Mic noise"; hsNoiseLbl.ForeColor = Skin.Muted; hsNoiseLbl.BackColor = Skin.Panel; hsNoiseLbl.Font = new Font("Segoe UI", 9.5f); hsNoiseLbl.TextAlign = ContentAlignment.MiddleLeft;
+        Drop(hsIdle, "Auto-shutoff timer", new[] { "-" }, w); Drop(hsEq, "Headset EQ preset", new[] { "-" }, w); Drop(hsNoise, "Mic noise filter", NoiseNames, w);
+        foreach (Pick p in new[] { hsIdle, hsEq, hsNoise }) { p.AutoSize = false; p.TextAlign = ContentAlignment.MiddleLeft; }
+        hsSide.Moved += delegate { if (hsFill) return; int v = (int)Math.Round(hsSide.At * 100); hsSideNum.Text = v == 0 ? "Off" : v + " %"; };
+        hsSide.Done += delegate
+        {
+            if (hsFill || hsNow == null || !hsNow.CanSidetone) return;
+            Headset h = hsNow; int was = h.Sidetone, v = (int)Math.Round(hsSide.At * 100);
+            SoundHeadsetRun(delegate { string e; bool ok = Headsets.SetSidetone(h, v, out e); if (ok && was >= 0 && was != v) SoundNote("hs-sidetone|" + h.Id, h.Name, "Sidetone " + was + "% to " + v + "%", was.ToString()); return ok ? "" : e; });
+        };
+        hsIdle.SelectedIndexChanged += delegate
+        {
+            if (hsFill || hsNow == null || !hsNow.CanInactive || hsIdle.SelectedIndex < 0 || hsIdle.SelectedIndex >= hsNow.InactiveChoices.Length) return;
+            Headset h = hsNow; int was = h.Inactive, mins = h.InactiveChoices[hsIdle.SelectedIndex];
+            SoundHeadsetRun(delegate { string e; bool ok = Headsets.SetInactive(h, mins, out e); if (ok && was >= 0 && was != mins) SoundNote("hs-idle|" + h.Id, h.Name, "Auto-shutoff " + IdleText(was) + " to " + IdleText(mins), was.ToString()); return ok ? "" : e; });
+        };
+        hsEq.SelectedIndexChanged += delegate
+        {
+            if (hsFill || hsNow == null || !hsNow.CanEq || hsEq.SelectedIndex < 0 || hsEq.SelectedIndex >= hsNow.EqNames.Length) return;
+            Headset h = hsNow; int was = h.Eq, idx = hsEq.SelectedIndex;
+            SoundHeadsetRun(delegate { string e; bool ok = Headsets.SetEq(h, idx, out e); if (ok && was >= 0 && was != idx) SoundNote("hs-eq|" + h.Id, h.Name, "EQ " + h.EqNames[was] + " to " + h.EqNames[idx], was.ToString()); return ok ? "" : e; });
+        };
+        hsNoise.SelectedIndexChanged += delegate
+        {
+            if (hsFill || hsNow == null || !hsNow.CanNoiseFilter || hsNoise.SelectedIndex < 0 || hsNoise.SelectedIndex >= NoiseNames.Length) return;
+            Headset h = hsNow; int was = h.NoiseFilter, lvl = hsNoise.SelectedIndex;
+            SoundHeadsetRun(delegate { string e; bool ok = Headsets.SetNoiseFilter(h, lvl, out e); if (ok && was >= 0 && was != lvl) SoundNote("hs-noise|" + h.Id, h.Name, "Mic noise filter " + NoiseNames[was] + " to " + NoiseNames[lvl], was.ToString()); return ok ? "" : e; });
+        };
+        hsCard.Controls.AddRange(new Control[] { hsSide, hsSideNum, hsIdle, hsEq, hsNoise, hsChat, hsEqLbl, hsNoiseLbl });
+        soundPanel.Controls.Add(hsCard);
+
+        micHwCard.Title = "USB Microphone"; micHwCard.Visible = false;
+        micLedLbl.Text = "LED color"; micGainLbl.Text = "HW gain"; micHpfLbl.Text = "High-pass";
+        foreach (Label l in new[] { micLedLbl, micGainLbl, micHpfLbl }) { l.ForeColor = Skin.Muted; l.BackColor = Skin.Panel; l.Font = new Font("Segoe UI", 9.5f); l.TextAlign = ContentAlignment.MiddleLeft; }
+        micGainNum.ForeColor = Skin.Text; micGainNum.BackColor = Skin.Panel; micGainNum.TextAlign = ContentAlignment.MiddleRight;
+        micGain.AccessibleName = "Microphone hardware gain";
+        Drop(micLed, "Microphone LED preset", Microphones.LedNames, w);
+        Drop(micHpf, "High-pass filter", Microphones.HpfNames, w);
+        foreach (Pick p in new[] { micLed, micHpf }) { p.AutoSize = false; p.TextAlign = ContentAlignment.MiddleLeft; }
+        Flat(micHwMute); micHwMute.Text = "Mute";
+        micLed.SelectedIndexChanged += delegate
+        {
+            if (hsFill || micHwNow == null || !micHwNow.CanLed || micLed.SelectedIndex < 0) return;
+            UsbMic mm = micHwNow; int idx = micLed.SelectedIndex;
+            SoundHeadsetRun(delegate { string e; bool ok = Microphones.SetLed(mm, idx, out e); return ok ? "" : e; });
+        };
+        micGain.Moved += delegate { if (hsFill || micHwNow == null) return; micGainNum.Text = (int)Math.Round(micGain.At * micHwNow.MaxGain) + " dB"; };
+        micGain.Done += delegate
+        {
+            if (hsFill || micHwNow == null || !micHwNow.CanGain) return;
+            UsbMic mm = micHwNow; int db = (int)Math.Round(micGain.At * mm.MaxGain);
+            SoundHeadsetRun(delegate { string e; bool ok = Microphones.SetGain(mm, db, out e); return ok ? "" : e; });
+        };
+        micHwMute.Click += delegate
+        {
+            if (hsFill || micHwNow == null || !micHwNow.CanMute) return;
+            UsbMic mm = micHwNow; bool to = !(mm.Muted == true);
+            SoundHeadsetRun(delegate { string e; bool ok = Microphones.SetMute(mm, to, out e); return ok ? "" : e; });
+        };
+        micHpf.SelectedIndexChanged += delegate
+        {
+            if (hsFill || micHwNow == null || !micHwNow.CanHpf || micHpf.SelectedIndex < 0) return;
+            UsbMic mm = micHwNow; int mode = micHpf.SelectedIndex;
+            SoundHeadsetRun(delegate { string e; bool ok = Microphones.SetHpf(mm, mode, out e); return ok ? "" : e; });
+        };
+        micHwCard.Controls.AddRange(new Control[] { micLedLbl, micLed, micGainLbl, micGain, micGainNum, micHwMute, micHpfLbl, micHpf });
+        soundPanel.Controls.Add(micHwCard);
+    }
+    void SoundHeadsetRun(Func<string> work)
+    {
+        if (hsBusy) return; hsBusy = true;
+        ThreadPool.QueueUserWorkItem(delegate
+        {
+            string err = ""; try { err = work(); } catch (Exception ex) { err = ex.Message; }
+            Headset h = null; UsbMic mm = null;
+            try { h = Headsets.Current(true); } catch (Exception) { }
+            try { mm = Microphones.Current(true); } catch (Exception) { }
+            try { if (IsHandleCreated) BeginInvoke((Action)delegate { hsBusy = false; ApplyHeadset(h, err); ApplyMicHw(mm, err); }); } catch (Exception) { hsBusy = false; }
+        });
+    }
+    void SoundHeadsetRefresh(bool force)
+    {
+        if (hsBusy) return; hsBusy = true;
+        ThreadPool.QueueUserWorkItem(delegate
+        {
+            Headset h = null; UsbMic mm = null;
+            try { h = Headsets.Current(force); } catch (Exception) { }
+            try { mm = Microphones.Current(force); } catch (Exception) { }
+            try { if (IsHandleCreated) BeginInvoke((Action)delegate { hsBusy = false; ApplyHeadset(h, ""); ApplyMicHw(mm, ""); }); } catch (Exception) { hsBusy = false; }
+        });
+    }
+    void ApplyMicHw(UsbMic mm, string err)
+    {
+        if (micGain.Dragging) return;
+        bool wasVis = micHwCard.Visible; micHwNow = mm; micHwCard.Visible = mm != null;
+        if (mm == null) { if (wasVis) SoundLayout(); return; }
+        hsFill = true;
+        try
+        {
+            micHwCard.Title = mm.Name;
+            micLed.Visible = micLedLbl.Visible = mm.CanLed;
+            if (mm.CanLed) SoundPut(micLed, Microphones.LedNames, mm.LedPreset);
+            micGain.Visible = micGainLbl.Visible = micGainNum.Visible = mm.CanGain;
+            if (mm.CanGain) { int g = mm.Gain < 0 ? 0 : mm.Gain; micGain.At = mm.MaxGain > 0 ? g / (float)mm.MaxGain : 0; micGainNum.Text = mm.Gain < 0 ? "-" : g + " dB"; }
+            micHwMute.Visible = mm.CanMute;
+            if (mm.CanMute) SoundMuted(micHwMute, mm.Muted == true);
+            micHpf.Visible = micHpfLbl.Visible = mm.CanHpf;
+            if (mm.CanHpf) SoundPut(micHpf, Microphones.HpfNames, mm.Hpf);
+            micHwCard.Say(err, err != "");
+            micHwCard.Invalidate();
+        }
+        finally { hsFill = false; }
+        if (wasVis != micHwCard.Visible) SoundLayout();
+    }
+    void ApplyHeadset(Headset h, string err)
+    {
+        if (hsSide.Dragging) return;
+        bool wasVis = hsCard.Visible; hsNow = h; hsCard.Visible = h != null;
+        if (h == null) { if (wasVis) SoundLayout(); return; }
+        hsFill = true;
+        try
+        {
+            hsCard.Title = h.Name;
+            bool on = h.Online;
+            hsSide.Visible = hsSideNum.Visible = h.CanSidetone;
+            hsSide.Enabled = on && h.CanSidetone;
+            if (h.CanSidetone) { int v = h.Sidetone >= 0 ? h.Sidetone : 0; hsSide.At = v / 100f; hsSideNum.Text = h.Sidetone < 0 ? "-" : (v == 0 ? "Off" : v + " %"); }
+            hsIdle.Visible = h.CanInactive && h.InactiveChoices.Length > 0;
+            hsIdle.Enabled = on && hsIdle.Visible;
+            if (hsIdle.Visible) SoundPut(hsIdle, h.InactiveChoices.Select(IdleText).ToArray(), Array.IndexOf(h.InactiveChoices, h.Inactive));
+            hsEq.Visible = hsEqLbl.Visible = h.CanEq && h.EqNames.Length > 0;
+            hsEq.Enabled = on && hsEq.Visible;
+            if (hsEq.Visible) SoundPut(hsEq, h.EqNames, h.Eq);
+            hsNoise.Visible = hsNoiseLbl.Visible = h.CanNoiseFilter;
+            hsNoise.Enabled = on && hsNoise.Visible;
+            if (hsNoise.Visible) SoundPut(hsNoise, NoiseNames, h.NoiseFilter);
+            hsChat.Visible = h.CanChatMix && h.ChatMix >= 0;
+            if (hsChat.Visible) hsChat.Text = ChatMixText(h.ChatMix);
+            hsCard.Say(err != "" ? err : (!on ? "Headset is off or asleep." : ""), err != "");
+            hsCard.Invalidate();
+        }
+        finally { hsFill = false; }
+        if (wasVis != hsCard.Visible) SoundLayout();
     }
     SoundSide SoundMake(bool input)
     {
@@ -98,14 +257,77 @@ partial class Form1
             s.Card.SetBounds(s.Input ? left + w + gap : left, Skin.S(4), w, h); int r = w - x - Skin.S(16); s.Main.SetBounds(x, SoundY(0), r, row); s.Calls.SetBounds(x, SoundY(1), r, row); int m = Skin.S(74), n = Skin.S(48); s.Volume.SetBounds(x - Skin.S(9), SoundY(2), r - m - n - Skin.S(6) + Skin.S(9), row); s.Number.SetBounds(x + r - m - n - Skin.S(8), SoundY(2), n, row); s.Mute.SetBounds(x + r - m, SoundY(2), m, row);
             s.Quality.SetBounds(x, SoundY(3), r, row); if (s.Input) s.Extra.SetBounds(x, SoundY(4), Math.Min(r, Skin.S(170)), row); else { int k = Math.Min(Skin.S(170), r / 2); s.Extra.SetBounds(x, SoundY(4), k, row); s.Other.SetBounds(x + k + Skin.S(8), SoundY(4), r - k - Skin.S(8), row); }
         }
-        int top = h + Skin.S(4) + gap; soundCard.SetBounds(left, top, 2 * w + gap, Math.Max(Skin.S(90), soundPanel.Height - top - gap)); soundList.SetBounds(Skin.S(8), Skin.S(44), soundCard.Width - Skin.S(16), soundCard.Height - Skin.S(52)); SoundRowsLayout();
+        int top = h + Skin.S(4) + gap;
+        if (hsCard.Visible && micHwCard.Visible)
+        {
+            int hsH = Skin.S(216), rw = w - x - Skin.S(16), n = Skin.S(48), mx = left + w + gap;
+            hsCard.SetBounds(left, top, w, hsH);
+            hsCard.Lines.Clear();
+            hsCard.Lines.Add(new KeyValuePair<int, string>(SoundY(0), "Sidetone"));
+            hsCard.Lines.Add(new KeyValuePair<int, string>(SoundY(1), "Auto-shutoff"));
+            hsSide.SetBounds(x - Skin.S(9), SoundY(0), rw - n - Skin.S(4) + Skin.S(9), row);
+            hsSideNum.SetBounds(x + rw - n, SoundY(0), n, row);
+            hsIdle.SetBounds(x, SoundY(1), rw, row);
+            hsEqLbl.SetBounds(Skin.S(16), SoundY(2), Skin.S(96), row);
+            hsEq.SetBounds(x, SoundY(2), rw, row);
+            hsNoiseLbl.SetBounds(Skin.S(16), SoundY(3), Skin.S(96), row);
+            hsNoise.SetBounds(x, SoundY(3), rw, row);
+            hsChat.SetBounds(w - Skin.S(220), Skin.S(14), Skin.S(204), Skin.S(24));
+            hsCard.Invalidate();
+
+            micHwCard.SetBounds(mx, top, w, hsH);
+            micLedLbl.SetBounds(Skin.S(16), SoundY(0), Skin.S(96), row);
+            micLed.SetBounds(x, SoundY(0), rw, row);
+            micGainLbl.SetBounds(Skin.S(16), SoundY(0), Skin.S(96), row);
+            micGain.SetBounds(x - Skin.S(9), SoundY(0), rw - n - Skin.S(4) + Skin.S(9), row);
+            micGainNum.SetBounds(x + rw - n, SoundY(0), n, row);
+            micHwMute.SetBounds(x, SoundY(1), Skin.S(90), row);
+            micHpfLbl.SetBounds(Skin.S(16), SoundY(2), Skin.S(96), row);
+            micHpf.SetBounds(x, SoundY(2), rw, row);
+            micHwCard.Invalidate();
+            top += hsH + gap;
+        }
+        else if (hsCard.Visible)
+        {
+            int hsH = Skin.S(168), hw = 2 * w + gap, rx = w + gap + x, rw = w - x - Skin.S(16), n = Skin.S(48);
+            hsCard.SetBounds(left, top, hw, hsH);
+            hsCard.Lines.Clear();
+            hsCard.Lines.Add(new KeyValuePair<int, string>(SoundY(0), "Sidetone"));
+            hsCard.Lines.Add(new KeyValuePair<int, string>(SoundY(1), "Auto-shutoff"));
+            hsSide.SetBounds(x - Skin.S(9), SoundY(0), rw - n - Skin.S(4) + Skin.S(9), row);
+            hsSideNum.SetBounds(x + rw - n, SoundY(0), n, row);
+            hsIdle.SetBounds(x, SoundY(1), rw, row);
+            hsChat.SetBounds(hw - Skin.S(260), Skin.S(14), Skin.S(244), Skin.S(24));
+            hsEqLbl.SetBounds(w + gap + Skin.S(16), SoundY(0), Skin.S(96), row);
+            hsNoiseLbl.SetBounds(w + gap + Skin.S(16), SoundY(1), Skin.S(96), row);
+            hsEq.SetBounds(rx, SoundY(0), rw, row);
+            hsNoise.SetBounds(rx, SoundY(1), rw, row);
+            hsCard.Invalidate();
+            top += hsH + gap;
+        }
+        else if (micHwCard.Visible)
+        {
+            int mH = Skin.S(128), hw = 2 * w + gap, rw = w - x - Skin.S(16), n = Skin.S(48);
+            micHwCard.SetBounds(left, top, hw, mH);
+            micLedLbl.SetBounds(Skin.S(16), SoundY(0), Skin.S(96), row);
+            micLed.SetBounds(x, SoundY(0), Math.Min(rw, Skin.S(200)), row);
+            micGainLbl.SetBounds(Skin.S(16), SoundY(0), Skin.S(96), row);
+            micGain.SetBounds(x - Skin.S(9), SoundY(0), rw - n - Skin.S(4) + Skin.S(9), row);
+            micGainNum.SetBounds(x + rw - n, SoundY(0), n, row);
+            micHwMute.SetBounds(w + gap + Skin.S(16), SoundY(0), Skin.S(90), row);
+            micHpfLbl.SetBounds(w + gap + Skin.S(116), SoundY(0), Skin.S(76), row);
+            micHpf.SetBounds(w + gap + Skin.S(196), SoundY(0), Math.Min(Skin.S(140), rw - Skin.S(80)), row);
+            micHwCard.Invalidate();
+            top += mH + gap;
+        }
+        soundCard.SetBounds(left, top, 2 * w + gap, Math.Max(Skin.S(90), soundPanel.Height - top - gap)); soundList.SetBounds(Skin.S(8), Skin.S(44), soundCard.Width - Skin.S(16), soundCard.Height - Skin.S(52)); SoundRowsLayout();
     }
     void SoundRowsLayout()
     {
         int w = soundList.ClientSize.Width, y = soundList.AutoScrollPosition.Y, name = Math.Min(Skin.S(230), w / 3); foreach (SoundRow r in soundRows) { r.Title.SetBounds(Skin.S(8), y, name, Skin.S(34)); r.Mute.SetBounds(w - Skin.S(84), y + Skin.S(2), Skin.S(74), Skin.S(30)); r.Number.SetBounds(w - Skin.S(142), y, Skin.S(48), Skin.S(34)); r.Volume.SetBounds(name + Skin.S(12), y, w - name - Skin.S(160), Skin.S(34)); y += Skin.S(38); }
     }
 
-    void SoundView(int v) { bool on = v == 24; soundPanel.Visible = on; if (!on) { if (soundWait) SoundKeyDone("", false); SoundQuiet(); return; } SoundLayout(); SoundFill(soundOut, true); SoundFill(soundIn, true); SoundPrograms(); soundTick.Start(); }
+    void SoundView(int v) { bool on = v == 24; soundPanel.Visible = on; if (!on) { if (soundWait) SoundKeyDone("", false); SoundQuiet(); return; } SoundLayout(); SoundFill(soundOut, true); SoundFill(soundIn, true); SoundPrograms(); SoundHeadsetRefresh(false); soundTick.Start(); }
     void SoundQuiet() { if (soundIn.Ear != null) { soundIn.Ear.Dispose(); soundIn.Ear = null; SoundHear(); } }   // the microphone is let go as soon as nobody looks
     void SoundHear() { bool on = soundIn.Ear != null; soundIn.Extra.Text = on ? "Stop" : "Test Microphone"; if (on) soundIn.Card.Say("Talk, and the bar in the volume slider moves. Nothing is recorded or kept.", false); else if (!soundIn.Card.Bad) soundIn.Card.Say("", false); }
     bool SoundTry(SoundSide s, Action a) { try { if (s.Now == null) return false; a(); if (s.Card.Bad) s.Card.Say("", false); return true; } catch (Exception e) { s.Card.Say(e is COMException ? "Windows didn't allow that. " + e.Message : e.Message, true); return false; } }
@@ -192,6 +414,34 @@ partial class Form1
                 { string was = Sound.Default(input, calls), other = Sound.Default(input, true); Sound.SetDefault(id, calls); if (!calls && other == was) Sound.SetDefault(id, true); SoundNote("default|" + (calls ? "calls" : "main"), (input ? "Microphone" : "Sound output") + (calls ? " for calls" : ""), "To " + d.Name + ", from the phone", was); }   // calls move along, unless they had a device of their own
             }
             else if (what == "volume" || what == "mute") { string now = Sound.Default(input, false); SoundDevice d = Sound.List(input).FirstOrDefault(x => x.Id == now); if (d != null && n >= 0) { if (what == "volume") d.Volume = n / 100f; else d.Mute = n > 0; } }
+            else if (what.StartsWith("headset-"))
+            {
+                Headset h = Headsets.Current(false);
+                if (h == null) said = "No supported headset is connected.";
+                else if (n >= 0)
+                {
+                    string err = ""; bool ok = false;
+                    if (what == "headset-sidetone") { int was = h.Sidetone; ok = Headsets.SetSidetone(h, n, out err); if (ok && was >= 0 && was != n) SoundNote("hs-sidetone|" + h.Id, h.Name, "Sidetone " + was + "% to " + n + "% (from phone)", was.ToString()); }
+                    else if (what == "headset-inactive") { int was = h.Inactive; ok = Headsets.SetInactive(h, n, out err); if (ok && was >= 0 && was != n) SoundNote("hs-idle|" + h.Id, h.Name, "Auto-shutoff " + IdleText(was) + " to " + IdleText(n) + " (from phone)", was.ToString()); }
+                    else if (what == "headset-eq") { int was = h.Eq; ok = Headsets.SetEq(h, n, out err); if (ok && was >= 0 && was != n && n < h.EqNames.Length) SoundNote("hs-eq|" + h.Id, h.Name, "EQ " + h.EqNames[was] + " to " + h.EqNames[n] + " (from phone)", was.ToString()); }
+                    else if (what == "headset-noise") { int was = h.NoiseFilter; ok = Headsets.SetNoiseFilter(h, n, out err); if (ok && was >= 0 && was != n && n < NoiseNames.Length) SoundNote("hs-noise|" + h.Id, h.Name, "Mic noise filter " + NoiseNames[was] + " to " + NoiseNames[n] + " (from phone)", was.ToString()); }
+                    if (!ok) said = err;
+                }
+            }
+            else if (what.StartsWith("mic-"))
+            {
+                UsbMic mm = Microphones.Current(false);
+                if (mm == null) said = "No supported USB microphone is connected.";
+                else if (n >= 0)
+                {
+                    string err = ""; bool ok = false;
+                    if (what == "mic-led") ok = Microphones.SetLed(mm, n, out err);
+                    else if (what == "mic-gain") ok = Microphones.SetGain(mm, n, out err);
+                    else if (what == "mic-mute") ok = Microphones.SetMute(mm, n > 0, out err);
+                    else if (what == "mic-hpf") ok = Microphones.SetHpf(mm, n, out err);
+                    if (!ok) said = err;
+                }
+            }
             else if (what != "state" && n >= 0) { string now = Sound.Default(false, false); SoundDevice d = Sound.List(false).FirstOrDefault(x => x.Id == now); if (d != null) foreach (SoundProgram s in SoundProgram.List(d).Where(x => x.Name == id)) { if (what == "program-volume") s.Volume = n / 100f; else s.Mute = n > 0; } }
         }
         catch (Exception e) { said = "Windows didn't allow that. " + e.Message; }
@@ -203,12 +453,55 @@ partial class Form1
             if (!mic && d != null) programs = SoundProgram.List(d).GroupBy(x => x.Name).OrderBy(g => g.Key == "System Sounds" ? 0 : 1).ThenBy(g => g.Key).Take(40).Select(g => (object)new object[] { g.Key, (int)Math.Round(g.First().Volume * 100), g.First().Mute }).ToArray();
         }
         catch (Exception) { }
+        try
+        {
+            Headset hs = Headsets.Current(false);
+            if (hs != null)
+                o["headset"] = new Dictionary<string, object>
+                {
+                    { "id", hs.Id }, { "name", hs.Name }, { "online", hs.Online },
+                    { "canSidetone", hs.CanSidetone }, { "sidetone", hs.Sidetone },
+                    { "canInactive", hs.CanInactive }, { "inactive", hs.Inactive }, { "inactiveChoices", hs.InactiveChoices },
+                    { "canEq", hs.CanEq }, { "eq", hs.Eq }, { "eqNames", hs.EqNames },
+                    { "canNoise", hs.CanNoiseFilter }, { "noise", hs.NoiseFilter },
+                    { "canChatMix", hs.CanChatMix }, { "chatMix", hs.ChatMix }
+                };
+        }
+        catch (Exception) { }
+        try
+        {
+            UsbMic mm = Microphones.Current(false);
+            if (mm != null)
+                o["micHw"] = new Dictionary<string, object>
+                {
+                    { "id", mm.Id }, { "name", mm.Name },
+                    { "canLed", mm.CanLed }, { "led", mm.LedPreset }, { "ledNames", Microphones.LedNames },
+                    { "canGain", mm.CanGain }, { "gain", mm.Gain }, { "maxGain", mm.MaxGain },
+                    { "canMute", mm.CanMute }, { "muted", mm.Muted == true },
+                    { "canHpf", mm.CanHpf }, { "hpf", mm.Hpf }
+                };
+        }
+        catch (Exception) { }
         o["programs"] = programs; return o;
     }
 
     static int SoundUndo(Change c)
     {
         string[] p = c.Id.Split(new[] { '|' }, 2); if (p[0] == "default") { if (!Sound.List(false).Concat(Sound.List(true)).Any(x => x.Id == c.Old)) throw new Exception("The device it was before isn't connected."); Sound.SetDefault(c.Old, p[1] == "calls"); return 0; }
+        if (p[0].StartsWith("hs-"))
+        {
+            Headset h = Headsets.Current(false);
+            if (h == null || h.Id != p[1]) throw new Exception("That headset isn't connected.");
+            int val; if (!int.TryParse(c.Old, out val)) throw new Exception("Saved value wasn't valid.");
+            string err; bool ok = false;
+            if (p[0] == "hs-sidetone") ok = Headsets.SetSidetone(h, val, out err);
+            else if (p[0] == "hs-idle") ok = Headsets.SetInactive(h, val, out err);
+            else if (p[0] == "hs-eq") ok = Headsets.SetEq(h, val, out err);
+            else if (p[0] == "hs-noise") ok = Headsets.SetNoiseFilter(h, val, out err);
+            else err = "Unknown headset setting.";
+            if (!ok) throw new Exception(err);
+            return 0;
+        }
         SoundDevice d = Sound.List(false).Concat(Sound.List(true)).FirstOrDefault(x => x.Id == p[1]); if (d == null) throw new Exception("The device isn't connected."); Sound.SetFormat(d, Sound.Read(Convert.FromBase64String(c.Old))); return 0;
     }
 }

@@ -138,7 +138,7 @@ class SearchPage(a: MainActivity, private val entries: List<Entry>, private val 
 
     override fun show(o: JSONObject) {}
     override fun snap(s: Snap) { snap = s; sift() }
-    private fun extra(h: Hw) = when { h.type == "Cpu" -> "cpu processor"; h.type.startsWith("Gpu") -> "gpu graphics card"; h.type == "Memory" -> "memory ram"; h.type == "Storage" -> "drive disk ssd"; h.type == "Network" -> "network"; h.type == "Battery" -> "wireless battery charge mouse headset"; else -> "motherboard" }
+    private fun extra(h: Hw) = when { h.type == "Cpu" -> "cpu processor"; h.type.startsWith("Gpu") -> "gpu graphics card"; h.type == "Memory" -> "memory ram"; h.type == "Storage" -> "drive disk ssd"; h.type == "Network" -> "network"; h.type == "Battery" -> "wireless battery charge mouse headset keyboard controller gamepad"; else -> "motherboard" }
     private fun sift() {
         val w = words(find.text.toString()); val l = mutableListOf<Hit>()
         entries.filter { e -> val t = (e.name + " " + e.about + " " + e.words + " " + e.group).lowercase(); w.all { t.contains(it) } }.sortedBy { e -> if (w.all { e.name.lowercase().contains(it) }) 0 else 1 }.forEach { e -> l += Hit(e.name, e.about, "", e.go) }

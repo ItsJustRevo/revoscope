@@ -41,7 +41,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Web.Script.Serialization;
 
-[assembly: AssemblyVersion("1.45.1.0")]
+[assembly: AssemblyVersion("1.46.0.0")]
 [assembly: AssemblyTitle("RevoScope phone link")]
 [assembly: AssemblyProduct("RevoScope")]
 
@@ -201,8 +201,8 @@ class Link
 {
     static readonly string[] Kinds = { "end", "boot-on", "boot-off", "undo", "tweak-on", "tweak-off", "plan", "clean", "power" };
     static readonly string[] Starts = { "checkup", "score", "speed", "winsat", "capture" };
-    static readonly string[] Displays = { "state", "brightness", "contrast", "hdr", "hz", "keep", "back" }, Mice = { "state", "dpi", "rate", "steps" };
-    static readonly string[] Sounds = { "state", "device", "calls", "volume", "mute", "program-volume", "program-mute" };
+    static readonly string[] Displays = { "state", "brightness", "contrast", "hdr", "hz", "keep", "back" }, Mice = { "state", "dpi", "rate", "steps" }, Keyboards = { "state", "rate", "fn", "light" };
+    static readonly string[] Sounds = { "state", "device", "calls", "volume", "mute", "program-volume", "program-mute", "headset-sidetone", "headset-inactive", "headset-eq", "headset-noise", "mic-led", "mic-gain", "mic-mute", "mic-hpf" };
     static readonly string[] Pages = { "procs", "cores", "specs", "storage", "boots", "apps", "svcs", "drivers", "conns", "health", "crashes", "reports", "undo", "tweaks", "clean", "power" };
     public const int Port = 48612; const int MaxClients = 8, PairSecs = 180, MaxWrong = 5;
     readonly Store store; readonly Readings readings = new Readings(); readonly Past past = new Past(); readonly string pipe; readonly int port; readonly IPAddress bind;
@@ -341,14 +341,16 @@ class Link
                 else if (op == "sound")
                 {
                     Phone me = store.Get(id); bool may = me != null && me.Changes; string what = Str(q, "do"), side = Str(q, "side") ?? "", on = Str(q, "id") ?? ""; object v; int n = q.TryGetValue("value", out v) && v is int ? (int)v : -1;
-                    if (!Sounds.Contains(what) || on.Length > 400 || side != "" && side != "out" && side != "in" || n < -1 || n > 100) WriteLine(s, "{\"ok\":false,\"error\":\"sound\"}"); else if (what != "state" && !may) WriteLine(s, "{\"ok\":false,\"error\":\"off\"}");
-                    else { string r = Window("sound " + what + " " + Convert.ToBase64String(Encoding.UTF8.GetBytes(side + "\n" + n + "\n" + on)), 1500); WriteLine(s, r.StartsWith("{\"ok\":true") ? "{\"ok\":true,\"changes\":" + (may ? "true" : "false") + r.Substring(10) : r); }
+                    if (!Sounds.Contains(what) || on.Length > 400 || side != "" && side != "out" && side != "in" || n < -1 || n > (what == "headset-inactive" ? 360 : 100)) WriteLine(s, "{\"ok\":false,\"error\":\"sound\"}"); else if (what != "state" && !may) WriteLine(s, "{\"ok\":false,\"error\":\"off\"}");
+                    else { string r = Window("sound " + what + " " + Convert.ToBase64String(Encoding.UTF8.GetBytes(side + "\n" + n + "\n" + on)), what.StartsWith("headset-") || what.StartsWith("mic-") ? 3500 : 1500); WriteLine(s, r.StartsWith("{\"ok\":true") ? "{\"ok\":true,\"changes\":" + (may ? "true" : "false") + r.Substring(10) : r); }
                 }
-                else if (op == "display" || op == "mouse")
+                else if (op == "display" || op == "mouse" || op == "keyboard")
                 {
                     Phone me = store.Get(id); bool may = me != null && me.Changes; string what = Str(q, "do"), on = Str(q, "id") ?? ""; object v; int n = q.TryGetValue("value", out v) && v is int ? (int)v : -1;
-                    if (!(op == "display" ? Displays : Mice).Contains(what) || on.Length > 400 || n < -1 || n > (op == "display" ? 2000 : 50000)) WriteLine(s, "{\"ok\":false,\"error\":\"" + op + "\"}"); else if (what != "state" && !may) WriteLine(s, "{\"ok\":false,\"error\":\"off\"}");
-                    else { string r = Window(op + " " + what + " " + Convert.ToBase64String(Encoding.UTF8.GetBytes(n + "\n" + on)), 1500); WriteLine(s, r.StartsWith("{\"ok\":true") ? "{\"ok\":true,\"changes\":" + (may ? "true" : "false") + r.Substring(10) : r); }
+                    string[] okOps = op == "display" ? Displays : op == "mouse" ? Mice : Keyboards;
+                    int maxN = op == "display" || op == "keyboard" ? 2000 : 50000;
+                    if (!okOps.Contains(what) || on.Length > 400 || n < -1 || n > maxN) WriteLine(s, "{\"ok\":false,\"error\":\"" + op + "\"}"); else if (what != "state" && !may) WriteLine(s, "{\"ok\":false,\"error\":\"off\"}");
+                    else { string r = Window(op + " " + what + " " + Convert.ToBase64String(Encoding.UTF8.GetBytes(n + "\n" + on)), op == "keyboard" ? 2000 : 1500); WriteLine(s, r.StartsWith("{\"ok\":true") ? "{\"ok\":true,\"changes\":" + (may ? "true" : "false") + r.Substring(10) : r); }
                 }
                 else if (op == "history") { object m; int mins = q.TryGetValue("mins", out m) && m is int ? (int)m : 60; WriteLine(s, past.Get(Str(q, "id"), Math.Max(1, Math.Min(360, mins)))); }
                 else if (op == "alerts") WriteLine(s, Alerts(q, id, cpu, gpu));

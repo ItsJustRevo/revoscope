@@ -26,8 +26,8 @@ class MorePage(private val a: MainActivity) {
     val view: View = ScrollView(a).apply {
         val c = a.column().apply { setPadding(a.dp(16), a.dp(4), a.dp(16), a.dp(16)) }
         c.addView(line(listOf(unlock, lock, sleep, power), 4))
-        c.addView(line(pages(a).filter { it.group in listOf("Sound", "Display", "Mouse") }.map { e -> face(e.icon, e.name, ACCENT, 15f).apply { contentDescription = "${e.name}. ${e.about}"; setOnClickListener { e.go() } } }, 3))   // on top, because they are used in the middle of a game
-        val groups = pages(a).filter { it.group !in listOf("Power", "Sound", "Display", "Mouse") }.groupBy { it.group }.toList()
+        c.addView(line(pages(a).filter { it.group in listOf("Sound", "Display", "Mouse", "Keyboard") }.map { e -> face(e.icon, e.name, ACCENT, 14f).apply { contentDescription = "${e.name}. ${e.about}"; setOnClickListener { e.go() } } }, 4))   // on top, because they are used in the middle of a game
+        val groups = pages(a).filter { it.group !in listOf("Power", "Sound", "Display", "Mouse", "Keyboard") }.groupBy { it.group }.toList()
         var i = 0
         while (i < groups.size) {   // sideways two small groups share a row, and a big one gets six across
             val g = groups[i++]; val next = groups.getOrNull(i)

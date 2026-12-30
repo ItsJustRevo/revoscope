@@ -95,6 +95,7 @@ partial class Form1
         new Place { View = 25, Name = "Display", About = "Resolution, refresh rate, HDR, colors and driver of each monitor", Icon = "\uE706", Group = "DEVICES" },
         new Place { View = 24, Name = "Sound", About = "Your output, microphone and the volume of each program", Icon = "\uE767" },
         new Place { View = 26, Name = "Mouse", About = "DPI, polling rate and Windows' pointer settings", Icon = "\uE962" },
+        new Place { View = 28, Name = "Keyboard", About = "Polling rate, Fn-lock, lighting and Windows' repeat settings", Icon = "\uE765" },
         new Place { View = 23, Name = "Phone Access", About = "See this PC's readings on your phone, on your home network only", Icon = "\uE8EA" },
         new Place { View = 5, Name = "Gaming", About = "Overlay, captures and reports", Icon = "\uE7FC", Group = "PERFORMANCE" },
         new Place { View = 16, Name = "Graphics & Power", About = "Windows' gaming, graphics, per-app GPU and power settings", Icon = "\uE9E9" },
@@ -114,7 +115,7 @@ partial class Form1
         new Place { View = 7, Name = "Network Speed", About = "Live traffic and speed test", Icon = "\uE968", Group = "NETWORK" },
         new Place { View = 8, Name = "Network Health", About = "Router, internet, DNS and cable or Wi-Fi", Icon = "\uE95E" },
         new Place { View = 10, Name = "Connections", About = "Which programs are connected, and to where", Icon = "\uE71B" } };
-    readonly NavButton[] nav = Enumerable.Range(0, 28).Select(i => new NavButton()).ToArray(); readonly NavButton options = new NavButton { Glyph = "\uE713", Text = "Settings" };
+    readonly NavButton[] nav = Enumerable.Range(0, 29).Select(i => new NavButton()).ToArray(); readonly NavButton options = new NavButton { Glyph = "\uE713", Text = "Settings" };
     readonly Panel side = new Panel(), slider = new Panel(), rule = new Panel(), header = new Panel(); readonly Label pageName = new Label(), pageAbout = new Label(); readonly Dictionary<string, Label> groups = new Dictionary<string, Label>();
     readonly System.Windows.Forms.Timer glide = new System.Windows.Forms.Timer { Interval = 15 }; double slideAt = -1; int slideTo;
     static readonly int[][] TileRows = { new[] { 0, 1 }, new[] { 2, 4 }, new[] { 3 }, new[] { 5 } };   // which readings share a line

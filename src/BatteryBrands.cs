@@ -37,17 +37,19 @@ class Line : IDisposable
     readonly SafeFileHandle h; readonly FileStream s; readonly Coll c; IAsyncResult pending; byte[] buf; bool dead;
     public bool Dead { get { return dead; } }
     Line(SafeFileHandle handle, Coll coll, FileAccess access) { h = handle; c = coll; s = new FileStream(handle, access, 1, true); }
+    Line(SafeFileHandle handle, Coll coll) { h = handle; c = coll; s = null; }
     public static Line Open(Coll c) { if (c == null) return null; SafeFileHandle h = Hid.OpenAsync(c.Path); if (h.IsInvalid) { h.Dispose(); return null; } try { return new Line(h, c, FileAccess.ReadWrite); } catch (Exception) { h.Dispose(); return null; } }
     public static Line OpenRead(Coll c) { if (c == null) return null; SafeFileHandle h = Hid.OpenReadAsync(c.Path); if (!h.IsInvalid) { try { return new Line(h, c, FileAccess.Read); } catch (Exception) { h.Dispose(); return null; } } h.Dispose(); return Open(c); }
-    public void Dispose() { try { s.Dispose(); } catch (Exception) { } }
+    public static Line OpenFeature(Coll c) { if (c == null) return null; SafeFileHandle h = Hid.Open(c.Path, false); if (!h.IsInvalid) return new Line(h, c); h.Dispose(); return Open(c); }
+    public void Dispose() { try { if (s != null) s.Dispose(); else if (h != null) h.Dispose(); } catch (Exception) { } }
     public bool Write(params byte[] d)
     {
-        if (dead || c.Out == 0 || !s.CanWrite) return false; byte[] b = new byte[c.Out]; Array.Copy(d, b, Math.Min(d.Length, b.Length));
+        if (dead || s == null || c.Out == 0 || !s.CanWrite) return false; byte[] b = new byte[c.Out]; Array.Copy(d, b, Math.Min(d.Length, b.Length));
         try { IAsyncResult r = s.BeginWrite(b, 0, b.Length, null, null); if (!r.AsyncWaitHandle.WaitOne(1000)) { dead = true; return false; } s.EndWrite(r); return true; } catch (Exception) { return false; }
     }
     public byte[] Read(int ms)   // null when nothing came. A report without a number starts with its first byte
     {
-        if (dead || c.In == 0) return null;
+        if (dead || s == null || c.In == 0) return null;
         try
         {
             if (pending == null) { buf = new byte[c.In]; pending = s.BeginRead(buf, 0, buf.Length, null, null); }
@@ -55,18 +57,19 @@ class Line : IDisposable
         }
         catch (Exception) { dead = true; return null; }
     }
-    public void Flush() { Hid.HidD_FlushQueue(h); if (pending != null && pending.IsCompleted) Read(0); }
+    public void Flush() { Hid.HidD_FlushQueue(h); if (s != null && pending != null && pending.IsCompleted) Read(0); }
     public byte[] Wait(int ms, Func<byte[], bool> ok) { int end = Environment.TickCount + ms; for (int left; (left = unchecked(end - Environment.TickCount)) > 0 && !dead; ) { byte[] r = Read(left); if (r != null && ok(r)) return r; } return null; }
     public byte[] Ask(int ms, Func<byte[], bool> ok, params byte[] q) { Flush(); return Write(q) ? Wait(ms, ok) : null; }
     public bool SetFeature(byte[] d) { byte[] b = new byte[c.Feat]; Array.Copy(d, b, Math.Min(d.Length, b.Length)); return c.Feat > 0 && Hid.HidD_SetFeature(h, b, b.Length); }
     public byte[] GetFeature(byte id) { byte[] b = new byte[c.Feat]; if (b.Length == 0) return null; b[0] = id; return Hid.HidD_GetFeature(h, b, b.Length) ? b : null; }
+    public byte[] GetInputReport(byte id) { byte[] b = new byte[c.In]; if (b.Length == 0) return null; b[0] = id; return Hid.HidD_GetInputReport(h, b, b.Length) ? b : null; }
     public void Prime(byte id) { byte[] b = new byte[c.In]; if (b.Length == 0) return; b[0] = id; Hid.HidD_GetInputReport(h, b, b.Length); }
 }
 
 static class Brands
 {
     public static readonly string[] Vids = { "046D", "1038", "1B1C", "03F0", "0951", "0ECB", "24AE" };
-    public static bool Knows(string vid) { return Vids.Contains(vid) || MouseBatteries.Vids.Contains(vid); }
+    public static bool Knows(string vid) { return Vids.Contains(vid) || MouseBatteries.Vids.Contains(vid) || GearBatteries.Vids.Contains(vid); }
 
     // every device these brands have here: a name for the source, and how to ask it
     public static void Look(List<Coll> all, Action<string, Func<Source, List<Found>>> add)
@@ -84,7 +87,7 @@ static class Brands
             else if (l[0].Vid == "1B1C") CorsairLook(pid, l, add);
             else if (l[0].Vid == "0ECB") { Coll c = l.FirstOrDefault(x => x.Page == 0xFF13 && x.Usage == 1 && x.Feat >= 2); if (c != null) { string n = JblName(pid); add("jbl " + pid, s => JblAsk(c, n)); } }
             else if (l[0].Vid == "24AE") RapooLook(pid, l, rapooPresent, add);
-            else if (MouseBatteries.Vids.Contains(l[0].Vid)) continue;
+            else if (MouseBatteries.Vids.Contains(l[0].Vid) || GearBatteries.Vids.Contains(l[0].Vid) || l[0].Vid == "1532") continue;
             else { Func<Line, Source, Found> f; List<Coll> c = HyperX(l[0].Vid, pid, l, out f); if (c != null && c.Count > 0) add("hyperx " + pid, s => c.Select(x => One(x, y => f(y, s))).FirstOrDefault(x => x != null)); }
         }
         foreach (string k in rapooLines.Keys.Where(k => !rapooPresent.Contains(k)).ToList())
@@ -93,6 +96,7 @@ static class Brands
             rapooLines.Remove(k);
         }
         MouseBatteries.Look(all, add);
+        GearBatteries.Look(all, add);
         foreach (string port in KrakenPorts()) add("kraken " + port, s => KrakenAsk(port));
     }
 

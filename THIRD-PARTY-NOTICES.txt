@@ -19,13 +19,18 @@ Google Play services and ML Kit client libraries (code scanner)
                                 Android Software Development Kit License and ML Kit terms
                                            https://developers.google.com/ml-kit/terms
 
-src\BatteryBrands.cs and src\BatteryMice.cs (battery levels) are rewritten in C# from parts of:
+src\BatteryBrands.cs, src\BatteryMice.cs and src\BatteryGear.cs (battery levels) are rewritten in C# from parts of:
 BatteryHub                      GPL-3.0-or-later  https://github.com/krisgfx9/Wireless-Device-Battery-Monitor
   which builds on Solaar, HeadsetControl, rivalcfg, HyperHeadset, HyperBatteryMonitor, ckb-next and others
+Solaar                          GPL-2.0-or-later  https://github.com/pwr-Solaar/Solaar
+DS4Windows                      GPL-3.0           https://github.com/Ryochan7/DS4Windows
 
-How to read the battery of Razer mice and Audeze headsets, and how to set the DPI and polling rate of Razer and Logitech HID++ 2.0 mice, was learned from these projects. None of their files are included:
+How to read the battery of Razer mice and Audeze headsets, how to control headset settings (src\Headsets.cs), how to set the DPI and polling rate of Razer, Logitech HID++ 2.0, ASUS ROG and SteelSeries mice, and how to control keyboards (src\Keyboards.cs) and USB microphones (src\Microphones.cs), was learned from these projects. None of their files are included:
 OpenRazer                       GPL-2.0-or-later  https://github.com/openrazer/openrazer
 libratbag                       MIT        https://github.com/libratbag/libratbag
+rivalcfg                        WTFPL      https://github.com/flozz/rivalcfg
+OpenRGB                         GPL-2.0-or-later  https://gitlab.com/CalcProgrammer1/OpenRGB
+shurectl                        GPL-3.0    https://github.com/Humblemonk/shurectl
 razer-battery-report            MIT        https://github.com/xzeldon/razer-battery-report
 HeadsetControl                  GPL-3.0    https://github.com/Sapd/HeadsetControl
 

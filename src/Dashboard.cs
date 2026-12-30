@@ -19,7 +19,7 @@ using System.Windows.Forms;
 using System.Windows.Forms.Integration;
 using Microsoft.Win32;
 
-[assembly: AssemblyVersion("1.45.1.0")]
+[assembly: AssemblyVersion("1.46.0.0")]
 [assembly: AssemblyTitle("RevoScope")]
 [assembly: AssemblyProduct("RevoScope")]
 
@@ -316,7 +316,7 @@ partial class Form1 : Form
         offline.Resize += delegate { startSvc.Location = new Point((offline.Width - startSvc.Width) / 2, message.Height + Skin.S(14)); };
 
         try { cpuView = new CpuView(new CpuModel()); live.Model = cpuView.Model; cpuView.Clicked += OpenCore; coreOn = Setting("Cores", 1) == 1; still = Setting("Still", 0) == 1; string fast = FastName(cpuView.Model); if (fast != null) Trial.What[7] = fast; cpuHost = new ElementHost { Dock = DockStyle.Fill, Visible = false, BackColor = Skin.Back, AccessibleName = "CPU usage graphs", Child = cpuView }; Controls.Add(cpuHost); } catch { nav[1].Off = true; }
-        Controls.Add(liveHost); Controls.Add(gpuHost); Controls.Add(netHost); Controls.Add(healthHost); Controls.Add(scoreHost); Controls.Add(procGrid); Controls.Add(connGrid); Controls.Add(svcGrid); Controls.Add(bootGrid); Controls.Add(softGrid); Controls.Add(cleanGrid); Controls.Add(repairPanel); Controls.Add(tweakPanel); Controls.Add(checkPanel); Controls.Add(phonePanel); Controls.Add(soundPanel); Controls.Add(monPanel); Controls.Add(mousePanel); Controls.Add(firmPanel); Controls.Add(crashPanel); Controls.Add(undoGrid); Controls.Add(drvGrid); Controls.Add(deadGrid); Controls.Add(gamesPanel); Controls.Add(specGrid); Controls.Add(storagePanel); Controls.Add(grid); Controls.Add(offline); Controls.Add(graphPanel); Controls.Add(status); Controls.Add(bar); Controls.Add(header); Controls.Add(side);
+        Controls.Add(liveHost); Controls.Add(gpuHost); Controls.Add(netHost); Controls.Add(healthHost); Controls.Add(scoreHost); Controls.Add(procGrid); Controls.Add(connGrid); Controls.Add(svcGrid); Controls.Add(bootGrid); Controls.Add(softGrid); Controls.Add(cleanGrid); Controls.Add(repairPanel); Controls.Add(tweakPanel); Controls.Add(checkPanel); Controls.Add(phonePanel); Controls.Add(soundPanel); Controls.Add(monPanel); Controls.Add(mousePanel); Controls.Add(kbdPanel); Controls.Add(firmPanel); Controls.Add(crashPanel); Controls.Add(undoGrid); Controls.Add(drvGrid); Controls.Add(deadGrid); Controls.Add(gamesPanel); Controls.Add(specGrid); Controls.Add(storagePanel); Controls.Add(grid); Controls.Add(offline); Controls.Add(graphPanel); Controls.Add(status); Controls.Add(bar); Controls.Add(header); Controls.Add(side);
         offline.BringToFront(); grid.Visible = false;
 
         SetRate(Rates[rateBox.SelectedIndex]); SetSpan(); SetMode(0); nav[6].Off = live.Model == null; LayoutSide(); Inset(grid); Inset(procGrid); Inset(connGrid); Inset(svcGrid); Inset(bootGrid); Inset(softGrid); Inset(cleanGrid); Inset(jobGrid); Inset(tweakGrid); Inset(checkGrid); Inset(firmGrid); Inset(crashGrid); Inset(undoGrid); Inset(drvGrid); Inset(deadGrid); Inset(specGrid); SetView(live.Model == null ? 0 : 6);
@@ -629,7 +629,7 @@ partial class Form1 : Form
                     {
                         Clipboard.SetText(report);
                         btn.Text = "Copied";
-                        if (say != null) say("Device info copied (no personal data). Paste it in Discord so we can add support for your mouse or headset.");
+                        if (say != null) say("Device info copied (no personal data). Paste it in Discord so we can add support for your mouse, headset, keyboard or controller.");
                         System.Windows.Forms.Timer t = new System.Windows.Forms.Timer { Interval = 4000 };
                         t.Tick += delegate { t.Stop(); t.Dispose(); if (!btn.IsDisposed && btn.Text == "Copied") btn.Text = "Copy Device Info"; };
                         t.Start();

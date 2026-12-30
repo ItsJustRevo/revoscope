@@ -84,6 +84,7 @@ fun pages(a: MainActivity): List<Entry> {
         e("Sound", "Sound", "The PC's volume, headset, microphone and each program", "audio volume mute speakers headset mic mixer output discord", R.drawable.go_sound) { SoundPage(a) },
         e("Display", "Display", "Brightness, HDR and refresh rate of the PC's monitors", "monitor screen contrast hz hertz fps brightness", R.drawable.go_display) { DisplayPage(a) },
         e("Mouse", "Mouse", "DPI and polling rate of the PC's mouse", "sensitivity dpi hz razer basilisk", R.drawable.go_mouse) { MousePage(a) },
+        e("Keyboard", "Keyboard", "Polling rate, Fn-lock and lighting of the PC's keyboard", "keyboard keys polling fn lock backlight rgb logitech razer", R.drawable.go_keyboard) { KeyboardPage(a) },
         e("Power", "Unlock PC", "From this phone, when the PC is locked", "sign in password lock screen login", R.drawable.go_unlock) { UnlockPage(a) },
         e("Power", "Lock, Sleep, Restart, Shut Down", "Each one asks for your fingerprint or PIN", "turn off reboot power", R.drawable.go_power) { powerPage(a) })
 }

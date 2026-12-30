@@ -28,6 +28,7 @@ static class Hid
     [DllImport("hid.dll")] public static extern bool HidD_FlushQueue(SafeFileHandle h);
     [DllImport("hid.dll")] static extern bool HidD_GetProductString(SafeFileHandle h, byte[] b, int n);
     public static SafeFileHandle OpenAsync(string path) { return CreateFileW(path, 0xC0000000u, 3, IntPtr.Zero, 3, 0x40000000, IntPtr.Zero); }
+    public static SafeFileHandle OpenReadAsync(string path) { return CreateFileW(path, 0x80000000u, 3, IntPtr.Zero, 3, 0x40000000, IntPtr.Zero); }
     public static string Product(string path) { using (SafeFileHandle h = Open(path, false)) { byte[] b = new byte[252]; if (h.IsInvalid || !HidD_GetProductString(h, b, b.Length)) return null; string t = Encoding.Unicode.GetString(b); int z = t.IndexOf('\0'); t = (z < 0 ? t : t.Substring(0, z)).Trim(); return t.Length == 0 ? null : t; } }
     // shared with everyone, so the maker's app keeps working
     public static SafeFileHandle Open(string path, bool write) { return CreateFileW(path, write ? 0xC0000000u : 0u, 3, IntPtr.Zero, 3, 0, IntPtr.Zero); }

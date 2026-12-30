@@ -63,7 +63,7 @@ class Batteries
         {
             Match m = Regex.Match(path, @"vid_([0-9a-f]{4})&pid_([0-9a-f]{4})(?:&mi_([0-9a-f]{2}))?", RegexOptions.IgnoreCase); if (!m.Success) continue;
             string vid = m.Groups[1].Value.ToUpperInvariant(), pid = m.Groups[2].Value.ToUpperInvariant(); int face = m.Groups[3].Success ? Convert.ToInt32(m.Groups[3].Value, 16) : 0;
-            string name = null; Way way = null; if (Brands.Vids.Contains(vid)) { Coll c = Coll.Of(path, m); if (c != null) others.Add(c); continue; }
+            string name = null; Way way = null; if (Brands.Knows(vid)) { Coll c = Coll.Of(path, m); if (c != null) others.Add(c); continue; }
             if (vid == "1532")
             {
                 if (face != (OnThree.Contains(pid) ? 3 : 0)) continue;

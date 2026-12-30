@@ -12,7 +12,7 @@ partial class Form1
 {
     readonly Panel mousePanel = new Panel(); readonly SoundCard mouseCard = new SoundCard { Title = "Mouse" }, mouseWin = new SoundCard { Title = "Windows Pointer" }; readonly System.Windows.Forms.Timer mouseTick = new System.Windows.Forms.Timer { Interval = 5000 }, mouseWait = new System.Windows.Forms.Timer { Interval = 350 };
     readonly Label mouseName = new Label(), mouseSpeedNo = new Label(); readonly Slide mouseDpi = new Slide(), mouseSpeed = new Slide(); readonly TextBox mouseDpiBox = new TextBox(); readonly TextBox[] mouseSteps = Enumerable.Range(0, Mouse2.MostStages).Select(i => new TextBox()).ToArray(); readonly Button mouseSave = new Button(), mousePrecision = new Button(), mouseDevCopy = new Button(); readonly Pick mouseRate = new Pick(), mouseLines = new Pick();
-    Mouse2 mouseNow; MouseState mouseState; bool mouseFill, mouseBusy, mouseEdit; int mouseWant;
+    Mouse2 mouseNow; MouseState mouseState; bool mouseFill, mouseBusy, mouseEdit; int mouseWant; int[] mouseRatesNow = Mouse2.Rates;
 
     void BuildMouse()
     {
@@ -26,14 +26,14 @@ partial class Form1
         mouseDpi.Moved += delegate { if (mouseNow == null) return; mouseWant = MouseDpiAt(mouseDpi.At); mouseDpiBox.Text = mouseWant.ToString(); mouseWait.Stop(); mouseWait.Start(); };
         mouseWait.Tick += delegate { if (mouseDpi.Dragging || mouseBusy) return; mouseWait.Stop(); MouseSetDpi(mouseWant); }; mouseDpiBox.KeyDown += delegate(object o, KeyEventArgs e) { if (e.KeyCode != Keys.Enter) return; e.SuppressKeyPress = true; int v; if (int.TryParse(mouseDpiBox.Text, out v)) MouseSetDpi(v); };
         mouseSave.Click += delegate { MouseSaveSteps(); };
-        mouseRate.SelectedIndexChanged += delegate { if (mouseFill || mouseNow == null || mouseState == null) return; Mouse2 m = mouseNow; int to = Mouse2.Rates[mouseRate.SelectedIndex], was = mouseState.Hz; MouseDo(() => m.SetRate(to), "rate|" + m.Name, m.Name + " polling rate", (was == 0 ? "Unknown" : was + " Hz") + " to " + to + " Hz", was == 0 ? null : was.ToString()); };
+        mouseRate.SelectedIndexChanged += delegate { if (mouseFill || mouseNow == null || mouseState == null || mouseRate.SelectedIndex < 0 || mouseRate.SelectedIndex >= mouseRatesNow.Length) return; Mouse2 m = mouseNow; int to = mouseRatesNow[mouseRate.SelectedIndex], was = mouseState.Hz; MouseDo(() => m.SetRate(to), "rate|" + m.Name, m.Name + " polling rate", (was == 0 ? "Unknown" : was + " Hz") + " to " + to + " Hz", was == 0 ? null : was.ToString()); };
         mouseSpeed.Moved += delegate { if (mouseFill) return; int was = Pointer2.Speed, to = 1 + (int)Math.Round(mouseSpeed.At * 19); if (to == was) return; Pointer2.Speed = to; mouseSpeedNo.Text = to + " / 20"; MouseNote("speed|windows", "Pointer speed", was, to, ""); };
         mousePrecision.Click += delegate { bool on = !Pointer2.Precision; Pointer2.Precision = on; if (TestMode == 0) Note("Mouse", "precision|windows", "Enhance pointer precision", on ? "Off to On" : "On to Off", on ? "0" : "1"); MouseWindows(); };
         mouseLines.SelectedIndexChanged += delegate { if (mouseFill) return; int was = Pointer2.Lines, to = mouseLines.SelectedIndex + 1; Pointer2.Lines = to; MouseNote("lines|windows", "Lines per wheel step", was, to, ""); };
         mouseTick.Tick += delegate { if (view != 26) { mouseTick.Stop(); return; } if (drawn) { MouseWindows(); MouseLook(); } };
     }
-    int MouseDpiAt(float at) { double v = Mouse2.Lowest * Math.Pow(mouseNow.Highest / (double)Mouse2.Lowest, at); int step = v < 3000 ? 50 : v < 10000 ? 100 : 500; return Math.Max(Mouse2.Lowest, Math.Min(mouseNow.Highest, (int)Math.Round(v / step) * step)); }   // finer steps where people play
-    static float MouseAt(int dpi, int most) { return (float)(Math.Log(dpi / (double)Mouse2.Lowest) / Math.Log(most / (double)Mouse2.Lowest)); }
+    int MouseDpiAt(float at) { int lo = mouseNow == null ? Mouse2.Lowest : mouseNow.Low; double v = lo * Math.Pow(mouseNow.Highest / (double)lo, at); int step = v < 3000 ? 50 : v < 10000 ? 100 : 500; return Math.Max(lo, Math.Min(mouseNow.Highest, (int)Math.Round(v / step) * step)); }   // finer steps where people play
+    static float MouseAt(int dpi, int lo, int most) { return (float)(Math.Log(Math.Max(lo, dpi) / (double)lo) / Math.Log(most / (double)lo)); }
     void MouseLayout()
     {
         int gap = Skin.S(12), left = Skin.S(8), w = (mousePanel.Width - left - 2 * gap) / 2, x = Skin.S(112), row = Skin.S(30), h = Skin.S(48 + 4 * 40 + 52); if (w < Skin.S(260)) return; int r = w - x - Skin.S(16), n = Skin.S(64);
@@ -51,17 +51,24 @@ partial class Form1
     void MouseLook()
     {
         if (mouseBusy || mouseWait.Enabled || mouseDpi.Dragging) return; mouseBusy = true;
-        ThreadPool.QueueUserWorkItem(delegate { Mouse2 m = null; MouseState s = null; try { m = Mouse2.Find().FirstOrDefault(); if (m != null) s = m.Read(); } catch (Exception) { } bool app = false; try { foreach (Process p in Process.GetProcesses()) using (p) if (p.ProcessName == "RazerAppEngine" || p.ProcessName.StartsWith("Razer Synapse")) app = true; } catch (Exception) { } Later2(delegate { mouseBusy = false; MouseShow(m, s, app); }); });
+        ThreadPool.QueueUserWorkItem(delegate { Mouse2 m = null; MouseState s = null; try { m = Mouse2.Find().FirstOrDefault(); if (m != null) s = m.Read(); } catch (Exception) { } bool app = false; try { foreach (Process p in Process.GetProcesses()) using (p) if (p.ProcessName == "RazerAppEngine" || p.ProcessName.StartsWith("Razer Synapse") || p.ProcessName == "lghub_agent") app = true; } catch (Exception) { } Later2(delegate { mouseBusy = false; MouseShow(m, s, app); }); });
     }
     void MouseShow(Mouse2 m, MouseState s, bool app)
     {
         if (mouseWait.Enabled || mouseDpi.Dragging) return; mouseFill = true;
         try
         {
-            bool on = m != null && s != null; mouseNow = m; mouseState = s; foreach (Control c in new Control[] { mouseDpi, mouseDpiBox, mouseSave, mouseRate }.Concat(mouseSteps)) c.Enabled = on; mouseDpi.Dim = !on; mouseName.Text = m == null ? "No tested mouse found" : m.Name + (m.Wired ? ", on its cable" : ", wireless");
-            if (!on) { mouseCard.Say(m == null ? "DPI and polling rate work with the Razer Basilisk V3 Pro so far. The settings on the right work with every mouse." : "It doesn't answer. Move it to wake it up.", false); return; }
-            mouseDpi.At = MouseAt(s.Dpi, m.Highest); if (!mouseDpiBox.Focused) mouseDpiBox.Text = s.Dpi.ToString(); int r = Array.IndexOf(Mouse2.Rates, s.Hz); if (r >= 0) mouseRate.SelectedIndex = r; else mouseRate.Text = "Unknown  \u25BE";
-            if (!mouseEdit) for (int i = 0; i < mouseSteps.Length; i++) mouseSteps[i].Text = i < s.Stages.Count ? s.Stages[i].ToString() : ""; if (!mouseCard.Bad && mouseCard.Note == "" && app) mouseCard.Say("Razer Synapse has profiles of its own and replaces these settings when it switches, such as when a game starts or closes.", false);
+            bool on = m != null && s != null; mouseNow = m; mouseState = s;
+            mouseDpi.Enabled = mouseDpiBox.Enabled = on; mouseDpi.Dim = !on;
+            foreach (Control c in new Control[] { mouseSave }.Concat(mouseSteps)) c.Enabled = on && m.CanStages;
+            if (m != null && m.SupportedRates.Length > 0 && !mouseRatesNow.SequenceEqual(m.SupportedRates)) { mouseRatesNow = m.SupportedRates; mouseRate.Fill(mouseRatesNow.Select(x => x + " Hz").ToArray()); }
+            mouseRate.Enabled = on && m.SupportedRates.Length > 0;
+            mouseName.Text = m == null ? "No supported mouse found" : m.Name + (m.Wired ? ", on its cable" : ", wireless");
+            if (!on) { mouseCard.Say(m == null ? "DPI and polling rate work with Razer and Logitech G (HID++ 2.0) mice. The settings on the right work with every mouse." : "It doesn't answer. Move it to wake it up.", false); return; }
+            mouseDpi.At = MouseAt(s.Dpi, m.Low, m.Highest); if (!mouseDpiBox.Focused) mouseDpiBox.Text = s.Dpi.ToString();
+            int r = Array.IndexOf(mouseRatesNow, s.Hz); if (m.SupportedRates.Length == 0) mouseRate.Text = "Not supported"; else if (r >= 0) mouseRate.SelectedIndex = r; else mouseRate.Text = "Unknown  \u25BE";
+            if (!mouseEdit) for (int i = 0; i < mouseSteps.Length; i++) mouseSteps[i].Text = m.CanStages && i < s.Stages.Count ? s.Stages[i].ToString() : "";
+            if (!mouseCard.Bad && mouseCard.Note == "" && app) mouseCard.Say("Razer Synapse or Logitech G HUB has profiles of its own and replaces these settings when it switches, such as when a game starts or closes.", false);
         }
         finally { mouseFill = false; }
     }
@@ -72,11 +79,11 @@ partial class Form1
     }
     void MouseSetDpi(int v)
     {
-        if (mouseNow == null || mouseState == null) return; Mouse2 m = mouseNow; int was = mouseState.Dpi; if (v < Mouse2.Lowest || v > m.Highest) { mouseCard.Say("This mouse goes from " + Mouse2.Lowest + " to " + m.Highest + " DPI.", true); return; } if (v == was) return; MouseDo(() => m.SetDpi(v), "dpi|" + m.Name, m.Name + " DPI", was + " to " + v, was.ToString());
+        if (mouseNow == null || mouseState == null) return; Mouse2 m = mouseNow; int was = mouseState.Dpi; if (v < m.Low || v > m.Highest) { mouseCard.Say("This mouse goes from " + m.Low + " to " + m.Highest + " DPI.", true); return; } if (v == was) return; MouseDo(() => m.SetDpi(v), "dpi|" + m.Name, m.Name + " DPI", was + " to " + v, was.ToString());
     }
     void MouseSaveSteps()
     {
-        if (mouseNow == null || mouseState == null) return; Mouse2 m = mouseNow; List<int> l = new List<int>(); foreach (TextBox b in mouseSteps) { string t = b.Text.Trim(); if (t == "") continue; int v; if (!int.TryParse(t, out v) || v < Mouse2.Lowest || v > m.Highest) { mouseCard.Say("Each step has to be from " + Mouse2.Lowest + " to " + m.Highest + ". Leave a box empty for fewer steps.", true); return; } l.Add(v); }
+        if (mouseNow == null || mouseState == null || !mouseNow.CanStages) return; Mouse2 m = mouseNow; List<int> l = new List<int>(); foreach (TextBox b in mouseSteps) { string t = b.Text.Trim(); if (t == "") continue; int v; if (!int.TryParse(t, out v) || v < m.Low || v > m.Highest) { mouseCard.Say("Each step has to be from " + m.Low + " to " + m.Highest + ". Leave a box empty for fewer steps.", true); return; } l.Add(v); }
         if (l.Count == 0) { mouseCard.Say("Type at least one step.", true); return; } int at = l.IndexOf(mouseState.Dpi); if (at < 0) at = 0; string old = mouseState.Stages.Count == 0 ? null : MouseWrite(mouseState.Stages, mouseState.Numbers, mouseState.Stage); string a = mouseState.Stages.Count == 0 ? "Unknown" : string.Join(", ", mouseState.Stages); mouseEdit = false; MouseDo(() => m.SetStages(l, Enumerable.Range(1, l.Count).ToList(), at), "steps|" + m.Name, m.Name + " DPI button", a + " to " + string.Join(", ", l), old);
     }
     static string MouseWrite(List<int> dpi, List<int> numbers, int at) { return string.Join(",", dpi) + ";" + string.Join(",", numbers) + ";" + Math.Max(0, at); }

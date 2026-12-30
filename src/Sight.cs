@@ -20,14 +20,22 @@ static class Sight
     [DllImport("gdi32.dll")] static extern int CombineRgn(IntPtr to, IntPtr a, IntPtr b, int mode);
     [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr o);
 
+    static readonly Guid ScreenGuid = new Guid("6fe69556-704a-47a0-8f24-c28d936fda47");
     static bool off, locked, hooked, seen = true; static int turn;
 
     public static void Hook(IntPtr window)   // Windows tells when the screen goes off and when the PC is locked
     {
-        Guid screen = new Guid("6fe69556-704a-47a0-8f24-c28d936fda47"); RegisterPowerSettingNotification(window, ref screen, 0); if (hooked) return; hooked = true;
+        Guid screen = ScreenGuid; RegisterPowerSettingNotification(window, ref screen, 0); if (hooked) return; hooked = true;
         SystemEvents.SessionSwitch += delegate(object o, SessionSwitchEventArgs e) { if (e.Reason == SessionSwitchReason.SessionLock) locked = true; else if (e.Reason == SessionSwitchReason.SessionUnlock || e.Reason == SessionSwitchReason.ConsoleConnect || e.Reason == SessionSwitchReason.SessionLogon) locked = false; };
     }
-    public static void Power(Message m) { if (m.Msg == 0x218 && m.WParam == (IntPtr)0x8013 && m.LParam != IntPtr.Zero) off = Marshal.ReadInt32(m.LParam, 20) == 0; }
+    public static void Power(Message m)
+    {
+        if (m.Msg == 0x218 && m.WParam == (IntPtr)0x8013 && m.LParam != IntPtr.Zero)
+        {
+            Guid g = (Guid)Marshal.PtrToStructure(m.LParam, typeof(Guid));
+            if (g == ScreenGuid) off = Marshal.ReadInt32(m.LParam, 20) == 0;
+        }
+    }
 
     // asked ten times a second. Looks twice a second while the window is seen, and every time while it isn't, so it is back at once
     public static bool Seen(IntPtr window)

@@ -19,12 +19,13 @@ Google Play services and ML Kit client libraries (code scanner)
                                 Android Software Development Kit License and ML Kit terms
                                            https://developers.google.com/ml-kit/terms
 
-src\BatteryBrands.cs (battery levels) is rewritten in C# from parts of:
+src\BatteryBrands.cs and src\BatteryMice.cs (battery levels) are rewritten in C# from parts of:
 BatteryHub                      GPL-3.0-or-later  https://github.com/krisgfx9/Wireless-Device-Battery-Monitor
   which builds on Solaar, HeadsetControl, rivalcfg, HyperHeadset, HyperBatteryMonitor, ckb-next and others
 
-How to read the battery of Razer mice and Audeze headsets, and how to set the DPI and polling rate of Razer mice, was learned from these projects. None of their files are included:
+How to read the battery of Razer mice and Audeze headsets, and how to set the DPI and polling rate of Razer and Logitech HID++ 2.0 mice, was learned from these projects. None of their files are included:
 OpenRazer                       GPL-2.0-or-later  https://github.com/openrazer/openrazer
+libratbag                       MIT        https://github.com/libratbag/libratbag
 razer-battery-report            MIT        https://github.com/xzeldon/razer-battery-report
 HeadsetControl                  GPL-3.0    https://github.com/Sapd/HeadsetControl
 

@@ -31,11 +31,12 @@ partial class Form1
         {
             foreach (Tweak w in Tweaks.Sample())
             {
-                string status = w.ReadOnly ? (w.Status ?? (w.On == null ? "Unknown" : w.On.Value ? "Enabled" : "Disabled")) : (w.On == null ? "Default" : w.On.Value ? "On" : "Off");
-                int lvl = w.On == true ? 0 : (w.ReadOnly && w.On == false ? 1 : 3);
+                string status = w.Status ?? (w.ReadOnly ? (w.On == null ? "Unknown" : w.On.Value ? "Enabled" : "Disabled") : (w.On == null ? "Default" : w.On.Value ? "On" : "Off"));
+                int lvl = w.On == true ? 0 : (w.Status == "Recommended" || (w.ReadOnly && w.On == false) ? 1 : 3);
                 string note = w.ReadOnly ? "Change this setting in your motherboard BIOS." : w.Admin ? OnPc : "";
                 string act = w.Admin || w.ReadOnly ? "" : w.On == true ? "tweak-off" : "tweak-on";
-                r.Add(new object[] { w.Name, w.About, status, lvl, Lines(w.About + ".", "Takes effect: " + w.When.ToLowerInvariant(), w.On == null && !w.ReadOnly ? "Never changed on this PC, so Windows decides." : "", note), 1, w.Id, act, w.On == true ? "Turn Off" : "Turn On" });
+                int grp = w.Id == "igpu" && w.On != true ? 5 : 1;
+                r.Add(new object[] { w.Name, w.About, status, lvl, Lines(w.About + ".", "Takes effect: " + w.When.ToLowerInvariant(), w.On == null && !w.ReadOnly ? "Never changed on this PC, so Windows decides." : "", note), grp, w.Id, act, w.On == true ? "Turn Off" : "Turn On" });
             }
             List<GpuInfo> gpus = AppGpu.Adapters();
             foreach (AppGpuEntry e in AppGpu.List())

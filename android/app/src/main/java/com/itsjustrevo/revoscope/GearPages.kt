@@ -135,10 +135,15 @@ class MousePage(a: MainActivity) : GearPage(a, "Mouse", "mouse") {
     init { ask = order("state") }
 
     override fun fill(d: JSONObject) {
-        val who = d.optString("name"); val awake = d.optBoolean("awake"); for (v in listOf<View>(main, more)) v.visibility = if (who == "" || !awake) View.GONE else View.VISIBLE
-        note.text = if (who == "") "No tested mouse is connected to the PC. This works with the Razer Basilisk V3 Pro so far." else if (!awake) "$who is asleep or off. Move it to wake it up." else if (d.optBoolean("app")) "Razer Synapse has profiles of its own and replaces these settings when it switches, such as when a game starts or closes. RevoScope on the PC can set them again, see Game Profiles there." else ""
+        val who = d.optString("name"); val awake = d.optBoolean("awake"); val canSteps = d.optBoolean("canSteps", true)
+        rates = ints(d.optJSONArray("rates"))
+        main.visibility = if (who == "" || !awake) View.GONE else View.VISIBLE
+        edit.first.visibility = if (canSteps) View.VISIBLE else View.GONE
+        rate.first.visibility = if (rates.isNotEmpty()) View.VISIBLE else View.GONE
+        more.visibility = if (who != "" && awake && (canSteps || rates.isNotEmpty())) View.VISIBLE else View.GONE
+        note.text = if (who == "") "No supported mouse is connected to the PC. Works with Razer and Logitech G (HID++ 2.0) mice." else if (!awake) "$who is asleep or off. Move it to wake it up." else if (d.optBoolean("app")) "Razer Synapse or Logitech G HUB has profiles of its own and replaces these settings when it switches, such as when a game starts or closes. RevoScope on the PC can set them again, see Game Profiles there." else ""
         if (who == "" || !awake) return
-        low = d.optInt("low", 100); high = d.optInt("high", 30000); dpi = d.optInt("dpi"); hzNow = d.optInt("hz"); rates = ints(d.optJSONArray("rates")); steps = ints(d.optJSONArray("steps")); name.text = who + if (d.optBoolean("wired")) ", on its cable" else ", wireless"
+        low = d.optInt("low", 100); high = d.optInt("high", 30000); dpi = d.optInt("dpi"); hzNow = d.optInt("hz"); steps = ints(d.optJSONArray("steps")); name.text = who + if (d.optBoolean("wired")) ", on its cable" else ", wireless"
         knob.show(at(dpi), dpi.toString()); edit.second.text = if (steps.isEmpty()) "Unknown" else steps.joinToString(", "); rate.second.text = if (hzNow == 0) "Unknown" else "$hzNow Hz"
         val quick = if (steps.size > 1) steps else listOf(-50, 50)   // the steps as buttons, or a bit less and a bit more
         val look = quick + dpi

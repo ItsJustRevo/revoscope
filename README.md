@@ -27,12 +27,12 @@ It never changes fan speeds, voltages or clocks. It changes Windows only when yo
 - **Dashboard** in six styles, each with six color schemes. You can mix the picture, the colors and the background
 - **Sensors** with current, lowest, highest and average values, and smooth graphs
 - **CPU** overall, per core and per thread, with the apps that use each core, grouped by CCD (AMD) or by P-cores and E-cores (Intel)
-- **GPU** usage, power, temperatures, clocks, fan, voltage and video memory
+- **GPU** usage, power, temperatures, clocks, fan, voltage and video memory — discrete and integrated GPUs side by side (also on the phone app)
 - **Storage:** physical drive health, SMART wear/life, temperatures, power-on time, data written, proportional partition map and mounted volumes (also on the phone app)
-- **Wireless batteries:** how full your mouse, headset or keyboard is, without the maker's app. For Razer, Logitech, SteelSeries, Corsair, HyperX, Audeze, JBL Quantum and Bluetooth. Not every model is tested yet, so [tell us](https://discord.gg/P2dc452cVe) if yours is missing. Your phone's battery shows up there too while the phone app is connected
+- **Wireless batteries:** how full your mouse, headset or keyboard is, without the maker's app. For Razer, Logitech, SteelSeries, Corsair, HyperX, Audeze, JBL Quantum, Rapoo, LAMZU, WLmouse, Glorious, Pulsar, ASUS ROG, ZOWIE, VAXEE, Finalmouse, Endgame Gear, Hitscan, G-Wolves, ATK/VXE/Kysona/Attack Shark/Redragon, and Bluetooth. Not every model is tested yet, so [tell us](https://discord.gg/P2dc452cVe) if yours is missing. Your phone's battery shows up there too while the phone app is connected
 - **Sound:** pick your output and microphone, their volume and quality, and the volume of each program. A hotkey can switch between two outputs
 - **Display:** drag-to-rearrange layout, resolution, refresh rate, HDR, scale, brightness, color profiles and the driver of each monitor. A picture that doesn't work goes back after 15 seconds
-- **Mouse:** DPI, DPI button steps and polling rate without the maker's app, for the Razer Basilisk V3 Pro so far. Windows' pointer settings for every mouse
+- **Mouse:** DPI, DPI button steps and polling rate without the maker's app, for ~35 Razer mice and Logitech G (HID++ 2.0) mice. Windows' pointer settings for every mouse
 - **Alerts** when something overheats, a wireless battery runs low, a fan or pump stops, or a program is stuck while you are away
 - **[Phone app](#phone-app)** for Android, on your home network only
 

@@ -30,7 +30,7 @@ class MouseHold
     public bool Apply(Mouse2 m)   // the DPI last, because new steps bring their own
     {
         MouseState s = m.Read(); if (s == null) return false; bool ok = true;
-        if (Steps != null && !Same(s.Stages, Steps)) ok &= m.SetStages(Steps, Numbers != null && Numbers.Count == Steps.Count ? Numbers : Enumerable.Range(1, Steps.Count).ToList(), Math.Max(0, Steps.IndexOf(Dpi))); if (Hz > 0 && s.Hz != Hz) ok &= m.SetRate(Hz); if (Dpi > 0) { s = m.Read(); if (s == null) return false; if (s.Dpi != Dpi) ok &= m.SetDpi(Dpi); } return ok;
+        if (Steps != null && m.CanStages && !Same(s.Stages, Steps)) ok &= m.SetStages(Steps, Numbers != null && Numbers.Count == Steps.Count ? Numbers : Enumerable.Range(1, Steps.Count).ToList(), Math.Max(0, Steps.IndexOf(Dpi))); if (Hz > 0 && m.SupportedRates.Contains(Hz) && s.Hz != Hz) ok &= m.SetRate(Hz); if (Dpi > 0) { s = m.Read(); if (s == null) return false; if (s.Dpi != Dpi) ok &= m.SetDpi(Dpi); } return ok;
     }
     public static void PutBack(string t) { MouseHold h = Read(t); if (h == null) return; try { Mouse2 m = Mouse2.Find().FirstOrDefault(); if (m != null) h.Apply(m); } catch (Exception) { } }
 }
@@ -56,7 +56,7 @@ partial class Form1
         string over = guardOver; guardMine.Visible = guardTheirs.Visible = over != ""; MouseHold h = mouseHeld ?? mouseHome; Profile p = guardProfile;
         guardCard.Say(over != "" ? "Right now: " + over + ". " + GuardWho() : h == null ? "Change something above and RevoScope remembers it as yours. Then it notices when another app changes it." : p != null ? p.Name + "'s profile is on. Your normal settings come back when the game closes." : "Yours: " + h.Dpi + " DPI, " + h.Hz + " Hz" + (h.Steps == null ? "" : ", DPI button " + string.Join(", ", h.Steps)) + ". A game can have its own in Game Profiles, on the Gaming page.", over != "");
     }
-    string GuardWho() { bool razer = false; try { Process[] a = Process.GetProcessesByName("RazerAppEngine"); razer = a.Length > 0; foreach (Process p in a) p.Dispose(); } catch (Exception) { } return razer ? "Most likely Razer Synapse, which has profiles of its own." : "Most likely another mouse app."; }
+    string GuardWho() { bool razer = false, logi = false; try { Process[] a = Process.GetProcessesByName("RazerAppEngine"); razer = a.Length > 0; foreach (Process p in a) p.Dispose(); Process[] b = Process.GetProcessesByName("lghub_agent"); logi = b.Length > 0; foreach (Process p in b) p.Dispose(); } catch (Exception) { } return razer ? "Most likely Razer Synapse, which has profiles of its own." : logi ? "Most likely Logitech G HUB, which has profiles of its own." : "Most likely another mouse app."; }
     void GuardTell(string head, string text) { lock (guardSaid) guardSaid.Add(head + ": " + text); Later2(delegate { if (TestMode == 0) try { mouseTip = true; tray.ShowBalloonTip(10000, head, text, ToolTipIcon.Warning); } catch (Exception) { } if (view == 26) { GuardShow(); MouseLook(); } }); }
     void GuardReset() { guardSig = ""; guardOver = ""; guardPuts = 0; }
 

@@ -75,8 +75,31 @@ static class Checkup
         string n = "Refresh Rate, " + screen, size = w + " x " + h; if (now <= 1 || best <= 1) return new Finding(n, 3, "Windows doesn't say how fast this screen runs."); if (now >= best - 2) return new Finding(n, 0, now + " Hz, the fastest this screen offers at " + size + ".");
         return new Finding(n, best - now >= 15 ? 2 : 1, "Runs at " + now + " Hz but can do " + best + " Hz at " + size + ".", "Pick " + best + " Hz in Windows' display settings. If you lowered it on purpose, leave it.", "ms-settings:display-advanced", "Open Display Settings");
     }
-    public static bool Built(string gpu) { return Regex.IsMatch(gpu ?? "", @"Intel(?!.*Arc\(TM\) [AB]\d)|Radeon\(TM\) (\d{3}M? )?Graphics|Radeon Graphics|Radeon \d{3}M|Vega \d+ Graphics", RegexOptions.IgnoreCase); }
+    public static bool Built(string gpu) { return Regex.IsMatch(gpu ?? "", @"Intel(?!.*Arc\(TM\) [AB]\d)|Radeon(\(TM\))? (\d{3}M? )?Graphics|Radeon(\(TM\))? \d{3}M|Vega \d+ Graphics", RegexOptions.IgnoreCase); }
+    public static bool DualGpu(out string igpu, out string dgpu)
+    {
+        igpu = ""; dgpu = "";
+        try
+        {
+            List<ManagementBaseObject> all = Specs.Wmi("SELECT Name, PNPDeviceID, ConfigManagerErrorCode FROM Win32_VideoController")
+                .Where(x => Specs.Str(x, "PNPDeviceID").StartsWith("PCI", StringComparison.OrdinalIgnoreCase) && Specs.Val(x, "ConfigManagerErrorCode") == 0)
+                .ToList();
+            ManagementBaseObject integrated = all.FirstOrDefault(x => Built(Specs.Str(x, "Name")));
+            ManagementBaseObject discrete = all.Where(x => !Built(Specs.Str(x, "Name"))).OrderByDescending(x => Specs.Vram(Specs.Str(x, "Name"))).FirstOrDefault();
+            if (integrated != null && discrete != null) { igpu = Specs.Str(integrated, "Name"); dgpu = Specs.Str(discrete, "Name"); return true; }
+        }
+        catch (Exception) { }
+        return false;
+    }
     public static Finding Plugged(string main, string card, bool laptop) { return card == "" || laptop ? null : Built(main) && !Built(card) ? new Finding("Screen Connection", 2, "The main screen runs on the processor's own graphics (" + main + "), not on the " + card + ".", "Plug the screen's cable into the graphics card, lower on the back of the PC, instead of the motherboard.") : new Finding("Screen Connection", 0, "The main screen runs on the " + main + "."); }
+    public static Finding SelfGpu(string igpu, string dgpu, bool onIgpu)
+    {
+        if (string.IsNullOrEmpty(igpu) || string.IsNullOrEmpty(dgpu)) return null;
+        const string n = "RevoScope GPU";
+        return onIgpu
+            ? new Finding(n, 0, "Set to render on integrated graphics (" + igpu + ") instead of the " + dgpu + ".")
+            : new Finding(n, 1, "This PC has integrated graphics (" + igpu + "), so RevoScope doesn't need to render on the " + dgpu + ".", "Set RevoScope to render on your integrated GPU in Graphics & Power so your discrete GPU stays free for games. Takes effect next time RevoScope opens.", "#16", "Open Graphics & Power");
+    }
     public static bool Resizes(string card) { return Regex.IsMatch(card ?? "", @"RTX\s*(PRO\s*)?[3-9]\d{3}|RX\s*(5[5-7]\d\d|[6-9]\d{3})|Arc\(TM\)\s*[AB]\d{3}", RegexOptions.IgnoreCase); }
     public static string RebarState(out bool? on)
     {
@@ -165,9 +188,14 @@ static class Checkup
         part("Memory Speed", delegate { List<ManagementBaseObject> m = Specs.Wmi("SELECT ConfiguredClockSpeed, Speed, SMBIOSMemoryType, PartNumber, DeviceLocator, BankLabel FROM Win32_PhysicalMemory"); if (m.Count == 0) { add(Speed(0, 0, 0, new string[0])); return; } add(Speed((int)m.Min(x => Specs.Val(x, "ConfiguredClockSpeed")), (int)m.Min(x => Specs.Val(x, "Speed")), (int)Specs.Val(m[0], "SMBIOSMemoryType"), m.Select(x => Specs.Str(x, "PartNumber")).ToArray())); if (!laptop) add(Channels(m.Select(x => Specs.Str(x, "BankLabel") + " " + Specs.Str(x, "DeviceLocator")).ToArray())); });
         string card = ""; part("Graphics Card", delegate
         {
-            ManagementBaseObject g = Specs.Wmi("SELECT Name, DriverDate, PNPDeviceID FROM Win32_VideoController").Where(x => Specs.Str(x, "PNPDeviceID").StartsWith("PCI")).OrderBy(x => Built(Specs.Str(x, "Name")) ? 1 : 0).ThenByDescending(x => Specs.Vram(Specs.Str(x, "Name"))).FirstOrDefault(); if (g == null) return; card = Specs.Str(g, "Name"); string id = Specs.Str(g, "PNPDeviceID"); uint d;
+            List<ManagementBaseObject> allGpus = Specs.Wmi("SELECT Name, DriverDate, PNPDeviceID, ConfigManagerErrorCode FROM Win32_VideoController").Where(x => Specs.Str(x, "PNPDeviceID").StartsWith("PCI", StringComparison.OrdinalIgnoreCase)).ToList();
+            ManagementBaseObject g = allGpus.OrderBy(x => Built(Specs.Str(x, "Name")) ? 1 : 0).ThenByDescending(x => Specs.Vram(Specs.Str(x, "Name"))).FirstOrDefault(); if (g == null) return; card = Specs.Str(g, "Name"); string id = Specs.Str(g, "PNPDeviceID"); uint d;
             if (!Built(card) && CM_Locate_DevNodeW(out d, id, 0) == 0) { add(Bar(card, Window(d))); Match v = Regex.Match(id, @"VEN_[0-9A-F]{4}", RegexOptions.IgnoreCase); int[] w = Width(d, v.Value); if (!laptop) add(Lanes(card, w[0], w[1])); }
             DateTime at; try { at = ManagementDateTimeConverter.ToDateTime(Specs.Str(g, "DriverDate")); } catch (Exception) { at = DateTime.MinValue; } add(Driver(card, at, now));
+            List<ManagementBaseObject> activeGpus = allGpus.Where(x => Specs.Val(x, "ConfigManagerErrorCode") == 0).ToList();
+            ManagementBaseObject integrated = activeGpus.FirstOrDefault(x => Built(Specs.Str(x, "Name")));
+            ManagementBaseObject discrete = activeGpus.Where(x => !Built(Specs.Str(x, "Name"))).OrderByDescending(x => Specs.Vram(Specs.Str(x, "Name"))).FirstOrDefault();
+            if (integrated != null && discrete != null) add(SelfGpu(Specs.Str(integrated, "Name"), Specs.Str(discrete, "Name"), AppGpu.SelfOnIgpu()));
         });
         part("Screens", delegate { List<Specs.Screen> s = Specs.Screens(); if (s.Count > 0) add(Plugged(s.OrderByDescending(x => x.Main).First().Card, card, laptop)); int n = 1; foreach (Specs.Screen x in s.OrderByDescending(y => y.Main)) add(Refresh(x.Main ? "Main Screen" : "Screen " + ++n, x.W, x.H, x.Hz, x.Best)); });
         part("Game Mode", delegate { Tweak t = Tweaks.Sample().FirstOrDefault(x => x.Id == "gamemode"); add(Mode(t == null ? null : t.On)); });

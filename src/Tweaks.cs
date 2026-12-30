@@ -31,7 +31,7 @@ static class Tweaks
     public static List<Tweak> Sample()
     {
         string dx = DxText(); int? hags = Num(Registry.LocalMachine, Gpu, "HwSchMode"); int[] m = new int[3]; bool got = SystemParametersInfoW(3, 0, m, 0); bool? rebarOn; string rebarStatus = Checkup.RebarState(out rebarOn);
-        return new List<Tweak> {
+        List<Tweak> list = new List<Tweak> {
             new Tweak { Id = "gamemode", Name = "Game Mode", About = "Windows holds back updates and background work while you play", When = "Next game", On = Yes(Num(Registry.CurrentUser, Bar, "AutoGameModeEnabled")) ?? true },
             new Tweak { Id = "capture", Name = "Game Bar Recording", About = "Lets Xbox Game Bar record clips. Off can save a little performance if you record another way", When = "Next game", On = Yes(Num(Registry.CurrentUser, Dvr, "AppCaptureEnabled")) },
             new Tweak { Id = "hags", Name = "Hardware GPU Scheduling", About = "The graphics card manages its own memory and work. Needed for DLSS frame generation", When = "After a restart", Admin = true, On = hags == null ? null : (bool?)(hags == 2) },
@@ -40,6 +40,21 @@ static class Tweaks
             new Tweak { Id = "autohdr", Name = "Auto HDR", About = "Adds HDR to older games. Only works while HDR is on for your monitor", When = "Next game", On = Read(dx, "AutoHDREnable") },
             new Tweak { Id = "mouse", Name = "Enhance Pointer Precision", About = "Mouse acceleration. Most shooter players turn it off for steadier aim", When = "Right away", On = got ? (bool?)(m[2] != 0) : null },
             new Tweak { Id = "rebar", Name = "Resizable BAR (SAM)", About = "Lets the CPU access all GPU VRAM at once (AMD SAM / NVIDIA ReBAR). Set in BIOS", When = "BIOS setting", ReadOnly = true, On = rebarOn, Status = rebarStatus } };
+        string igpu, dgpu;
+        if (Checkup.DualGpu(out igpu, out dgpu))
+        {
+            bool onIgpu = AppGpu.SelfOnIgpu();
+            list.Add(new Tweak
+            {
+                Id = "igpu",
+                Name = "Render RevoScope on iGPU",
+                About = (onIgpu ? "Runs" : "Recommended: run") + " RevoScope on integrated graphics (" + igpu + ") instead of " + dgpu + " to keep your discrete GPU free for games",
+                When = "Next launch",
+                On = onIgpu,
+                Status = onIgpu ? "On" : "Recommended"
+            });
+        }
+        return list;
     }
     // the exact stored values, so undo can also bring back "never set"
     static string S(int? v) { return v.HasValue ? v.Value.ToString() : "-"; }
@@ -47,7 +62,7 @@ static class Tweaks
     public static string Raw(string id)
     {
         RegistryKey me = Registry.CurrentUser; int[] m = new int[3];
-        switch (id) { case "gamemode": return S(Num(me, Bar, "AutoGameModeEnabled")) + "," + S(Num(me, Bar, "AllowAutoGameMode")); case "capture": return S(Num(me, Dvr, "AppCaptureEnabled")) + "," + S(Num(me, Store, "GameDVR_Enabled")); case "hags": return S(Num(Registry.LocalMachine, Gpu, "HwSchMode")); case "mouse": return SystemParametersInfoW(3, 0, m, 0) ? string.Join(",", m) : null; default: bool? v = Read(DxText(), DxKey(id)); return v == null ? "-" : v.Value ? "1" : "0"; }
+        switch (id) { case "gamemode": return S(Num(me, Bar, "AutoGameModeEnabled")) + "," + S(Num(me, Bar, "AllowAutoGameMode")); case "capture": return S(Num(me, Dvr, "AppCaptureEnabled")) + "," + S(Num(me, Store, "GameDVR_Enabled")); case "hags": return S(Num(Registry.LocalMachine, Gpu, "HwSchMode")); case "mouse": return SystemParametersInfoW(3, 0, m, 0) ? string.Join(",", m) : null; case "igpu": return AppGpu.Raw(AppGpu.SelfPath()) ?? "-"; default: bool? v = Read(DxText(), DxKey(id)); return v == null ? "-" : v.Value ? "1" : "0"; }
     }
     static void Back(string path, string name, string raw) { int v; if (int.TryParse(raw, out v)) Put(path, name, v); else using (RegistryKey k = Registry.CurrentUser.OpenSubKey(path, true)) if (k != null) k.DeleteValue(name, false); }
     public static int Restore(string id, string raw)
@@ -58,7 +73,7 @@ static class Tweaks
             {
                 case "gamemode": Back(Bar, "AutoGameModeEnabled", p[0]); Back(Bar, "AllowAutoGameMode", p[1]); return 0; case "capture": Back(Dvr, "AppCaptureEnabled", p[0]); Back(Store, "GameDVR_Enabled", p[1]); return 0;
                 case "hags": using (RegistryKey k = Registry.LocalMachine.OpenSubKey(Gpu, true)) { if (k == null) return 2; k.DeleteValue("HwSchMode", false); } return 0; case "mouse": return SystemParametersInfoW(4, 0, p.Select(int.Parse).ToArray(), 3) ? 0 : Marshal.GetLastWin32Error();
-                case "windowed": case "vrr": case "autohdr": using (RegistryKey k = Registry.CurrentUser.CreateSubKey(Dx)) { string t = Write(k.GetValue(DxName) as string, DxKey(id), raw == "1"); if (raw == "-") t = t.Replace(DxKey(id) + "=0;", ""); if (t == "") k.DeleteValue(DxName, false); else k.SetValue(DxName, t, RegistryValueKind.String); } return 0; default: return 87;
+                case "windowed": case "vrr": case "autohdr": using (RegistryKey k = Registry.CurrentUser.CreateSubKey(Dx)) { string t = Write(k.GetValue(DxName) as string, DxKey(id), raw == "1"); if (raw == "-") t = t.Replace(DxKey(id) + "=0;", ""); if (t == "") k.DeleteValue(DxName, false); else k.SetValue(DxName, t, RegistryValueKind.String); } return 0; case "igpu": return AppGpu.Restore(AppGpu.SelfPath(), raw); default: return 87;
             }
         }
         catch (UnauthorizedAccessException) { return 5; } catch (System.Security.SecurityException) { return 5; }
@@ -74,6 +89,7 @@ static class Tweaks
                 case "hags": using (RegistryKey k = Registry.LocalMachine.OpenSubKey(Gpu, true)) { if (k == null) return 2; k.SetValue("HwSchMode", on ? 2 : 1, RegistryValueKind.DWord); } return 0;
                 case "windowed": case "vrr": case "autohdr": using (RegistryKey k = Registry.CurrentUser.CreateSubKey(Dx)) k.SetValue(DxName, Write(k.GetValue(DxName) as string, id == "windowed" ? "SwapEffectUpgradeEnable" : id == "vrr" ? "VRROptimizeEnable" : "AutoHDREnable", on), RegistryValueKind.String); return 0;
                 case "mouse": return SystemParametersInfoW(4, 0, on ? new[] { 6, 10, 1 } : new[] { 0, 0, 0 }, 3) ? 0 : Marshal.GetLastWin32Error();
+                case "igpu": string unused; return AppGpu.SetSelfIgpu(on, out unused);
                 default: return 87;
             }
         }
@@ -259,6 +275,48 @@ static class AppGpu
         return oldRaw == "-" ? Delete(key) : Save(key, oldRaw);
     }
 
+    public static string SelfPath() { return Application.ExecutablePath; }
+
+    static void ParseFlags(string raw, out bool? windowed, out bool? autoHdr)
+    {
+        List<KeyValuePair<string, string>> tok = Tokens(raw);
+        string winStr = GetTok(tok, "SwapEffectUpgradeEnable");
+        windowed = winStr == null ? null : (bool?)(winStr == "1");
+        string hdrStr = GetTok(tok, "AutoHDREnable");
+        int hdrNum;
+        autoHdr = hdrStr == null ? null : (int.TryParse(hdrStr, out hdrNum) ? (bool?)(hdrNum > 0) : null);
+    }
+
+    public static bool SelfOnIgpu(List<GpuInfo> adapters = null)
+    {
+        string raw = Raw(SelfPath());
+        if (string.IsNullOrEmpty(raw)) return false;
+        List<KeyValuePair<string, string>> tok = Tokens(raw);
+        string gpStr = GetTok(tok, "GpuPreference");
+        int gp;
+        if (gpStr == null || !int.TryParse(gpStr, out gp)) return false;
+        if (gp == 1) return true;
+        if (gp == 1073741824)
+        {
+            string spec = GetTok(tok, "SpecificAdapter");
+            if (string.IsNullOrEmpty(spec)) return false;
+            List<GpuInfo> list = adapters ?? Adapters();
+            GpuInfo g = list.FirstOrDefault(x => string.Equals(x.SpecId, spec, StringComparison.OrdinalIgnoreCase));
+            return g != null && Checkup.Built(g.Name);
+        }
+        return false;
+    }
+
+    public static int SetSelfIgpu(bool on, out string oldRaw)
+    {
+        string exe = SelfPath();
+        oldRaw = Raw(exe);
+        bool? windowed, autoHdr;
+        ParseFlags(oldRaw, out windowed, out autoHdr);
+        string nextRaw = Build(oldRaw, on ? (int?)1 : null, null, windowed, autoHdr);
+        return Save(exe, nextRaw);
+    }
+
     public static string GpuLabel(AppGpuEntry e, List<GpuInfo> gpus)
     {
         if (e.GpuPref == null || e.GpuPref.Value == 0) return "Let Windows decide";
@@ -416,13 +474,62 @@ class AppGpuDialog : Form
     }
 }
 
+class IgpuPromptDialog : Form
+{
+    public IgpuPromptDialog(string igpu, string dgpu)
+    {
+        Text = "RevoScope";
+        FormBorderStyle = FormBorderStyle.FixedDialog;
+        MaximizeBox = MinimizeBox = ShowInTaskbar = false;
+        StartPosition = FormStartPosition.CenterParent;
+        BackColor = Skin.Back;
+        ForeColor = Skin.Text;
+        Font = new Font("Segoe UI", 9.5f);
+        ClientSize = new Size(Skin.S(486), Skin.S(212));
+
+        Label head = new Label
+        {
+            Text = "Run RevoScope on your integrated GPU?",
+            UseMnemonic = false,
+            AutoEllipsis = true,
+            Font = new Font("Segoe UI Semibold", 13f),
+            ForeColor = Skin.Text,
+            Bounds = new Rectangle(Skin.S(20), Skin.S(18), Skin.S(446), Skin.S(30))
+        };
+        Label body = new Label
+        {
+            Text = "Integrated graphics detected (" + igpu + "). Setting RevoScope to Power saving (iGPU) keeps its window off your " + dgpu + " so your discrete GPU stays free for games.\n\nYou can change or undo this anytime under Graphics & Power.",
+            UseMnemonic = false,
+            ForeColor = Skin.Muted,
+            Bounds = new Rectangle(Skin.S(20), Skin.S(56), Skin.S(446), Skin.S(92))
+        };
+        Button go = new Button { Text = "Use iGPU & Restart", UseMnemonic = false, DialogResult = DialogResult.Yes };
+        Button no = new Button { Text = "Keep Default", UseMnemonic = false, DialogResult = DialogResult.Cancel };
+        no.SetBounds(Skin.S(348), Skin.S(160), Skin.S(118), Skin.S(34));
+        go.SetBounds(Skin.S(186), Skin.S(160), Skin.S(152), Skin.S(34));
+        foreach (Button b in new[] { go, no })
+        {
+            b.FlatStyle = FlatStyle.Flat;
+            b.BackColor = Skin.Panel;
+            b.ForeColor = Skin.Text;
+        }
+        go.FlatAppearance.BorderColor = Skin.Accent;
+        no.FlatAppearance.BorderColor = Skin.Line;
+        Controls.AddRange(new Control[] { head, body, no, go });
+        AcceptButton = go;
+        CancelButton = no;
+    }
+}
+
 partial class Form1
 {
-    readonly Panel tweakPanel = new Panel(), appGpuBar = new Panel();
+    internal static bool RestartAfterExit;
+    bool igpuChecked;
+    readonly Panel tweakPanel = new Panel(), tweakTop = new Panel(), igpuBar = new Panel(), appGpuBar = new Panel();
     readonly Grid tweakGrid = new Grid(), appGpuGrid = new Grid();
-    readonly Label appGpuTitle = new Label();
+    readonly Label igpuLabel = new Label(), appGpuTitle = new Label();
     readonly Pick planBox = new Pick();
-    readonly Button tweakSwitch = new Button(), tweakPower = new Button(), appGpuAdd = new Button(), appGpuEdit = new Button(), appGpuRemove = new Button();
+    readonly Button tweakSwitch = new Button(), tweakPower = new Button(), igpuUse = new Button(), appGpuAdd = new Button(), appGpuEdit = new Button(), appGpuRemove = new Button();
     readonly ContextMenuStrip tweakMenu = new ContextMenuStrip(), appGpuMenu = new ContextMenuStrip();
     List<Tweak> tweaks = new List<Tweak>();
     List<AppGpuEntry> appGpus = new List<AppGpuEntry>();
@@ -454,13 +561,32 @@ partial class Form1
         appGpuBar.Controls.AddRange(new Control[] { appGpuTitle, appGpuAdd, appGpuEdit, appGpuRemove });
         appGpuBar.Resize += delegate { LayoutAppGpuBar(); };
 
-        Panel top = new Panel { Dock = DockStyle.Top, Height = Skin.S(238), BackColor = Skin.Back };
-        tweakGrid.Dock = DockStyle.Fill; tweakGrid.Visible = true; top.Controls.Add(tweakGrid);
+        igpuLabel.ForeColor = Skin.Text; igpuLabel.BackColor = Skin.Panel; igpuLabel.AutoEllipsis = true; igpuLabel.UseMnemonic = false; igpuLabel.TextAlign = ContentAlignment.MiddleLeft;
+        igpuUse.Text = "Use iGPU"; igpuUse.AutoSize = true; Flat(igpuUse); igpuUse.FlatAppearance.BorderColor = Skin.Accent;
+        igpuUse.Click += delegate { UseRevoScopeIgpu(); };
+        igpuBar.Dock = DockStyle.Top; igpuBar.Height = Skin.S(42); igpuBar.BackColor = Skin.Panel; igpuBar.Visible = false;
+        igpuBar.Controls.AddRange(new Control[] { igpuLabel, igpuUse });
+        igpuBar.Resize += delegate { LayoutIgpuBar(); };
+        igpuBar.Paint += delegate(object o, PaintEventArgs e)
+        {
+            using (SolidBrush b = new SolidBrush(Skin.Accent)) e.Graphics.FillRectangle(b, 0, 0, Skin.S(3), igpuBar.Height);
+            using (Pen p = new Pen(Skin.Line)) { e.Graphics.DrawLine(p, 0, 0, igpuBar.Width, 0); e.Graphics.DrawLine(p, 0, igpuBar.Height - 1, igpuBar.Width, igpuBar.Height - 1); }
+        };
+
+        tweakTop.Dock = DockStyle.Top; tweakTop.Height = Skin.S(238); tweakTop.BackColor = Skin.Back;
+        tweakGrid.Dock = DockStyle.Fill; tweakGrid.Visible = true; tweakTop.Controls.Add(tweakGrid);
         appGpuGrid.Dock = DockStyle.Fill; appGpuGrid.Visible = true;
 
         tweakPanel.Dock = DockStyle.Fill; tweakPanel.Visible = false; tweakPanel.BackColor = Skin.Back;
-        tweakPanel.Controls.Add(appGpuGrid); tweakPanel.Controls.Add(appGpuBar); tweakPanel.Controls.Add(top);
-        Inset(tweakGrid); Inset(appGpuGrid); LayoutAppGpuBar();
+        tweakPanel.Controls.Add(appGpuGrid); tweakPanel.Controls.Add(appGpuBar); tweakPanel.Controls.Add(igpuBar); tweakPanel.Controls.Add(tweakTop);
+        Inset(tweakGrid); Inset(appGpuGrid); LayoutIgpuBar(); LayoutAppGpuBar();
+    }
+    void LayoutIgpuBar()
+    {
+        int h = igpuBar.Height, mid = (h - igpuUse.Height) / 2;
+        igpuUse.Location = new Point(igpuBar.Width - Skin.S(12) - igpuUse.Width, Math.Max(Skin.S(4), mid));
+        int lx = Skin.S(12), lw = Math.Max(Skin.S(40), igpuUse.Left - Skin.S(12) - lx);
+        igpuLabel.Bounds = new Rectangle(lx, Skin.S(4), lw, h - Skin.S(8));
     }
     void LayoutAppGpuBar()
     {
@@ -470,11 +596,68 @@ partial class Form1
         foreach (Button b in new[] { appGpuRemove, appGpuEdit, appGpuAdd }) { x -= b.Width; b.Location = new Point(x, Math.Max(Skin.S(4), mid)); x -= Skin.S(6); }
     }
     static void Settings(string page) { try { Process.Start(page); } catch (Exception) { } }
-    void TweakView(int v) { tweakPanel.Visible = tweakSwitch.Visible = planBox.Visible = tweakPower.Visible = v == 16; if (v == 16) { LayoutAppGpuBar(); LoadTweaks(); } }
+    void TweakView(int v) { tweakPanel.Visible = tweakSwitch.Visible = planBox.Visible = tweakPower.Visible = v == 16; if (v == 16) { LayoutIgpuBar(); LayoutAppGpuBar(); LoadTweaks(); } }
     void LoadTweaks()
     {
-        tweaks = Tweaks.Sample(); gpuAdapters = AppGpu.Adapters(); appGpus = AppGpu.List(); ShowTweaks(); ShowAppGpus(); planFill = true;
+        tweaks = Tweaks.Sample(); gpuAdapters = AppGpu.Adapters(); appGpus = AppGpu.List();
+        tweakTop.Height = tweaks.Count > 8 ? Skin.S(266) : Skin.S(238);
+        Tweak ig = tweaks.FirstOrDefault(t => t.Id == "igpu");
+        igpuBar.Visible = ig != null && ig.On != true;
+        if (igpuBar.Visible) { igpuLabel.Text = ig.About + " (takes effect next launch)."; LayoutIgpuBar(); }
+        ShowTweaks(); ShowAppGpus(); planFill = true;
         try { plans = Plans.All(); Guid now = Plans.Active(); List<string> n = plans.Select(p => "Power Plan - " + p.Value).ToList(); if (!plans.Any(p => p.Value.IndexOf("Ultimate", StringComparison.OrdinalIgnoreCase) >= 0)) n.Add(MorePlan); int at = plans.FindIndex(p => p.Key == now); planShown = now; planBox.Fill(n.ToArray()); planBox.SelectedIndex = Math.Max(0, at); } finally { planFill = false; }
+    }
+    void MaybePromptIgpu()
+    {
+        if (igpuChecked || TestMode != 0 || closing || IsDisposed || !Visible || WindowState == FormWindowState.Minimized || game != null) return;
+        igpuChecked = true;
+        if (Setting("IgpuAsked", 0) != 0) return;
+        System.Threading.ThreadPool.QueueUserWorkItem(delegate
+        {
+            string igpu, dgpu;
+            if (!Checkup.DualGpu(out igpu, out dgpu)) return;
+            bool hasRule = !string.IsNullOrEmpty(AppGpu.Raw(AppGpu.SelfPath())) || AppGpu.SelfOnIgpu();
+            if (hasRule)
+            {
+                try { BeginInvoke((Action)delegate { Remember("IgpuAsked", 1); }); } catch (InvalidOperationException) { }
+                return;
+            }
+            System.Threading.Thread.Sleep(1200);
+            try
+            {
+                BeginInvoke((Action)delegate
+                {
+                    if (closing || IsDisposed || !Visible || WindowState == FormWindowState.Minimized || game != null || Setting("IgpuAsked", 0) != 0) return;
+                    Remember("IgpuAsked", 1);
+                    using (IgpuPromptDialog d = new IgpuPromptDialog(igpu, dgpu))
+                    {
+                        if (d.ShowDialog(this) != DialogResult.Yes) return;
+                        string oldRaw;
+                        int rc = AppGpu.SetSelfIgpu(true, out oldRaw);
+                        if (rc == 0)
+                        {
+                            Note("Tweak", "igpu", "Render RevoScope on iGPU", "Off to On", oldRaw ?? "-");
+                            RestartAfterExit = true;
+                            Quit();
+                        }
+                        else
+                        {
+                            Message("Graphics & Power", "Render RevoScope on iGPU wasn't changed", new Win32Exception(rc).Message);
+                        }
+                    }
+                });
+            }
+            catch (InvalidOperationException) { }
+        });
+    }
+    void UseRevoScopeIgpu()
+    {
+        if (changing) return;
+        string oldRaw;
+        int rc = AppGpu.SetSelfIgpu(true, out oldRaw);
+        if (rc == 0) { Note("Tweak", "igpu", "Render RevoScope on iGPU", "Off to On", oldRaw ?? "-"); appGpuPicked = AppGpu.SelfPath(); }
+        LoadTweaks();
+        if (rc != 0) Message("Graphics & Power", "Render RevoScope on iGPU wasn't changed", new Win32Exception(rc).Message);
     }
     void WatchPlan() { if (Plans.Active() != planShown) LoadTweaks(); }   // tools like Process Lasso change the plan on their own
     void ShowTweaks()

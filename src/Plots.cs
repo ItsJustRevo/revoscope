@@ -9,6 +9,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using DC = System.Drawing.Color;
 
 static class Clock
@@ -104,6 +105,7 @@ static class Beat
 abstract class Plots : FrameworkElement
 {
     readonly List<Visual> kids = new List<Visual>(); readonly Dictionary<double, TranslateTransform> shifts = new Dictionary<double, TranslateTransform>();   // one per graph width, because a wide graph scrolls faster
+    readonly List<RenderTargetBitmap> pool = new List<RenderTargetBitmap>(); int pooled;
     double anchor; TimeSpan last; bool live;
     public int Frames, Slow; public double Worst, Seconds; TimeSpan began;   // read by test mode, skips the first 5 seconds
     protected double SpanMs = 60000, DelayMs = 700;
@@ -112,7 +114,7 @@ abstract class Plots : FrameworkElement
     protected static Brush Back { get { return Fill(Skin.Back, 255); } }
     protected static Brush Text { get { return Fill(Skin.Text, 255); } }
     protected static Brush Muted { get { return Fill(Skin.Muted, 255); } }
-    static Pen Rule { get { return Line(Skin.Line, 1); } }
+    protected static Pen Rule { get { return Line(Skin.Line, 1); } }
     protected DrawingVisual Last;   // the layer opened most recently
     protected virtual Hist Source { get { return null; } } public double Missing; public int Late;   // read by test mode: how far the newest reading was from the right edge
     protected virtual void Tick(double seconds) { }   // called every frame
@@ -147,15 +149,50 @@ abstract class Plots : FrameworkElement
         foreach (Visual v in kids)   // let go of the scrolling too, or every old line keeps being moved for as long as the app runs
         { RemoveVisualChild(v); ContainerVisual box = v as ContainerVisual; if (box != null && !(v is DrawingVisual)) { foreach (Visual k in box.Children) { DrawingVisual line = k as DrawingVisual; if (line != null) line.Transform = null; } box.Children.Clear(); } }
         kids.Clear(); shifts.Clear();
-        if (ActualWidth < 40 || ActualHeight < 40) return;
-        anchor = Clock.Now; Skin.Toning = Tones; try { Draw(new Size(ActualWidth, ActualHeight)); } finally { Skin.Toning = false; } Slide();
+        if (ActualWidth < 40 || ActualHeight < 40) { pool.Clear(); return; }
+        pooled = 0; anchor = Clock.Now; Skin.Toning = Tones; try { Draw(new Size(ActualWidth, ActualHeight)); } finally { Skin.Toning = false; } if (pool.Count > pooled) pool.RemoveRange(pooled, pool.Count - pooled); Slide();
     }
     protected abstract void Draw(Size s);
 
     protected DrawingContext Layer() { DrawingVisual v = new DrawingVisual(); Last = v; Add(v); return v.RenderOpen(); }
     protected void Add(Visual v) { kids.Add(v); AddVisualChild(v); }
-    // a part that never moves: drawn once and then used as a picture, so the graphics card does not draw it again with every frame
-    protected static void Still(DrawingVisual v) { v.CacheMode = new BitmapCache { RenderAtScale = Skin.Scale }; }
+    // rasterizes a static DrawingVisual into a RenderTargetBitmap and draws it back as a plain BitmapSource,
+    // avoiding WPF's hardware BitmapCache (CacheMode) which can render blank on RDNA 4 / D3D9 drivers and after display resets
+    protected void Bake(DrawingVisual v, Rect bounds, bool reuse)
+    {
+        if (bounds.Width < 1 || bounds.Height < 1 || v.Drawing == null) return;
+        double sc = Math.Max(1.0, Skin.Scale);
+        int pw = (int)Math.Ceiling(bounds.Width * sc), ph = (int)Math.Ceiling(bounds.Height * sc);
+        if (pw < 1 || ph < 1 || pw > 4096 || ph > 4096) return;
+        int aw = reuse ? ((pw + 31) & ~31) : pw, ah = reuse ? ((ph + 15) & ~15) : ph;
+        if (aw > 4096) aw = pw; if (ah > 4096) ah = ph;
+        DrawingVisual tmp = new DrawingVisual();
+        using (DrawingContext d = tmp.RenderOpen())
+        {
+            d.PushTransform(new TranslateTransform(-bounds.X, -bounds.Y));
+            d.DrawDrawing(v.Drawing);
+            d.Pop();
+        }
+        RenderTargetBitmap bmp;
+        if (reuse)
+        {
+            if (pooled < pool.Count && pool[pooled].PixelWidth == aw && pool[pooled].PixelHeight == ah)
+            {
+                bmp = pool[pooled];
+                bmp.Clear();
+            }
+            else
+            {
+                bmp = new RenderTargetBitmap(aw, ah, 96 * sc, 96 * sc, PixelFormats.Pbgra32);
+                if (pooled < pool.Count) pool[pooled] = bmp; else pool.Add(bmp);
+            }
+            pooled++;
+        }
+        else bmp = new RenderTargetBitmap(aw, ah, 96 * sc, 96 * sc, PixelFormats.Pbgra32);
+        bmp.Render(tmp);
+        if (!reuse) bmp.Freeze();
+        using (DrawingContext d = v.RenderOpen()) d.DrawImage(bmp, new Rect(bounds.X, bounds.Y, aw / sc, ah / sc));
+    }
 
     protected static double Write(DrawingContext d, string s, double x, double y, double w, double size, Brush b, bool semi = false, bool right = false)
     {
@@ -179,9 +216,12 @@ abstract class Plots : FrameworkElement
         if (p.Count < 2) return; TranslateTransform shift; if (!shifts.TryGetValue(r.Width, out shift)) shifts[r.Width] = shift = new TranslateTransform(); p.Add(new Point(p[p.Count - 1].X + 1500, p[p.Count - 1].Y));   // a late reading: the line goes on level for a moment instead of falling short of the edge
         Point[] q = p.Select(x => new Point(r.Left + (x.X - anchor) / SpanMs * r.Width, r.Bottom - (x.Y - lo) / (hi - lo) * r.Height)).ToArray();
         DrawingVisual v = new DrawingVisual { Transform = shift };
+        double minX = q[0].X, maxX = q[0].X;
+        for (int i = 1; i < q.Length; i++) { if (q[i].X < minX) minX = q[i].X; if (q[i].X > maxX) maxX = q[i].X; }
+        double x0 = Math.Floor(minX) - 3, y0 = Math.Floor(r.Top) - 3;
+        Rect bounds = new Rect(x0, y0, Math.Max(6, Math.Ceiling(maxX) + 3 - x0), Math.Max(6, Math.Ceiling(r.Bottom) + 3 - y0));
         using (DrawingContext d = v.RenderOpen())
         {
-            double x0 = Math.Floor(q[0].X) - 3, y0 = Math.Floor(r.Top) - 3; d.DrawRectangle(Brushes.Transparent, null, new Rect(x0, y0, Math.Ceiling(q[q.Length - 1].X) + 3 - x0, Math.Ceiling(r.Bottom) + 3 - y0));   // the picture starts on whole pixels, or the lines get soft
             if (fill > 0)
             {
                 StreamGeometry a = new StreamGeometry();
@@ -192,7 +232,7 @@ abstract class Plots : FrameworkElement
             using (StreamGeometryContext c = l.Open()) { c.BeginFigure(q[0], false, false); c.PolyLineTo(q.Skip(1).ToArray(), true, true); }
             l.Freeze(); d.DrawGeometry(null, Line(tint, thick), l);
         }
-        Still(v);   // drawn once for every reading, then the graphics card only slides the picture. Without this the CPU page took a whole core for its 50 graphs
+        Bake(v, bounds, true);
         RectangleGeometry clip = new RectangleGeometry(new Rect(r.Left, r.Top - 1, r.Width, r.Height + 2)); clip.Freeze();
         ContainerVisual box = new ContainerVisual { Clip = clip }; box.Children.Add(v); Add(box);
     }
@@ -330,26 +370,71 @@ class GpuPlot
     public void Refresh(Hw g) { if (g != null) for (int i = 0; i < Ids.Length; i++) { Reading r = g.Readings.FirstOrDefault(x => x.Id == Ids[i]); Now[i] = r == null ? null : r.Value; } }
 }
 
-// the GPU page: one graph per kind of reading
+class GpuSection
+{
+    public string Id, Name, Tag;
+    public List<GpuPlot> Items = new List<GpuPlot>();
+}
+
+// the GPU page: one graph per kind of reading, side by side when there are multiple GPUs
 class GpuView : Plots
 {
-    public Hist Data; public string GpuName = ""; public List<GpuPlot> Items; protected override Hist Source { get { return Data; } }
+    public Hist Data; public List<GpuSection> Sections; protected override Hist Source { get { return Data; } }
     public int Span { set { SpanMs = value; } }
     public int Delay { set { DelayMs = value; } }
     static readonly DC[] Tints = { DC.FromArgb(178, 144, 246), DC.FromArgb(246, 140, 120), DC.FromArgb(112, 200, 220) };
 
     protected override void Draw(Size s)
     {
-        using (DrawingContext d = Layer()) { d.DrawRectangle(Back, null, new Rect(s)); Write(d, GpuName, 12, 4, s.Width - 24, 15, Text, true); }
-        if (Items == null || Items.Count == 0 || s.Width < 200) return;
-        int cols = 2, rows = (Items.Count + 1) / 2; double gap = 10, w = Math.Floor((s.Width - 24 - gap) / cols), h = Math.Floor((s.Height - 34 - 10) / rows); if (h < 50) return;
-        for (int i = 0; i < Items.Count; i++)
+        using (DrawingContext d = Layer()) { d.DrawRectangle(Back, null, new Rect(s)); }
+        if (Sections == null || Sections.Count == 0 || s.Width < 200) return;
+        if (Sections.Count == 1)
         {
-            GpuPlot p = Items[i]; double x = 12 + i % cols * (w + gap), y = 34 + i / cols * h; Rect r = new Rect(x, y + 22, w, h - 32);
-            List<List<Point>> all = p.Ids.Select(k => Data.Points(k, Clock.Now - DelayMs - SpanMs, SpanMs / w * 1.5)).ToList(); List<Point> flat = all.SelectMany(q => q).ToList();
+            GpuSection g = Sections[0];
+            using (DrawingContext d = Layer()) { Write(d, g.Name, 12, 4, s.Width - 24, 15, Text, true); }
+            if (g.Items == null || g.Items.Count == 0) return;
+            DrawSection(g, 12, s.Width - 24, s.Height, 2);
+            return;
+        }
+        double secGap = 18, secW = Math.Floor((s.Width - 24 - secGap * (Sections.Count - 1)) / Sections.Count);
+        if (secW < 140) return;
+        for (int si = 0; si < Sections.Count; si++)
+        {
+            GpuSection g = Sections[si];
+            double secX = 12 + si * (secW + secGap);
+            using (DrawingContext d = Layer())
+            {
+                if (si > 0)
+                {
+                    double dx = Math.Round(secX - secGap / 2) + 0.5;
+                    d.DrawLine(Rule, new Point(dx, 6), new Point(dx, Math.Max(6, s.Height - 10)));
+                }
+                double tagReserve = string.IsNullOrEmpty(g.Tag) ? 0 : 78;
+                Write(d, g.Name, secX, 4, Math.Max(20, secW - tagReserve), 14.5, Text, true);
+                if (!string.IsNullOrEmpty(g.Tag)) Write(d, g.Tag, secX + secW - 72, 6, 72, 11.5, Muted, false, true);
+            }
+            if (g.Items == null || g.Items.Count == 0) continue;
+            int cols = ((s.Height - 44) / g.Items.Count < 58 && secW >= 420) ? 2 : 1;
+            DrawSection(g, secX, secW, s.Height, cols);
+        }
+    }
+
+    void DrawSection(GpuSection g, double startX, double secW, double totalH, int cols)
+    {
+        int rows = (g.Items.Count + cols - 1) / cols;
+        double gap = 10, w = Math.Floor((secW - gap * (cols - 1)) / cols), h = Math.Floor((totalH - 34 - 10) / rows);
+        if (h < 42 || w < 60) return;
+        for (int i = 0; i < g.Items.Count; i++)
+        {
+            GpuPlot p = g.Items[i];
+            double x = startX + i % cols * (w + gap), y = 34 + i / cols * h;
+            Rect r = new Rect(x, y + 22, w, Math.Max(16, h - 32));
+            List<List<Point>> all = p.Ids.Select(k => Data.Points(k, Clock.Now - DelayMs - SpanMs, SpanMs / w * 1.5)).ToList();
+            List<Point> flat = all.SelectMany(q => q).ToList();
             double lo = 0, hi = 100;
             if (p.Type != "Load" && flat.Count > 0) { hi = flat.Max(q => q.Y); lo = p.Type == "Temperature" ? Math.Floor((flat.Min(q => q.Y) - 5) / 10) * 10 : 0; hi = p.Type == "Temperature" ? Math.Ceiling((hi + 5) / 10) * 10 : Math.Max(hi * 1.15, 0.01); }
-            Frame(r, 2, true); for (int k = 0; k < all.Count; k++) Curve(r, all[k], lo, hi, Tints[k % 3], 1.6, (byte)(all.Count == 1 ? 45 : 0));
+            Frame(r, 2, true);
+            for (int k = 0; k < all.Count; k++) Curve(r, all[k], lo, hi, Tints[k % 3], 1.6, (byte)(all.Count == 1 ? 45 : 0));
             using (DrawingContext d = Layer())
             {
                 double used = Write(d, p.Title, x, y + 2, w / 2, 12.5, Muted), at = x + w;

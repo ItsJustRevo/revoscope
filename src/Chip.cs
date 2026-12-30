@@ -66,28 +66,32 @@ class ChipView : LiveView
         cpu.U = Math.Min((wide - m) / (sum * 0.866), (tall - 8) / high); double u = cpu.U; cpu.X = m / 2 + (sy + 2 * pad) * u * 0.866 + Math.Max(0, (wide - m - sum * 0.866 * u) / 2); cpu.Y = 6 + 1.45 * u + Math.Max(0, (tall - 8 - high * u) / 2);
         if (heats == null || heats.Length != k.Count) heats = Enumerable.Range(0, k.Count).Select(i => Make(Tints[i % Tints.Length])).ToArray();
         string form = string.Join(",", k.Select(c => c.Name + c.C.Count)); bool same = board != null && boardAt == z && ReferenceEquals(boardOf, k) && shape == form; boardAt = z; boardOf = k; shape = form;
-        if (same) Add(board); else using (DrawingContext d = Layer())
+        if (same) Add(board); else
         {
-            board = Last; Still(board); d.DrawRectangle(Back, null, new Rect(z)); RadialGradientBrush air = new RadialGradientBrush(Hue(70, 60, 120, 150), Hue(0, 20, 40, 60)); air.Freeze(); d.DrawEllipse(air, null, cpu.P(full / 2, sy / 2, 0), wide * 0.55, tall * 0.55);
-            Board(d, cpu, -pad, -pad, full + pad, sy + pad, 0, 0, full, sy); cells = new List<Cell>(); pipes.Clear(); int at = 0; Pen etch = Stroke(DC.FromArgb(104, 116, 146), 1, false);
-            if (hub)   // desktop Ryzen: a separate chip handles memory and I/O, and every CCD talks to it
+            using (DrawingContext d = Layer())
             {
-                double hx = sx + 1.0, hy0 = 0.35, hy1 = sy - 0.35;
-                for (int g = 0; g < 2; g++) for (int n = 0; n < 5; n++) { double y = g * (rows + gap) + rows * (0.18 + 0.16 * n), to = hy0 + (hy1 - hy0) * (0.1 + 0.09 * (g * 5 + n)), bend = sx + 0.36 + (g == 0 ? n : 4 - n) * 0.09; double[] p = { sx + 0.1, y, bend, y, bend, to, hx, to }; pipes.Add(new Pipe { P = p, Group = g, Phase = (g * 5 + n) * 0.37 }); Pen q = Stroke(DC.FromArgb(70, 150, 136), 1.3, false); for (int s = 0; s < 6; s += 2) d.DrawLine(q, cpu.P(p[s], p[s + 1], -0.18), cpu.P(p[s + 2], p[s + 3], -0.18)); }
-                Silicon(d, cpu, hx, hy0, sx + 2.5, hy1, 0.02); for (int n = 1; n < 6; n++) { double y = hy0 + (hy1 - hy0) * n / 6; d.DrawLine(etch, cpu.P(hx + 0.12, y, 0.02), cpu.P(hx + 0.62, y, 0.02)); } d.DrawLine(etch, cpu.P(hx + 0.75, hy0 + 0.15, 0.02), cpu.P(hx + 0.75, hy1 - 0.15, 0.02));
-                Etched(d, cpu, "MEMORY + I/O", hx + 0.98, hy1 - 0.3, 0.02, Math.Max(8, u * 0.17), Fill(DC.FromArgb(186, 198, 224), 255));
+                board = Last; d.DrawRectangle(Back, null, new Rect(z)); RadialGradientBrush air = new RadialGradientBrush(Hue(70, 60, 120, 150), Hue(0, 20, 40, 60)); air.Freeze(); d.DrawEllipse(air, null, cpu.P(full / 2, sy / 2, 0), wide * 0.55, tall * 0.55);
+                Board(d, cpu, -pad, -pad, full + pad, sy + pad, 0, 0, full, sy); cells = new List<Cell>(); pipes.Clear(); int at = 0; Pen etch = Stroke(DC.FromArgb(104, 116, 146), 1, false);
+                if (hub)   // desktop Ryzen: a separate chip handles memory and I/O, and every CCD talks to it
+                {
+                    double hx = sx + 1.0, hy0 = 0.35, hy1 = sy - 0.35;
+                    for (int g = 0; g < 2; g++) for (int n = 0; n < 5; n++) { double y = g * (rows + gap) + rows * (0.18 + 0.16 * n), to = hy0 + (hy1 - hy0) * (0.1 + 0.09 * (g * 5 + n)), bend = sx + 0.36 + (g == 0 ? n : 4 - n) * 0.09; double[] p = { sx + 0.1, y, bend, y, bend, to, hx, to }; pipes.Add(new Pipe { P = p, Group = g, Phase = (g * 5 + n) * 0.37 }); Pen q = Stroke(DC.FromArgb(70, 150, 136), 1.3, false); for (int s = 0; s < 6; s += 2) d.DrawLine(q, cpu.P(p[s], p[s + 1], -0.18), cpu.P(p[s + 2], p[s + 3], -0.18)); }
+                    Silicon(d, cpu, hx, hy0, sx + 2.5, hy1, 0.02); for (int n = 1; n < 6; n++) { double y = hy0 + (hy1 - hy0) * n / 6; d.DrawLine(etch, cpu.P(hx + 0.12, y, 0.02), cpu.P(hx + 0.62, y, 0.02)); } d.DrawLine(etch, cpu.P(hx + 0.75, hy0 + 0.15, 0.02), cpu.P(hx + 0.75, hy1 - 0.15, 0.02));
+                    Etched(d, cpu, "MEMORY + I/O", hx + 0.98, hy1 - 0.3, 0.02, Math.Max(8, u * 0.17), Fill(DC.FromArgb(186, 198, 224), 255));
+                }
+                for (int i = 0; i < k.Count; i++)
+                {
+                    double x = i % across * (cols + gap), y = i / across * (rows + gap); Silicon(d, cpu, x - 0.12, y - 0.12, x + cols + 0.06, y + rows + 0.06, 0);
+                    for (int c = 1; c < cols; c++) d.DrawLine(etch, cpu.P(x + c - 0.03, y - 0.04, 0), cpu.P(x + c - 0.03, y + rows - 0.02, 0)); for (int c = 1; c < rows; c++) d.DrawLine(etch, cpu.P(x - 0.04, y + c - 0.03, 0), cpu.P(x + cols - 0.02, y + c - 0.03, 0));
+                    for (int c = 0; c < k[i].C.Count; c++) cells.Add(new Cell { Core = k[i].C[c], X = x + c % cols, Y = y + c / cols, Group = i, At = at++, Name = Make(CoreName(k[i], k[i].C[c]), Math.Max(9, u * 0.165), Fill(DC.FromArgb(9, 11, 16), 225), true) });
+                }
+                cells = cells.OrderBy(c => c.X + c.Y).ToList();
             }
-            for (int i = 0; i < k.Count; i++)
-            {
-                double x = i % across * (cols + gap), y = i / across * (rows + gap); Silicon(d, cpu, x - 0.12, y - 0.12, x + cols + 0.06, y + rows + 0.06, 0);
-                for (int c = 1; c < cols; c++) d.DrawLine(etch, cpu.P(x + c - 0.03, y - 0.04, 0), cpu.P(x + c - 0.03, y + rows - 0.02, 0)); for (int c = 1; c < rows; c++) d.DrawLine(etch, cpu.P(x - 0.04, y + c - 0.03, 0), cpu.P(x + cols - 0.02, y + c - 0.03, 0));
-                for (int c = 0; c < k[i].C.Count; c++) cells.Add(new Cell { Core = k[i].C[c], X = x + c % cols, Y = y + c / cols, Group = i, At = at++, Name = Make(CoreName(k[i], k[i].C[c]), Math.Max(9, u * 0.165), Fill(DC.FromArgb(9, 11, 16), 225), true) });
-            }
-            cells = cells.OrderBy(c => c.X + c.Y).ToList();
+            Bake(board, new Rect(z), false);
         }
         using (DrawingContext d = Layer()) { } live = Last; digits.Clear(); clocks.Clear();
         double t = Math.Max(0.62, Math.Min(1.05, z.Width / 1180)), rx = z.Width * 0.70, rw = z.Width - rx - m, top = 26 + 100 * t; Rect card = new Rect(rx, top, rw, Math.Max(60, tall - top - 84));
-        if (same) Add(face); else { using (DrawingContext d = Layer()) Card(d, card); face = Last; Still(face); } using (DrawingContext d = Layer()) { } chip = Last;
+        if (same) Add(face); else { using (DrawingContext d = Layer()) Card(d, card); face = Last; Rect fb = face.ContentBounds; if (!fb.IsEmpty) { fb.Inflate(4, 4); fb.Intersect(new Rect(z)); if (!fb.IsEmpty) Bake(face, fb, false); } } using (DrawingContext d = Layer()) { } chip = Last;
         using (DrawingContext d = Layer())
         {
             Put(d, Cpu[1], m, 26, 14 * t + 1, Muted, true, 0); Put(d, Cpu[0], m, 26 + 60 * t, 58 * t, Text, true, 0); Put(d, Cpu[2], m, 26 + 84 * t, 14 * t + 1, Muted, false, 0);

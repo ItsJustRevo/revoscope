@@ -102,6 +102,7 @@ class LivePage(private val a: MainActivity) {
     private fun rows(c: Card): View {
         val box = a.column().apply { background = a.box(PANEL, 16, LINE); setPadding(a.dp(16), a.dp(14), a.dp(16), a.dp(14)) }
         box.addView(a.label(17f, TEXT, true).apply { text = c.title })
+        if (c.about != "") box.addView(quiet(13f, c.about).apply { setPadding(0, a.dp(2), 0, a.dp(4)) })
         c.stats.forEach { s ->
             val n = quiet(15f); val v = number(16f); val cell = if (s.charging != null) Cell2(a) else null
             box.addView(a.row().apply { minimumHeight = a.dp(40); gravity = Gravity.CENTER_VERTICAL; addView(n, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)); cell?.let { addView(it, LinearLayout.LayoutParams(a.dp(30), a.dp(18)).apply { marginEnd = a.dp(8) }) }; addView(v); if (s.reading != null) tap(this, slots.size, 8, 0, 0) })

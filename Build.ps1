@@ -2,7 +2,7 @@
 param([switch]$Unlock)   # with the lock screen part. Needs Microsoft's C++ build tools
 $ErrorActionPreference = 'Stop'
 if (-not (Test-Path "$PSScriptRoot\downloads\lhm")) { throw 'Run Get-Dependencies.ps1 first.' }
-$ver = '1.44.0'
+$ver = '1.45.0'
 $root = $PSScriptRoot; $lhm = "$root\downloads\lhm"; $out = "$root\build"; $obj = "$root\obj"; $dist = "$root\dist"
 $csc = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 foreach ($d in $out, $obj, $dist) { if (Test-Path $d) { Remove-Item $d -Recurse -Force }; New-Item -ItemType Directory $d | Out-Null }
@@ -33,7 +33,7 @@ function Invoke-Csc { & $csc /nologo /target:winexe /platform:x64 /optimize+ /co
 # service
 Get-ChildItem $lhm -Filter *.dll | Where-Object Name -notmatch 'OxyPlot|Aga\.Controls|TaskScheduler' | Copy-Item -Destination $out
 Copy-Item "$lhm\LibreHardwareMonitor.exe.config" "$out\RevoScope.Service.exe.config"
-Invoke-Csc "/out:$out\RevoScope.Service.exe" "/r:$out\LibreHardwareMonitorLib.dll" /r:System.ServiceProcess.dll /r:System.Core.dll "$root\src\PCSensorHub.cs" "$root\src\FrameWatch.cs" "$root\src\CoreWatch.cs" "$root\src\Trail.cs" "$root\src\Pins.cs" "$root\src\Placer.cs" "$root\src\Batteries.cs" "$root\src\Hid.cs" "$root\src\BatteryBrands.cs"
+Invoke-Csc "/out:$out\RevoScope.Service.exe" "/r:$out\LibreHardwareMonitorLib.dll" /r:System.ServiceProcess.dll /r:System.Core.dll "$root\src\PCSensorHub.cs" "$root\src\FrameWatch.cs" "$root\src\CoreWatch.cs" "$root\src\Trail.cs" "$root\src\Pins.cs" "$root\src\Placer.cs" "$root\src\Batteries.cs" "$root\src\Hid.cs" "$root\src\BatteryBrands.cs" "$root\src\BatteryMice.cs"
 # phone link
 Invoke-Csc "/out:$out\RevoScope.Link.exe" /r:System.Core.dll /r:System.Security.dll /r:System.ServiceProcess.dll /r:System.Web.Extensions.dll "$root\src\Link.cs" "$root\src\LinkUnlock.cs" "$root\src\Vault.cs"
 # window

@@ -181,12 +181,24 @@ partial class Form1
     DateTime awayAt;   // when the game was last seen behind another window
     void OnSnap(Snap s)
     {
-        Hw cpu = s.Hardware.FirstOrDefault(h => h.Type == "Cpu"), gpu = s.Hardware.FirstOrDefault(h => h.Type.StartsWith("Gpu")), mem = s.Hardware.FirstOrDefault(h => h.Type == "Memory" && h.Name.Contains("Total"));
+        List<Hw> gpus = s.Hardware.Where(h => h.Type.StartsWith("Gpu")).ToList();
+        Hw cpu = s.Hardware.FirstOrDefault(h => h.Type == "Cpu"), gpu = gpus.FirstOrDefault(), mem = s.Hardware.FirstOrDefault(h => h.Type == "Memory" && h.Name.Contains("Total"));
         Reading ct = Pick(cpu, "Temperature", "Tctl", "Package", "Core Max", "Core"), cp = Pick(cpu, "Power", "Package"), gt = Pick(gpu, "Temperature", "GPU Core", "GPU"), hs = Pick(gpu, "Temperature", "Hot Spot"), mt = Pick(gpu, "Temperature", "GPU Memory"),
             gp = Pick(gpu, "Power", "Package", "Board", "GPU"), gl = Pick(gpu, "Load", "GPU Core", "D3D 3D"), gc = Pick(gpu, "Clock", "GPU Core"), mc = Pick(gpu, "Clock", "GPU Memory"), vu = Pick(gpu, "SmallData", "GPU Memory Used", "Dedicated Memory Used"), ml = Pick(mem, "Load", "Memory"), gf = Pick(gpu, "Fan", "Fan");
         CpuModel m = cpuView == null ? null : cpuView.Model; TakeCores(s.Cores); firm.Sense(V(ct), m); if (session != null) { double part; List<string> l = RanWhere(GameCounts(), out part); if (session.Places.Count == 0 || session.Places[0].StartsWith(Missing) || !l[0].StartsWith(Missing)) session.Places = l; }
-        if (gpuView.Items == null && gpu != null) { gpuView.GpuName = gpu.Name; gpuView.Items = new List<GpuPlot>(); Plot("Usage", gl); Plot("Power", gp); Plot("Temperature", gt, hs, mt); Plot("Fan", gf); Plot("Core Clock", gc); Plot("Memory Clock", mc); Plot("VRAM Used", vu); Plot("Voltage", Pick(gpu, "Voltage", "GPU Core", "GPU")); }
-        if (gpuView.Items != null) foreach (GpuPlot p in gpuView.Items) p.Refresh(gpu);
+        if (gpus.Count > 0 && (gpuView.Sections == null || gpuView.Sections.Count != gpus.Count || !gpuView.Sections.Select(x => x.Id).SequenceEqual(gpus.Select(x => x.Id))))
+        {
+            bool multi = gpus.Count > 1;
+            gpuView.Sections = gpus.Select(g => BuildGpuSection(g, multi)).ToList();
+        }
+        if (gpuView.Sections != null)
+        {
+            foreach (GpuSection sec in gpuView.Sections)
+            {
+                Hw match = gpus.FirstOrDefault(g => g.Id == sec.Id);
+                foreach (GpuPlot p in sec.Items) p.Refresh(match);
+            }
+        }
         if (gpuView.Live) gpuView.Update();
         if (game == null && mc != null) { memClock.Enqueue(new KeyValuePair<DateTime, double>(DateTime.Now, mc.Value.Value)); while (memClock.Peek().Key < DateTime.Now.AddMinutes(-3)) memClock.Dequeue(); }
 
@@ -236,7 +248,26 @@ partial class Form1
         }
         Heat(s, ct, gt);
     }
-    void Plot(string title, params Reading[] r) { r = r.Where(x => x != null).ToArray(); if (r.Length > 0) gpuView.Items.Add(new GpuPlot { Title = title, Type = r[0].Type, Ids = r.Select(x => x.Id).ToArray(), Names = r.Select(x => x.Label.Replace("GPU ", "")).ToArray(), Now = new double?[r.Length] }); }
+    static void AddPlot(List<GpuPlot> list, string title, params Reading[] r)
+    {
+        HashSet<string> seen = new HashSet<string>();
+        Reading[] kept = r.Where(x => x != null && seen.Add(x.Id)).ToArray();
+        if (kept.Length > 0) list.Add(new GpuPlot { Title = title, Type = kept[0].Type, Ids = kept.Select(x => x.Id).ToArray(), Names = kept.Select(x => x.Label.Replace("GPU ", "")).ToArray(), Now = new double?[kept.Length] });
+    }
+    static GpuSection BuildGpuSection(Hw g, bool multi)
+    {
+        bool igpu = Checkup.Built(g.Name);
+        GpuSection sec = new GpuSection { Id = g.Id, Name = g.Name, Tag = multi ? (igpu ? "Integrated" : "Discrete") : "" };
+        AddPlot(sec.Items, "Usage", igpu ? Pick(g, "Load", "D3D 3D", "GPU Core") : Pick(g, "Load", "GPU Core", "D3D 3D"));
+        AddPlot(sec.Items, "Power", Pick(g, "Power", "Package", "Board", "GPU Core", "GPU"));
+        AddPlot(sec.Items, "Temperature", Pick(g, "Temperature", "GPU Core", "GPU VR SoC", "GPU"), Pick(g, "Temperature", "Hot Spot"), Pick(g, "Temperature", "GPU Memory"));
+        AddPlot(sec.Items, "Fan", Pick(g, "Fan", "Fan"));
+        AddPlot(sec.Items, "Core Clock", Pick(g, "Clock", "GPU Core"));
+        AddPlot(sec.Items, "Memory Clock", Pick(g, "Clock", "GPU Memory", "GPU SoC"));
+        AddPlot(sec.Items, "VRAM Used", Pick(g, "SmallData", "GPU Memory Used", "Dedicated Memory Used", "D3D Dedicated Memory Used"));
+        AddPlot(sec.Items, "Voltage", Pick(g, "Voltage", "GPU Core", "GPU"));
+        return sec;
+    }
     static double? V(Reading r) { return r == null ? null : r.Value; }
     static double T(Reading r) { return r == null || !r.Value.HasValue ? double.NaN : r.Value.Value; }
     static string Id(Reading r) { return r == null ? null : r.Id; }

@@ -12,7 +12,7 @@ class CityView : LiveView
     static readonly DC[] Tints = { DC.FromArgb(255, 206, 120), DC.FromArgb(124, 214, 255), DC.FromArgb(255, 160, 190), DC.FromArgb(160, 230, 170), DC.FromArgb(200, 170, 255), DC.FromArgb(255, 180, 120), DC.FromArgb(150, 200, 255), DC.FromArgb(230, 220, 150) };
     static readonly DC Big = DC.FromArgb(206, 160, 255);
     class Tower { public CoreInfo Core; public Rect R; public int Cols, Rows, Group; int[] order; public int[] Order { get { if (order == null) { Random r = new Random(Cols * 31 + Rows); order = Enumerable.Range(0, Cols * Rows).OrderBy(n => r.Next()).ToArray(); } return order; } } }
-    List<Tower> towers; Tower gpu; DrawingVisual lights, cars; double[] aim, shown; double time, road, ground, wide;
+    List<Tower> towers; Tower gpu; DrawingVisual town, lights, cars; Size townAt; List<Cluster> townOf; string townShape; double[] aim, shown; double time, road, ground, wide;
 
     static Brush Down(DC a, DC b) { LinearGradientBrush g = new LinearGradientBrush(Hue(a.R, a.G, a.B), Hue(b.R, b.G, b.B), 90); g.Freeze(); return g; }
     static Rect Window(Tower t, int n) { double w = t.R.Width / (t.Cols + 0.5), h = t.R.Height / (t.Rows + 0.8); return new Rect(t.R.X + w * (n % t.Cols + 0.42), t.R.Y + h * (n / t.Cols + 0.7), w * 0.62, h * 0.52); }
@@ -26,18 +26,24 @@ class CityView : LiveView
     protected override void Draw(Size z)
     {
         double foot = z.Height > 460 ? Math.Min(150, z.Height * 0.22) : 0, m = 26, h = z.Height - foot, q = Math.Max(0.62, Math.Min(1.05, z.Width / 1180)), sky = 26 + 104 * q; ground = h - 96; road = h - 28; wide = z.Width; List<Cluster> k = Model.Clusters;
-        using (DrawingContext d = Layer())
+        string form = string.Join(",", k.Select(c => c.Name + c.C.Count)); bool same = town != null && townAt == z && ReferenceEquals(townOf, k) && townShape == form; townAt = z; townOf = k; townShape = form;
+        if (same) Add(town); else
         {
-            d.DrawRectangle(Back, null, new Rect(z)); d.DrawRectangle(Skin.Grounded ? Down(Skin.Back, Mix(Skin.Panel, Skin.Line, 0.7)) : Down(DC.FromArgb(9, 13, 30), DC.FromArgb(58, 44, 88)), null, new Rect(0, 0, z.Width, ground + 1));
-            for (int i = 0; i < 80; i++) d.DrawEllipse(Fill(DC.FromArgb(210, 220, 255), (byte)(50 + i * 37 % 150)), null, new Point(i * 397 % 1213 / 1213.0 * z.Width, i * 211 % 487 / 487.0 * ground * 0.6), 0.9, 0.9);
-            Point moon = new Point(z.Width * 0.64, 50 * q + 14); RadialGradientBrush halo = new RadialGradientBrush(Hue(90, 220, 226, 255), Hue(0, 120, 130, 200)); halo.Freeze(); d.DrawEllipse(halo, null, moon, 90 * q, 90 * q); d.DrawEllipse(Solid(232, 234, 246), null, moon, 24 * q, 24 * q); d.DrawEllipse(Solid(208, 212, 230), null, new Point(moon.X - 7 * q, moon.Y - 5 * q), 6 * q, 6 * q); d.DrawEllipse(Solid(212, 216, 233), null, new Point(moon.X + 8 * q, moon.Y + 7 * q), 4 * q, 4 * q);
-            for (double x = -10; x < z.Width; ) { int s = (int)(x * 7 + 900); double w = 34 + s % 41, t = (ground - sky) * (0.18 + s % 53 / 53.0 * 0.32); d.DrawRectangle(Skin.Grounded ? Fill(Skin.Panel, 255) : Solid(28, 29, 58), null, new Rect(x, ground - t, w, t)); x += w + 3; }   // the far side of town
-            int all = k.Sum(c => c.C.Count); double span = z.Width * 0.77 - m, park = 30, slot = (span - park * (k.Count - 1)) / all, tw = slot * 0.80, at = m; towers = new List<Tower>(); int seen = 0;
-            for (int i = 0; i < k.Count; i++) { foreach (CoreInfo c in k[i].C) { double t = (ground - sky - 26) * (0.62 + seen * 37 % 11 / 11.0 * 0.38); int cols = Math.Max(2, (int)(tw / 11)), rows = Math.Max(4, (int)(t / 14)); Tower b = new Tower { Core = c, Group = i, Cols = cols, Rows = rows, R = new Rect(at + slot * 0.1, ground - t, tw, t) }; towers.Add(b); Body(d, b, Tints[i % Tints.Length]); at += slot; seen++; } at += park; }
-            double gx = z.Width * 0.77 + 26, gw = Math.Min(150, z.Width - gx - m), gh = ground - sky - 22; gx += (z.Width - m - gx - gw) / 2; int gc = Math.Max(4, (int)(gw / 12)), gr = Math.Max(5, (int)(gh / 12)); gpu = new Tower { Cols = gc, Rows = gr, R = new Rect(gx, ground - gh, gw, gh) }; Body(d, gpu, Big); d.DrawRectangle(Solid(96, 100, 140), null, new Rect(gx + gw / 2 - 1.5, ground - gh - 20, 3, 18));
-            d.DrawRectangle(Down(DC.FromArgb(14, 17, 32), DC.FromArgb(9, 11, 22)), null, new Rect(0, ground, z.Width, h - ground)); d.DrawRectangle(Solid(24, 28, 46), null, new Rect(0, road - 13, z.Width, 26)); Pen dash = new Pen(Solid(92, 98, 130), 1.4) { DashStyle = new DashStyle(new double[] { 9, 9 }, 0) }; dash.Freeze(); d.DrawLine(dash, new Point(0, road), new Point(z.Width, road));
+            using (DrawingContext d = Layer())
+            {
+                town = Last;
+                d.DrawRectangle(Back, null, new Rect(z)); d.DrawRectangle(Skin.Grounded ? Down(Skin.Back, Mix(Skin.Panel, Skin.Line, 0.7)) : Down(DC.FromArgb(9, 13, 30), DC.FromArgb(58, 44, 88)), null, new Rect(0, 0, z.Width, ground + 1));
+                for (int i = 0; i < 80; i++) d.DrawEllipse(Fill(DC.FromArgb(210, 220, 255), (byte)(50 + i * 37 % 150)), null, new Point(i * 397 % 1213 / 1213.0 * z.Width, i * 211 % 487 / 487.0 * ground * 0.6), 0.9, 0.9);
+                Point moon = new Point(z.Width * 0.64, 50 * q + 14); RadialGradientBrush halo = new RadialGradientBrush(Hue(90, 220, 226, 255), Hue(0, 120, 130, 200)); halo.Freeze(); d.DrawEllipse(halo, null, moon, 90 * q, 90 * q); d.DrawEllipse(Solid(232, 234, 246), null, moon, 24 * q, 24 * q); d.DrawEllipse(Solid(208, 212, 230), null, new Point(moon.X - 7 * q, moon.Y - 5 * q), 6 * q, 6 * q); d.DrawEllipse(Solid(212, 216, 233), null, new Point(moon.X + 8 * q, moon.Y + 7 * q), 4 * q, 4 * q);
+                for (double x = -10; x < z.Width; ) { int s = (int)(x * 7 + 900); double w = 34 + s % 41, t = (ground - sky) * (0.18 + s % 53 / 53.0 * 0.32); d.DrawRectangle(Skin.Grounded ? Fill(Skin.Panel, 255) : Solid(28, 29, 58), null, new Rect(x, ground - t, w, t)); x += w + 3; }   // the far side of town
+                int all = k.Sum(c => c.C.Count); double span = z.Width * 0.77 - m, park = 30, slot = (span - park * (k.Count - 1)) / all, tw = slot * 0.80, at = m; towers = new List<Tower>(); int seen = 0;
+                for (int i = 0; i < k.Count; i++) { foreach (CoreInfo c in k[i].C) { double t = (ground - sky - 26) * (0.62 + seen * 37 % 11 / 11.0 * 0.38); int cols = Math.Max(2, (int)(tw / 11)), rows = Math.Max(4, (int)(t / 14)); Tower b = new Tower { Core = c, Group = i, Cols = cols, Rows = rows, R = new Rect(at + slot * 0.1, ground - t, tw, t) }; towers.Add(b); Body(d, b, Tints[i % Tints.Length]); at += slot; seen++; } at += park; }
+                double gx = z.Width * 0.77 + 26, gw = Math.Min(150, z.Width - gx - m), gh = ground - sky - 22; gx += (z.Width - m - gx - gw) / 2; int gc = Math.Max(4, (int)(gw / 12)), gr = Math.Max(5, (int)(gh / 12)); gpu = new Tower { Cols = gc, Rows = gr, R = new Rect(gx, ground - gh, gw, gh) }; Body(d, gpu, Big); d.DrawRectangle(Solid(96, 100, 140), null, new Rect(gx + gw / 2 - 1.5, ground - gh - 20, 3, 18));
+                d.DrawRectangle(Down(DC.FromArgb(14, 17, 32), DC.FromArgb(9, 11, 22)), null, new Rect(0, ground, z.Width, h - ground)); d.DrawRectangle(Solid(24, 28, 46), null, new Rect(0, road - 13, z.Width, 26)); Pen dash = new Pen(Solid(92, 98, 130), 1.4) { DashStyle = new DashStyle(new double[] { 9, 9 }, 0) }; dash.Freeze(); d.DrawLine(dash, new Point(0, road), new Point(z.Width, road));
+            }
+            Bake(town, new Rect(z), false);
         }
-        Still(Last); using (DrawingContext d = Layer()) { } lights = Last; Still(lights); using (DrawingContext d = Layer()) { } cars = Last;   // the town and its lights are kept as pictures, only the cars are drawn with every frame
+        using (DrawingContext d = Layer()) { } lights = Last; using (DrawingContext d = Layer()) { } cars = Last;   // the town is baked once; the lights and cars are plain DrawingVisuals
         using (DrawingContext d = Layer())
         {
             Put(d, Cpu[1], m, 26, 14 * q + 1, Muted, true, 0); Put(d, Cpu[0], m, 26 + 60 * q, 58 * q, Text, true, 0); Put(d, Cpu[2], m, 26 + 84 * q, 14 * q + 1, Muted, false, 0); double r = z.Width - m;

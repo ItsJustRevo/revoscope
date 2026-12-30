@@ -1,5 +1,5 @@
 // RevoScope - how each brand answers the battery question. Only battery and status questions are sent, never a setting.
-// Logitech, SteelSeries, Corsair and HyperX are rewritten in C# from BatteryHub (GPL-3.0-or-later,
+// Logitech, SteelSeries, Corsair, HyperX and Rapoo are rewritten in C# from BatteryHub (GPL-3.0-or-later,
 // https://github.com/krisgfx9/Wireless-Device-Battery-Monitor), which builds on Solaar, HeadsetControl, rivalcfg,
 // HyperHeadset and others. See THIRD-PARTY-NOTICES.txt.
 using System;
@@ -35,12 +35,14 @@ class Coll
 class Line : IDisposable
 {
     readonly SafeFileHandle h; readonly FileStream s; readonly Coll c; IAsyncResult pending; byte[] buf; bool dead;
-    Line(SafeFileHandle handle, Coll coll) { h = handle; c = coll; s = new FileStream(handle, FileAccess.ReadWrite, 1, true); }
-    public static Line Open(Coll c) { if (c == null) return null; SafeFileHandle h = Hid.OpenAsync(c.Path); if (h.IsInvalid) { h.Dispose(); return null; } try { return new Line(h, c); } catch (Exception) { h.Dispose(); return null; } }
+    public bool Dead { get { return dead; } }
+    Line(SafeFileHandle handle, Coll coll, FileAccess access) { h = handle; c = coll; s = new FileStream(handle, access, 1, true); }
+    public static Line Open(Coll c) { if (c == null) return null; SafeFileHandle h = Hid.OpenAsync(c.Path); if (h.IsInvalid) { h.Dispose(); return null; } try { return new Line(h, c, FileAccess.ReadWrite); } catch (Exception) { h.Dispose(); return null; } }
+    public static Line OpenRead(Coll c) { if (c == null) return null; SafeFileHandle h = Hid.OpenReadAsync(c.Path); if (!h.IsInvalid) { try { return new Line(h, c, FileAccess.Read); } catch (Exception) { h.Dispose(); return null; } } h.Dispose(); return Open(c); }
     public void Dispose() { try { s.Dispose(); } catch (Exception) { } }
     public bool Write(params byte[] d)
     {
-        if (dead || c.Out == 0) return false; byte[] b = new byte[c.Out]; Array.Copy(d, b, Math.Min(d.Length, b.Length));
+        if (dead || c.Out == 0 || !s.CanWrite) return false; byte[] b = new byte[c.Out]; Array.Copy(d, b, Math.Min(d.Length, b.Length));
         try { IAsyncResult r = s.BeginWrite(b, 0, b.Length, null, null); if (!r.AsyncWaitHandle.WaitOne(1000)) { dead = true; return false; } s.EndWrite(r); return true; } catch (Exception) { return false; }
     }
     public byte[] Read(int ms)   // null when nothing came. A report without a number starts with its first byte
@@ -63,7 +65,8 @@ class Line : IDisposable
 
 static class Brands
 {
-    public static readonly string[] Vids = { "046D", "1038", "1B1C", "03F0", "0951", "0ECB" };
+    public static readonly string[] Vids = { "046D", "1038", "1B1C", "03F0", "0951", "0ECB", "24AE" };
+    public static bool Knows(string vid) { return Vids.Contains(vid) || MouseBatteries.Vids.Contains(vid); }
 
     // every device these brands have here: a name for the source, and how to ask it
     public static void Look(List<Coll> all, Action<string, Func<Source, List<Found>>> add)
@@ -73,15 +76,139 @@ static class Brands
             Coll a = g.FirstOrDefault(c => c.Out == 7 && (c.Page == 0xFF00 && c.Usage == 1 || c.Page == 0xFF43 && c.Usage == 0x301)), b = g.FirstOrDefault(c => c.Out == 20 && (c.Page == 0xFF00 && c.Usage == 2 || c.Page == 0xFF43 && (c.Usage == 0x202 || c.Usage == 0x302 || c.Usage == 0x602)));
             if (a != null || b != null) add("logitech " + g.Key, s => new Logitech(a, b).Ask(s));
         }
+        HashSet<string> rapooPresent = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (IGrouping<string, Coll> g in all.Where(c => c.Vid != "046D").GroupBy(c => c.Vid + c.Pid))
         {
             List<Coll> l = g.ToList(); string pid = l[0].Pid;
             if (l[0].Vid == "1038") { Func<Line, Found> f; Coll c = Steel(pid, l, out f); if (c != null) add("steelseries " + pid, s => One(c, f)); }
             else if (l[0].Vid == "1B1C") CorsairLook(pid, l, add);
             else if (l[0].Vid == "0ECB") { Coll c = l.FirstOrDefault(x => x.Page == 0xFF13 && x.Usage == 1 && x.Feat >= 2); if (c != null) { string n = JblName(pid); add("jbl " + pid, s => JblAsk(c, n)); } }
+            else if (l[0].Vid == "24AE") RapooLook(pid, l, rapooPresent, add);
+            else if (MouseBatteries.Vids.Contains(l[0].Vid)) continue;
             else { Func<Line, Source, Found> f; List<Coll> c = HyperX(l[0].Vid, pid, l, out f); if (c != null && c.Count > 0) add("hyperx " + pid, s => c.Select(x => One(x, y => f(y, s))).FirstOrDefault(x => x != null)); }
         }
+        foreach (string k in rapooLines.Keys.Where(k => !rapooPresent.Contains(k)).ToList())
+        {
+            try { rapooLines[k].Dispose(); } catch (Exception) { }
+            rapooLines.Remove(k);
+        }
+        MouseBatteries.Look(all, add);
         foreach (string port in KrakenPorts()) add("kraken " + port, s => KrakenAsk(port));
+    }
+
+    // ---- Rapoo VT wireless gaming mice (VID 24AE), passive listener + asked fallback (VT3SE family)
+    static readonly Dictionary<string, Line> rapooLines = new Dictionary<string, Line>(StringComparer.OrdinalIgnoreCase);
+    static readonly string[] RapooModels =
+    {
+        "4610 1410 Rapoo VT0", "4620 1420 Rapoo VT0 Max", "4615 1415 Rapoo VT1", "4644 1444 Rapoo VT1 Max",
+        "4622 1422 Rapoo VT2", "4623 1423 Rapoo VT2 Max", "4612 1412 Rapoo VT3", "4617 1417 Rapoo VT3 Max (Gen 2)",
+        "4B06 1B06 Rapoo VT3 Max V2", "4611 1411 Rapoo VT3S", "4621 1421 Rapoo VT3S Max",
+        "4613 1413 Rapoo VT7", "4616 1416 Rapoo VT7 Max", "4614 1414 Rapoo VT9 (Gen 2)", "4618 1418 Rapoo VT9 Max",
+        "4415 1215 Rapoo VT3 Pro", "4433 1233 Rapoo VT1 Pro Max", "- 1244 Rapoo VT3 Pro Max",
+        "- 185A Rapoo VT9 PRO", "- 1200 Rapoo VT9 Air", "- 1205 Rapoo VT9 PRO", "- 1211 Rapoo VT9 PRO",
+        "- 189F Rapoo VT3SE", "- 189E Rapoo VT9SE PLUS"
+    };
+    static string RapooName(string pid, ushort mousePid, string path)
+    {
+        string mp = mousePid != 0 ? mousePid.ToString("X4") : "";
+        if (mp != "")
+            foreach (string line in RapooModels) { string[] p = line.Split(new[] { ' ' }, 3); if (p[0] == mp || p[1] == mp) return p[2]; }
+        foreach (string line in RapooModels) { string[] p = line.Split(new[] { ' ' }, 3); if (p[0] == pid || p[1] == pid) return p[2]; }
+        string prod = path == null ? null : Hid.Product(path);
+        return string.IsNullOrEmpty(prod) || string.Equals(prod, "Rapoo Gaming Device", StringComparison.OrdinalIgnoreCase) ? "Rapoo Wireless Mouse" : prod;
+    }
+    static bool IsRapooLegacy(string pid)
+    {
+        return In(pid, "1215 4415 1233 4433 1244 185A 1200 1205 1211 1214 1227 1230 1231 1235 1213 1845 184B 1861 1601 1844 1846 1847 1849 1851 1870 1871");
+    }
+    public static bool RapooDecode(byte[] r, bool legacy, out int level, out bool charging, out ushort mousePid)
+    {
+        level = -1; charging = false; mousePid = 0;
+        if (r == null || r.Length == 0) return false;
+        int state, percent;
+        if (!legacy)
+        {
+            if (r[0] != 0x07 || r.Length < 9 || (r[1] & 0x0F) > 2) return false;
+            state = r[7]; percent = r[8];
+            if (r.Length >= 15) mousePid = (ushort)(r[13] | (r[14] << 8));
+        }
+        else
+        {
+            if (r[0] != 0xBB || r.Length < 7 || r[1] != 0xB0) return false;
+            state = r[5]; percent = r[6];
+        }
+        if ((state != 1 && state != 2) || percent > 100) return false;
+        charging = state == 2; level = percent; return true;
+    }
+    static void RapooLook(string pid, List<Coll> l, HashSet<string> present, Action<string, Func<Source, List<Found>>> add)
+    {
+        Coll c = l.FirstOrDefault(x => x.Page == 0xFF00 && x.Usage == 2 && (x.In == 16 || x.In == 19 || (x.In == 13 && In(pid, "1417 1214 1423 4616")) || (x.In == 7 && IsRapooLegacy(pid))));
+        if (c != null) { present.Add(c.Path); add("rapoo " + pid, s => RapooAsk(c, pid)); return; }
+        if (In(pid, "189F 189E 1856 1869"))
+        {
+            Coll rx = l.FirstOrDefault(x => x.Page == 0xFF01 && x.Usage == 1 && x.In >= 8);
+            Coll tx = l.FirstOrDefault(x => x.Page == 0xFF02 && x.Usage == 1 && x.Feat == 9);
+            if (rx != null && tx != null) add("rapoo " + pid, s => RapooAsked(rx, tx, pid));
+        }
+    }
+    static List<Found> RapooAsk(Coll c, string pid)
+    {
+        bool legacy = c.In == 7;
+        Line d; bool fresh = !rapooLines.TryGetValue(c.Path, out d) || d == null;
+        if (fresh) { d = Line.OpenRead(c); if (d == null) return null; rapooLines[c.Path] = d; }
+        int level = -1; bool charging = false, got = false; ushort mousePid = 0;
+        if (!fresh)
+        {
+            for (int i = 0; i < 64; i++)
+            {
+                byte[] r = d.Read(30); if (r == null) break;
+                int lv; bool ch; ushort mp;
+                if (RapooDecode(r, legacy, out lv, out ch, out mp)) { level = lv; charging = ch; mousePid = mp; got = true; }
+            }
+        }
+        if (!got)
+        {
+            int start = Environment.TickCount, end = unchecked(start + 5500);
+            for (int attempt = 0; attempt < 2 && !got; attempt++)
+            {
+                for (int left; (left = unchecked(end - Environment.TickCount)) > 0 && !d.Dead; )
+                {
+                    byte[] r = d.Read(left); if (r == null) break;
+                    int lv; bool ch; ushort mp;
+                    if (RapooDecode(r, legacy, out lv, out ch, out mp)) { level = lv; charging = ch; mousePid = mp; got = true; break; }
+                }
+                if (!got && attempt == 0 && !fresh && d.Dead && unchecked(Environment.TickCount - start) < 50)
+                {
+                    d.Dispose(); rapooLines.Remove(c.Path);
+                    d = Line.OpenRead(c); if (d == null) return null;
+                    rapooLines[c.Path] = d;
+                }
+                else break;
+            }
+        }
+        return got ? new List<Found> { On(RapooName(pid, mousePid, c.Path), level, charging) } : null;
+    }
+    static List<Found> RapooAsked(Coll rx, Coll tx, string pid)
+    {
+        using (Line d = Line.OpenRead(rx))
+        {
+            if (d == null) return null;
+            using (SafeFileHandle h = Hid.Open(tx.Path, false))
+            {
+                SafeFileHandle use = h;
+                SafeFileHandle fallback = null;
+                try
+                {
+                    if (use.IsInvalid) { fallback = Hid.Open(tx.Path, true); if (fallback.IsInvalid) return null; use = fallback; }
+                    d.Flush();
+                    byte[] q = { 0x00, 0x80, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x7E };
+                    if (!Hid.HidD_SetFeature(use, q, q.Length)) return null;
+                    byte[] r = d.Wait(2000, x => x.Length >= 3 && x[0] == 0x06 && x[1] == 0x56 && x[2] <= 100);
+                    return r == null ? null : new List<Found> { On(RapooName(pid, 0, rx.Path), r[2], null) };
+                }
+                finally { if (fallback != null) fallback.Dispose(); }
+            }
+        }
     }
     static List<string> KrakenPorts()
     {
@@ -166,12 +293,12 @@ static class Brands
             return new List<Found> { On(name, lv[1], null) };
         }
     }
-    static List<Found> One(Coll c, Func<Line, Found> f) { using (Line d = Line.Open(c)) { if (d == null) return null; Found r = f(d); return r == null ? null : new List<Found> { r }; } }
-    static Found On(string name, int? level, bool? charging) { return level.HasValue && (level < 0 || level > 100) ? null : level.HasValue ? new Found { Name = name, Level = level, Charging = charging } : null; }
-    static Found Off(string name) { return new Found { Name = name }; }
+    internal static List<Found> One(Coll c, Func<Line, Found> f) { using (Line d = Line.Open(c)) { if (d == null) return null; Found r = f(d); return r == null ? null : new List<Found> { r }; } }
+    internal static Found On(string name, int? level, bool? charging) { return level.HasValue && (level < 0 || level > 100) ? null : level.HasValue ? new Found { Name = name, Level = level, Charging = charging } : null; }
+    internal static Found Off(string name) { return new Found { Name = name }; }
     static int Map(int v, int lo, int hi) { return Cap((v - lo) * 100 / (hi - lo)); }
-    static int Cap(int v) { return Math.Max(0, Math.Min(100, v)); }
-    static bool In(string pid, string list) { return list.IndexOf(pid, StringComparison.Ordinal) >= 0; }
+    internal static int Cap(int v) { return Math.Max(0, Math.Min(100, v)); }
+    internal static bool In(string pid, string list) { return list.IndexOf(pid, StringComparison.Ordinal) >= 0; }
     public static int Curve(int mv, int[] v, int[] p) { if (mv >= v[0]) return p[0]; for (int i = 1; i < v.Length; i++) if (mv >= v[i]) return p[i] + (p[i - 1] - p[i]) * (mv - v[i]) / (v[i - 1] - v[i]); return p[p.Length - 1]; }
 
     // ---- SteelSeries
@@ -232,7 +359,7 @@ static class Brands
         bool known = In(pid, "2A08 2A02 0A97 0A64 0A62 0A3E 0A3D 2B00 2B22 1BDC 1BA6"); List<Coll> b = l.Where(x => (x.Out == 64 || x.Out == 65) && (x.In == 64 || x.In == 65) && (x.Page == 0xFF42 || known && (x.Page >= 0xFF00 || x.Face == 4))).ToList(); if (b.Count == 0) return;
         add("corsair " + pid, s => { foreach (Coll x in b) using (Line d = Line.Open(x)) { List<Found> r = d == null ? null : Bragi(d, x); if (r != null && r.Count > 0) return r; } return null; });
     }
-    static byte[] Compx(Line d, byte cmd) { byte[] q = new byte[17]; q[0] = 8; q[1] = cmd; q[16] = (byte)(0x55 - 8 - cmd); return d.Ask(500, x => x.Length >= 17 && x[0] == 8 && x[1] == cmd && (byte)(0x55 - x.Take(16).Sum(y => y)) == x[16], q); }
+    internal static byte[] Compx(Line d, byte cmd) { byte[] q = new byte[17]; q[0] = 8; q[1] = cmd; q[16] = (byte)(0x55 - 8 - cmd); return d.Ask(500, x => x.Length >= 17 && x[0] == 8 && x[1] == cmd && (byte)(0x55 - x.Take(16).Sum(y => y)) == x[16], q); }
     static uint? BragiGet(Line d, bool plain, bool numbered, byte target, byte prop)   // a question only, the device stays in its own mode
     {
         byte[] q = plain ? new byte[] { 0, target, 2, prop } : numbered ? new byte[] { 2, target, 2, prop } : new byte[] { 0, 2, target, 2, prop }; int o = plain ? 0 : 1;

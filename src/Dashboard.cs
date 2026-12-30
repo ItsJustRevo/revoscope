@@ -19,7 +19,7 @@ using System.Windows.Forms;
 using System.Windows.Forms.Integration;
 using Microsoft.Win32;
 
-[assembly: AssemblyVersion("1.44.0.0")]
+[assembly: AssemblyVersion("1.45.0.0")]
 [assembly: AssemblyTitle("RevoScope")]
 [assembly: AssemblyProduct("RevoScope")]
 
@@ -83,7 +83,7 @@ static class Hub
     static int HwRank(Hw h)
     {
         if (h.Type == "Cpu") return 0;
-        if (h.Type.StartsWith("Gpu")) return h.Readings.Any(r => r.Type == "Fan") ? 1 : 2;
+        if (h.Type.StartsWith("Gpu")) return Checkup.Built(h.Name) ? 2 : 1;
         if (h.Type == "SuperIO" || h.Type == "Motherboard" || h.Type == "EmbeddedController") return 3;
         if (h.Type == "Memory") return 4;
         if (h.Type == "Storage") return 5;
@@ -344,6 +344,7 @@ partial class Form1 : Form
         
         IntPtr force = Handle;   // needed for BeginInvoke when starting hidden
         int dark = 1; DwmSetWindowAttribute(force, 20, ref dark, 4);
+        Shown += delegate { MaybePromptIgpu(); };
         new Thread(Loop) { IsBackground = true }.Start(); new Thread(Watch) { IsBackground = true }.Start();
     }
 
@@ -352,7 +353,7 @@ partial class Form1 : Form
     bool mayShow = true, revealing;
     [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int how);
     protected override void SetVisibleCore(bool v) { base.SetVisibleCore(v && mayShow); }   // a hidden start stays hidden until the window is asked for
-    public void Reveal() { mayShow = revealing = true; try { Show(); if (WindowState == FormWindowState.Minimized) ShowWindow(Handle, 9); Activate(); } finally { revealing = false; } }
+    public void Reveal() { mayShow = revealing = true; try { Show(); if (WindowState == FormWindowState.Minimized) ShowWindow(Handle, 9); Activate(); MaybePromptIgpu(); } finally { revealing = false; } }
     void Quit() { quit = true; Close(); }
 
     public ContextMenuStrip ShowOptions()
@@ -699,6 +700,10 @@ static class App
             new Thread(delegate() { while (true) { show.WaitOne(); try { f.BeginInvoke((Action)f.Reveal); } catch { return; } } }) { IsBackground = true }.Start();
             Application.Run(f);
             GC.KeepAlive(m);
+        }
+        if (Form1.RestartAfterExit)
+        {
+            try { Process.Start(new ProcessStartInfo(Application.ExecutablePath) { UseShellExecute = true }); } catch (Exception) { }
         }
     }
 }

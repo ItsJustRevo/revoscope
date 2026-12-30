@@ -60,20 +60,21 @@ partial class Form1
         lock (mouseOwn) { string said = ""; if (what != "state" || gearMouse == null || gearState == null || unchecked(Environment.TickCount - gearMouseAt) > 6000) GearMouseRead(); Mouse2 m = gearMouse; MouseState s = gearState;
         if (what != "state")
         {
-            if (m == null) said = "No tested mouse is connected to the PC."; else if (s == null) said = "The mouse is asleep or off. Move it and try again.";
-            else if (what == "dpi") { if (n < Mouse2.Lowest || n > m.Highest) said = "This mouse goes from " + Mouse2.Lowest + " to " + m.Highest + " DPI."; else if (n != s.Dpi) { if (m.SetDpi(n)) Later2(delegate { MouseNote("dpi|" + m.Name, m.Name + " DPI", s.Dpi, n, ""); }); else said = GearNo; } }
-            else if (what == "rate") { if (!Mouse2.Rates.Contains(n)) said = "This mouse doesn't offer that."; else if (n != s.Hz) { if (m.SetRate(n)) GearNote("rate|" + m.Name, m.Name + " polling rate", (s.Hz == 0 ? "Unknown" : s.Hz + " Hz") + " to " + n + " Hz", s.Hz == 0 ? null : s.Hz.ToString()); else said = GearNo; } }
+            if (m == null) said = "No supported mouse is connected to the PC."; else if (s == null) said = "The mouse is asleep or off. Move it and try again.";
+            else if (what == "dpi") { if (n < m.Low || n > m.Highest) said = "This mouse goes from " + m.Low + " to " + m.Highest + " DPI."; else if (n != s.Dpi) { if (m.SetDpi(n)) Later2(delegate { MouseNote("dpi|" + m.Name, m.Name + " DPI", s.Dpi, n, ""); }); else said = GearNo; } }
+            else if (what == "rate") { if (!m.SupportedRates.Contains(n)) said = "This mouse doesn't offer that."; else if (n != s.Hz) { if (m.SetRate(n)) GearNote("rate|" + m.Name, m.Name + " polling rate", (s.Hz == 0 ? "Unknown" : s.Hz + " Hz") + " to " + n + " Hz", s.Hz == 0 ? null : s.Hz.ToString()); else said = GearNo; } }
+            else if (!m.CanStages) said = "DPI button steps aren't edited here for this mouse.";
             else
             {
                 List<int> l = new List<int>(); foreach (string t in id.Split(new[] { ',', ' ', '/' }, StringSplitOptions.RemoveEmptyEntries)) { int v; l.Add(int.TryParse(t, out v) ? v : -1); }
-                if (l.Count < 1 || l.Count > Mouse2.MostStages || l.Any(v => v < Mouse2.Lowest || v > m.Highest)) said = "Type 1 to " + Mouse2.MostStages + " steps from " + Mouse2.Lowest + " to " + m.Highest + ", with commas between them.";
+                if (l.Count < 1 || l.Count > Mouse2.MostStages || l.Any(v => v < m.Low || v > m.Highest)) said = "Type 1 to " + Mouse2.MostStages + " steps from " + m.Low + " to " + m.Highest + ", with commas between them.";
                 else if (!l.SequenceEqual(s.Stages)) { if (m.SetStages(l, Enumerable.Range(1, l.Count).ToList(), Math.Max(0, l.IndexOf(s.Dpi)))) GearNote("steps|" + m.Name, m.Name + " DPI button", (s.Stages.Count == 0 ? "Unknown" : string.Join(", ", s.Stages)) + " to " + string.Join(", ", l), s.Stages.Count == 0 ? null : MouseWrite(s.Stages, s.Numbers, s.Stage)); else said = GearNo; }
             }
             if (m != null) { MouseState t = m.Read(); if (t != null) gearState = t; gearMouseAt = Environment.TickCount; if (said == "" && t != null) GuardMine(m); }
         }
-        if (said == "" && guardOver != "") said = "Another app changed the mouse: " + guardOver + "."; m = gearMouse; s = gearState; return new Dictionary<string, object> { { "said", said }, { "name", m == null ? "" : m.Name }, { "wired", m != null && m.Wired }, { "app", gearApp }, { "awake", s != null }, { "dpi", s == null ? 0 : s.Dpi }, { "hz", s == null ? 0 : s.Hz }, { "low", Mouse2.Lowest }, { "high", m == null ? 0 : m.Highest }, { "rates", Mouse2.Rates }, { "steps", s == null ? new int[0] : s.Stages.ToArray() } }; }
+        if (said == "" && guardOver != "") said = "Another app changed the mouse: " + guardOver + "."; m = gearMouse; s = gearState; return new Dictionary<string, object> { { "said", said }, { "name", m == null ? "" : m.Name }, { "wired", m != null && m.Wired }, { "app", gearApp }, { "awake", s != null }, { "dpi", s == null ? 0 : s.Dpi }, { "hz", s == null ? 0 : s.Hz }, { "low", m == null ? Mouse2.Lowest : m.Low }, { "high", m == null ? 0 : m.Highest }, { "rates", m == null ? Mouse2.Rates : m.SupportedRates }, { "canSteps", m != null && m.CanStages }, { "steps", s == null ? new int[0] : s.Stages.ToArray() } }; }
     }
     const string GearNo = "The mouse didn't take that. Move it to wake it up and try again.";
     void GearNote(string id, string name, string what, string old) { Later2(delegate { if (TestMode == 0) Note("Mouse", id, name, what + ", from the phone", old); }); }
-    void GearMouseRead() { gearMouse = Mouse2.Find().FirstOrDefault(); gearState = gearMouse == null ? null : gearMouse.Read(); gearMouseAt = Environment.TickCount; try { Process[] a = Process.GetProcessesByName("RazerAppEngine"); gearApp = a.Length > 0; foreach (Process p in a) p.Dispose(); } catch (Exception) { } }
+    void GearMouseRead() { gearMouse = Mouse2.Find().FirstOrDefault(); gearState = gearMouse == null ? null : gearMouse.Read(); gearMouseAt = Environment.TickCount; try { Process[] a = Process.GetProcessesByName("RazerAppEngine"); Process[] b = Process.GetProcessesByName("lghub_agent"); gearApp = a.Length > 0 || b.Length > 0; foreach (Process p in a) p.Dispose(); foreach (Process p in b) p.Dispose(); } catch (Exception) { } }
 }

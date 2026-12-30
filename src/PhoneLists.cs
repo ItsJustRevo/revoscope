@@ -66,6 +66,43 @@ partial class Form1
             int days = CrashDays; string sum = ""; Dictionary<string, object> o = PhoneLoad(name, 30, () => { List<Crash> l = CrashLog.Sample(days); sum = CrashLog.Summary(l, days); phoneCrashes = sum; return l; }, l => l.Select(x => new object[] { x.What + (x.N > 1 ? " (" + x.N + ")" : ""), Dots(x.Name, x.At.ToString("g")), x.Kind == 4 ? "App" : x.Kind == 1 ? "PC" : x.Kind == 2 ? "Graphics" : "Hardware", x.Kind == 1 ? 2 : x.Kind == 4 ? 3 : 1,
                 Lines(x.At.ToString("f") + (x.N > 1 ? ", the latest of " + x.N + " that day" : ""), x.Name, x.Text.Replace("\r\n", "\n"), x.Then == "" ? "" : "Just before: " + BlackBox.Say(x.Then, true)), x.Kind == 4 ? 2 : 1 })); o["about"] = phoneCrashes.Replace("\r\n", "\n"); return o;
         }
+        if (name == "storage")
+        {
+            List<Hw> live = snap == null ? new List<Hw>() : snap.Hardware.Where(h => h.Type == "Storage").ToList();
+            return PhoneLoad(name, 15, () => new List<StorageSnap> { StorageInfo.Collect(live) }, l =>
+            {
+                List<object[]> rows = new List<object[]>();
+                if (l.Count == 0) return rows;
+                StorageSnap s = l[0];
+                foreach (DriveItem d in s.Drives)
+                {
+                    string iface = (d.Bus + " " + d.Media).Trim();
+                    string sub = Dots(iface, StorageInfo.FmtBytes(d.SizeBytes), d.LifePct.HasValue ? "Life " + Math.Round(d.LifePct.Value) + "%" : "", d.TempC.HasValue ? Math.Round(d.TempC.Value) + "\u00B0C" : "");
+                    int lvl = d.Health == "Healthy" ? 0 : d.Health == "Warning" ? 1 : 2;
+                    string parts = d.Parts.Count > 0 ? string.Join(", ", d.Parts.Select(p => p.Label + " (" + StorageInfo.FmtBytes(p.SizeBytes) + ")").ToArray()) : "";
+                    rows.Add(new object[] { "Disk " + d.Index + ": " + d.Name, sub, d.Health, lvl,
+                        Lines("Health: " + d.Health, "Capacity: " + StorageInfo.FmtBytes(d.SizeBytes), iface != "" ? "Interface: " + iface : "", "Partition style: " + d.PartitionStyle, "Firmware: " + d.Firmware,
+                            d.LifePct.HasValue ? "Life remaining: " + Math.Round(d.LifePct.Value) + "%" : "",
+                            d.TempC.HasValue ? "Temperature: " + Math.Round(d.TempC.Value) + "\u00B0C" : "",
+                            d.PowerOnHours.HasValue ? "Power-on time: " + d.PowerOnHours.Value.ToString("N0") + " h" : "",
+                            d.PowerOnCount.HasValue ? "Power-on count: " + d.PowerOnCount.Value.ToString("N0") : "",
+                            d.WrittenGb.HasValue ? "Data written: " + StorageInfo.FmtDataGb(d.WrittenGb.Value) : "",
+                            d.ReadGb.HasValue ? "Data read: " + StorageInfo.FmtDataGb(d.ReadGb.Value) : "",
+                            d.SparePct.HasValue ? "Available spare: " + Math.Round(d.SparePct.Value) + "%" : "",
+                            parts != "" ? "Partitions: " + parts : ""), 1 });
+                }
+                foreach (VolItem v in s.Volumes)
+                {
+                    long used = Math.Max(0, v.TotalBytes - v.FreeBytes);
+                    double pct = v.TotalBytes > 0 ? used * 100.0 / v.TotalBytes : 0;
+                    int lvl = pct >= 90 ? 2 : pct >= 80 ? 1 : 0;
+                    string title = v.Letter + ":\\" + (v.Label != "" ? " " + v.Label : "");
+                    rows.Add(new object[] { title, Dots(v.Format, StorageInfo.FmtBytes(used) + " used of " + StorageInfo.FmtBytes(v.TotalBytes), StorageInfo.FmtBytes(v.FreeBytes) + " free"), Math.Round(pct) + "%", lvl,
+                        Lines("Volume: " + title, v.Format != "" ? "File system: " + v.Format : "", "Used: " + StorageInfo.FmtBytes(used) + " (" + pct.ToString("0.#") + "%)", "Free: " + StorageInfo.FmtBytes(v.FreeBytes), "Total: " + StorageInfo.FmtBytes(v.TotalBytes)), 2 });
+                }
+                return rows;
+            });
+        }
         if (name == "reports") return PhoneLoad(name, 10, () => new DirectoryInfo(Session.Folder).Exists ? new DirectoryInfo(Session.Folder).GetFiles("*.txt").OrderByDescending(f => f.Name).Take(120).Select(f => { try { return ReportRow(f.FullName); } catch (IOException) { return null; } }).Where(r => r != null).ToList() : new List<object[]>(), l => l);
         StringComparer c = StringComparer.OrdinalIgnoreCase; List<Proc> now = procs.ToList();
         if (name == "boots") return PhoneLoad(name, 10, () => { List<Boot> x = Boots.Sample(now); phoneBoots = x; return x; }, l => l.OrderBy(b => b.Name, c).Select(b => new object[] { b.Name, Dots(b.Maker, b.Missing ? "file missing" : b.Running ? "running now" : ""), b.On ? "Enabled" : "Disabled", b.Missing ? 1 : b.On ? 0 : 3,

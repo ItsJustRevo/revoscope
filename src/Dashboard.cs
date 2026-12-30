@@ -19,7 +19,7 @@ using System.Windows.Forms;
 using System.Windows.Forms.Integration;
 using Microsoft.Win32;
 
-[assembly: AssemblyVersion("1.43.6.0")]
+[assembly: AssemblyVersion("1.44.0.0")]
 [assembly: AssemblyTitle("RevoScope")]
 [assembly: AssemblyProduct("RevoScope")]
 
@@ -244,7 +244,7 @@ partial class Form1 : Form
     CpuView cpuView; ElementHost cpuHost; int view;   // view: 0 sensors, 1 CPU, 2 specs, 3 GPU, 4 processes, 5 games, 6 live, 7 network, 8 home network, 9 score
 
     FlowLayoutPanel bar;
-    readonly Button copyButton = new Button(), saveButton = new Button(), reset = new Button();
+    readonly Button copyButton = new Button(), saveButton = new Button(), devCopyButton = new Button(), reset = new Button();
     List<SpecSection> specs; int beat;
     readonly NotifyIcon tray = new NotifyIcon();
     readonly Dictionary<string, Acc> local = new Dictionary<string, Acc>();
@@ -272,17 +272,17 @@ partial class Form1 : Form
         find.TextChanged += delegate { if (view == 4) ShowProcs(); else if (view == 10) ShowConns(); else if (view == 11) ShowSvcs(); else if (view == 12) ShowBoots(); else if (view == 13) ShowSofts(); else if (view == 17) ShowCrashes(); else if (view == 19) ShowDrvs(); else Rebuild(true); };
         hide.Text = "Hide Unused"; hide.Checked = true; hide.AutoSize = true; hide.Margin = new Padding(0, Skin.S(6), Skin.S(12), 0); hide.CheckedChanged += delegate { Rebuild(true); };
         optionMenu.ShowImageMargin = false; optionMenu.Renderer = new ToolStripProfessionalRenderer(new MenuColors());
-        reset.Text = "Reset Min/Max"; copyButton.Text = "Copy"; saveButton.Text = "Save as Text";
-        foreach (Button b in modes.Concat(new[] { reset, copyButton, saveButton })) { b.AutoSize = true; Flat(b); }
-        copyButton.Visible = saveButton.Visible = false;
+        reset.Text = "Reset Min/Max"; copyButton.Text = "Copy"; saveButton.Text = "Save as Text"; devCopyButton.Text = "Copy Device Info";
+        foreach (Button b in modes.Concat(new[] { reset, copyButton, saveButton, devCopyButton })) { b.AutoSize = true; Flat(b); }
+        copyButton.Visible = saveButton.Visible = devCopyButton.Visible = false;
         string[] modeText = { "All", "Cores", "Threads" }; for (int i = 0; i < 3; i++) { int n = i; modes[i].Text = modeText[i]; modes[i].Click += delegate { SetMode(n); }; }
         Drop(rateBox, "Refresh rate", Rates.Select(q => "Refresh - " + (q / 1000.0) + " s").ToArray(), Skin.S(120)); BuildShell();
         Drop(spanBox, "Graph length", Spans.Select(q => "Graph - " + q + (q == 1 ? " Minute" : " Minutes")).ToArray(), Skin.S(130)); spanBox.Margin = new Padding(0, Skin.S(3), Skin.S(6), 0);
         rateBox.SelectedIndex = Math.Max(0, Array.IndexOf(Rates, Setting("Rate", 500))); spanBox.SelectedIndex = Math.Max(0, Array.IndexOf(Spans, Setting("GraphMinutes", 1)));
         rateBox.SelectedIndexChanged += delegate { SetRate(Rates[rateBox.SelectedIndex]); Remember("Rate", rate); }; spanBox.SelectedIndexChanged += delegate { SetSpan(); Remember("GraphMinutes", Spans[spanBox.SelectedIndex]); };
-        copyButton.Click += delegate { CopySpecs(); }; saveButton.Click += delegate { SaveSpecs(); };
+        copyButton.Click += delegate { CopySpecs(); }; saveButton.Click += delegate { SaveSpecs(); }; devCopyButton.Click += delegate { CopyDeviceInfo(devCopyButton, null); };
         reset.Click += delegate { local.Clear(); useLocal = true; if (snap != null) Accumulate(snap); grid.Invalidate(); };
-        RadeonInit(); bar.Controls.AddRange(barOrder = new Control[] { radeonFix, find, hide, endTask, newTask, moveCores, coreRules, coreWalls, connBox, connNote, svcBox, svcStart, svcStop, svcRestart, svcType, bootSwitch, bootFile, bootNote, softBox, softRemove, softFolder, upOne, upAll, softNote, cleanRun, cleanScan, cleanMore, cleanNote, runJob, stopJob, copyJob, jobNote, planBox, tweakSwitch, tweakPower, firmBox, firmRun, firmOne, firmCopy, firmNote, checkRun, checkOpen, checkMine, checkCopy, checkNote, phoneSwitch, phonePair, phoneGet, phoneAllow, phoneUnlock, phoneDrop, phoneNote, crashBox, crashCopy, crashDumps, crashLogs, crashNote, undoButton, pointButton, restoreButton, undoNote, drvBox, drvCheck, drvPage, drvCopy, drvNote, deadRun, deadScan, deadNote, spanBox, reset, modes[0], modes[1], modes[2], copyButton, saveButton, captureButton, testButton, profButton, limitButton, keysButton, overlayBox, dataButton, preview, folder, moreButton, styleBox, colorBox, groundBox, siteBox, runSpeed, runScore, copyScore, runWei }); foreach (Button b in barOrder.OfType<Button>()) b.Margin = new Padding(Skin.S(3), Skin.S(3), Skin.S(3), 0);
+        RadeonInit(); bar.Controls.AddRange(barOrder = new Control[] { radeonFix, find, hide, endTask, newTask, moveCores, coreRules, coreWalls, connBox, connNote, svcBox, svcStart, svcStop, svcRestart, svcType, bootSwitch, bootFile, bootNote, softBox, softRemove, softFolder, upOne, upAll, softNote, cleanRun, cleanScan, cleanMore, cleanNote, runJob, stopJob, copyJob, jobNote, planBox, tweakSwitch, tweakPower, firmBox, firmRun, firmOne, firmCopy, firmNote, checkRun, checkOpen, checkMine, checkCopy, checkNote, phoneSwitch, phonePair, phoneGet, phoneAllow, phoneUnlock, phoneDrop, phoneNote, crashBox, crashCopy, crashDumps, crashLogs, crashNote, undoButton, pointButton, restoreButton, undoNote, drvBox, drvCheck, drvPage, drvCopy, drvNote, deadRun, deadScan, deadNote, spanBox, reset, modes[0], modes[1], modes[2], copyButton, saveButton, devCopyButton, storRefresh, storDiskMgmt, storOptimize, storCleanup, storCopy, captureButton, testButton, profButton, limitButton, keysButton, overlayBox, dataButton, preview, folder, moreButton, styleBox, colorBox, groundBox, siteBox, runSpeed, runScore, copyScore, runWei }); foreach (Button b in barOrder.OfType<Button>()) b.Margin = new Padding(Skin.S(3), Skin.S(3), Skin.S(3), 0);
 
         grid.Dock = DockStyle.Fill; grid.VirtualMode = true; grid.ReadOnly = true; grid.AllowUserToAddRows = false; grid.AllowUserToDeleteRows = false; grid.AllowUserToResizeRows = false;
         grid.RowHeadersVisible = false; grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect; grid.MultiSelect = false; grid.BorderStyle = BorderStyle.None;
@@ -316,7 +316,7 @@ partial class Form1 : Form
         offline.Resize += delegate { startSvc.Location = new Point((offline.Width - startSvc.Width) / 2, message.Height + Skin.S(14)); };
 
         try { cpuView = new CpuView(new CpuModel()); live.Model = cpuView.Model; cpuView.Clicked += OpenCore; coreOn = Setting("Cores", 1) == 1; still = Setting("Still", 0) == 1; string fast = FastName(cpuView.Model); if (fast != null) Trial.What[7] = fast; cpuHost = new ElementHost { Dock = DockStyle.Fill, Visible = false, BackColor = Skin.Back, AccessibleName = "CPU usage graphs", Child = cpuView }; Controls.Add(cpuHost); } catch { nav[1].Off = true; }
-        Controls.Add(liveHost); Controls.Add(gpuHost); Controls.Add(netHost); Controls.Add(healthHost); Controls.Add(scoreHost); Controls.Add(procGrid); Controls.Add(connGrid); Controls.Add(svcGrid); Controls.Add(bootGrid); Controls.Add(softGrid); Controls.Add(cleanGrid); Controls.Add(repairPanel); Controls.Add(tweakPanel); Controls.Add(checkPanel); Controls.Add(phonePanel); Controls.Add(soundPanel); Controls.Add(monPanel); Controls.Add(mousePanel); Controls.Add(firmPanel); Controls.Add(crashPanel); Controls.Add(undoGrid); Controls.Add(drvGrid); Controls.Add(deadGrid); Controls.Add(gamesPanel); Controls.Add(specGrid); Controls.Add(grid); Controls.Add(offline); Controls.Add(graphPanel); Controls.Add(status); Controls.Add(bar); Controls.Add(header); Controls.Add(side);
+        Controls.Add(liveHost); Controls.Add(gpuHost); Controls.Add(netHost); Controls.Add(healthHost); Controls.Add(scoreHost); Controls.Add(procGrid); Controls.Add(connGrid); Controls.Add(svcGrid); Controls.Add(bootGrid); Controls.Add(softGrid); Controls.Add(cleanGrid); Controls.Add(repairPanel); Controls.Add(tweakPanel); Controls.Add(checkPanel); Controls.Add(phonePanel); Controls.Add(soundPanel); Controls.Add(monPanel); Controls.Add(mousePanel); Controls.Add(firmPanel); Controls.Add(crashPanel); Controls.Add(undoGrid); Controls.Add(drvGrid); Controls.Add(deadGrid); Controls.Add(gamesPanel); Controls.Add(specGrid); Controls.Add(storagePanel); Controls.Add(grid); Controls.Add(offline); Controls.Add(graphPanel); Controls.Add(status); Controls.Add(bar); Controls.Add(header); Controls.Add(side);
         offline.BringToFront(); grid.Visible = false;
 
         SetRate(Rates[rateBox.SelectedIndex]); SetSpan(); SetMode(0); nav[6].Off = live.Model == null; LayoutSide(); Inset(grid); Inset(procGrid); Inset(connGrid); Inset(svcGrid); Inset(bootGrid); Inset(softGrid); Inset(cleanGrid); Inset(jobGrid); Inset(tweakGrid); Inset(checkGrid); Inset(firmGrid); Inset(crashGrid); Inset(undoGrid); Inset(drvGrid); Inset(deadGrid); Inset(specGrid); SetView(live.Model == null ? 0 : 6);
@@ -588,7 +588,7 @@ partial class Form1 : Form
         view = v;
         find.Visible = v == 0 || v == 4 || v > 9 && v < 14 || v == 17 || v == 19; connBox.Visible = connNote.Visible = v == 10; endTask.Visible = newTask.Visible = moveCores.Visible = coreRules.Visible = coreWalls.Visible = v == 4; hide.Visible = reset.Visible = spanBox.Visible = graphPanel.Visible = v == 0;
         foreach (Button b in modes) b.Visible = v == 1;
-        copyButton.Visible = saveButton.Visible = v == 2; copyButton.Enabled = saveButton.Enabled = specs != null; copyButton.Text = "Copy";
+        copyButton.Visible = saveButton.Visible = devCopyButton.Visible = v == 2; copyButton.Enabled = saveButton.Enabled = specs != null; copyButton.Text = "Copy"; devCopyButton.Text = "Copy Device Info";
         offline.Visible = (v == 0 || v == 6) && snap == null; grid.Visible = v == 0 && snap != null; specGrid.Visible = v == 2;
         if (cpuHost != null) cpuHost.Visible = v == 1; PagesView(v);
         if (v == 2 && specGrid.Rows.Count == 0)
@@ -611,6 +611,34 @@ partial class Form1 : Form
     }
 
     void CopySpecs() { try { Clipboard.SetText(Specs.ToText(specs)); copyButton.Text = "Copied"; } catch (ExternalException) { copyButton.Text = "Try Again"; } }
+    void CopyDeviceInfo(Button btn, Action<string> say)
+    {
+        btn.Enabled = false; btn.Text = "Reading...";
+        string ver = Assembly.GetExecutingAssembly().GetName().Version.ToString(3);
+        List<string> det = snap == null ? new List<string>() : snap.Hardware.Where(h => h.Type == "Battery").Select(h => h.Name + "  (" + (h.Readings.Count > 0 && h.Readings[0].Value.HasValue ? Math.Round(h.Readings[0].Value.Value) + "%" + (h.Charging ? ", charging" : "") : "off or asleep") + ")").ToList();
+        ThreadPool.QueueUserWorkItem(delegate
+        {
+            string report = Hid.DeviceReport(ver, det);
+            try
+            {
+                BeginInvoke((Action)delegate
+                {
+                    btn.Enabled = true;
+                    try
+                    {
+                        Clipboard.SetText(report);
+                        btn.Text = "Copied";
+                        if (say != null) say("Device info copied (no personal data). Paste it in Discord so we can add support for your mouse or headset.");
+                        System.Windows.Forms.Timer t = new System.Windows.Forms.Timer { Interval = 4000 };
+                        t.Tick += delegate { t.Stop(); t.Dispose(); if (!btn.IsDisposed && btn.Text == "Copied") btn.Text = "Copy Device Info"; };
+                        t.Start();
+                    }
+                    catch (ExternalException) { btn.Text = "Try Again"; }
+                });
+            }
+            catch (InvalidOperationException) { }
+        });
+    }
 
     void SaveSpecs()
     {
@@ -659,7 +687,7 @@ static class App
         {
             foreach (string x in args) if (x.StartsWith("pipe:")) Hub.PipeName = x.Substring(5); Form1.TestMode = args.Contains("gametest") ? 2 : 1; Form1.TestGame = args.Contains("ingame"); Form1 f = new Form1(false); System.Windows.Forms.Timer t = new System.Windows.Forms.Timer { Interval = args.Contains("gametest") ? 55000 : args.Contains("speed") ? 32000 : args.Contains("wei") ? 140000 : args.Contains("score") ? 48000 : args.Contains("capture") ? 34000 : args.Contains("states") ? 30000 : args.Contains("rulesave") ? 44000 : args.Contains("soak") ? 250000 : args.Contains("guard") ? 170000 : args.Contains("try") ? 75000 : 20000 };
             t.Tick += delegate { t.Stop(); if (args.Contains("core")) f.TestCore(args[1] + ".core.png"); f.Shoot(args[1]); f.Close(); };
-            foreach (string x in args) if (x.StartsWith("low:")) f.TestLow(int.Parse(x.Substring(4))); if (args.Length > 2) f.Shown += delegate { if (args[2].StartsWith("live")) { f.SetView(6); f.SetLook(args[2][4] - '0', args.Length > 3 && args[3][0] == 'c' ? args[3][1] - '0' : 0); if (args.Contains("soak")) f.Soak(args[1] + ".soak.txt"); } else if (args[2] == "main") f.SetView(0); else if (args[2] == "specs") f.SetView(2); else if (args[2] == "sound") f.SetView(24); else if (args[2] == "display") { f.SetView(25); if (args.Contains("try")) Later(4000, delegate { f.TestMonitors(args[1]); }); } else if (args[2] == "mouse") { f.SetView(26); if (args.Contains("guard")) Later(4000, delegate { f.TestGuard(args[1]); }); if (args.Contains("try")) Later(4000, delegate { f.TestMouse(args[1]); }); } else if (args[2] == "gpu") f.SetView(3); else if (args[2] == "svcs") { f.SetView(11); Later(6000, f.TestPick); } else if (args[2] == "boots") { f.SetView(12); Later(6000, f.TestPick); } else if (args[2] == "tweaks") f.SetView(16); else if (args[2] == "checkup") f.SetView(21); else if (args[2] == "phoneapp") { f.SetView(23); Later(6000, f.TestPhoneApp); } else if (args[2] == "phone") { f.SetView(23); Later(4000, delegate { f.AskPhones("on"); }); Later(8000, delegate { f.AskPhones("pair"); }); } else if (args[2] == "firm") { f.SetView(22); Later(5000, f.TestFirm); } else if (args[2] == "profiles") { f.SetView(5); Later(6000, delegate { f.TestProfiles(args[1]); }); } else if (args[2] == "crashes") f.SetView(17); else if (args[2] == "drivers") f.SetView(19); else if (args[2] == "ups") { f.SetView(13); Later(3000, f.TestUps); } else if (args[2] == "trial") { f.SetView(5); Later(4000, delegate { f.TestTrials(args[1] + ".trial.png"); }); } else if (args[2] == "stale") f.SetView(20); else if (args[2] == "undo") { f.SetView(18); Later(5000, delegate { f.TestLeft(args[1] + ".left.png"); }); } else if (args[2] == "softs") f.SetView(13); else if (args[2] == "clean") f.SetView(14); else if (args[2] == "repair") { f.SetView(15); Later(3000, f.TestRepair); } else if (args[2] == "conns") { f.SetView(10); if (args.Length > 3) f.TestConns(int.Parse(args[3])); } else if (args[2] == "procs") { f.SetView(4); Later(5000, delegate { f.Choose("explorer.exe"); }); Later(12000, delegate { f.TestTasks(args[1]); f.TestMove(args[1]); f.TestWall(args[1]); f.TestLimits(args[1]); }); } else if (args[2] == "rulesave") { f.SetView(4); Later(4000, delegate { f.TestSave(args[1]); }); } else if (args[2] == "firm") { f.SetView(4); Later(5000, delegate { f.TestFirm(args[1]); }); } else if (args[2] == "states") { f.SetView(4); Later(5000, delegate { f.OpenRules(); }); Later(26000, delegate { f.TestStates(args[1]); }); } else if (args[2] == "rtss") { f.SetView(5); Later(3000, delegate { f.TestRtss(args[1], args[3]); }); } else if (args[2] == "games") f.SetView(5); else if (args[2] == "update") { f.TestUpdate(); Later(16000, delegate { using (Form d = f.TestDialog()) using (Bitmap b = new Bitmap(d.Width, d.Height)) { d.DrawToBitmap(b, new Rectangle(Point.Empty, b.Size)); b.Save(args[1] + ".dialog.png"); } f.ShowOptions(); }); } else if (args[2] == "preview") { f.SetView(5); Later(3000, f.TestPreview); } else if (args[2] == "capture") f.CaptureTest(int.Parse(args[3])); else if (args[2] == "frames") f.SelfTest(args.Length > 3 ? int.Parse(args[3]) : 0); else if (args[2] == "options") Later(18000, delegate { f.ShowOptions(); }); else if (args[2] == "net") { f.SetView(7); if (args.Contains("libre")) f.UseSite(1); if (args.Contains("speed")) Later(3000, f.RunSpeed); } else if (args[2] == "health") f.SetView(8); else if (args[2] == "score") { f.SetView(9); if (args.Contains("wei")) Later(3000, f.RunWei); else Later(3000, f.RunScore); } else { f.SetView(1); f.SetMode(int.Parse(args[2])); } };
+            foreach (string x in args) if (x.StartsWith("low:")) f.TestLow(int.Parse(x.Substring(4))); if (args.Length > 2) f.Shown += delegate { if (args[2].StartsWith("live")) { f.SetView(6); f.SetLook(args[2][4] - '0', args.Length > 3 && args[3][0] == 'c' ? args[3][1] - '0' : 0); if (args.Contains("soak")) f.Soak(args[1] + ".soak.txt"); } else if (args[2] == "main") f.SetView(0); else if (args[2] == "specs") f.SetView(2); else if (args[2] == "storage") f.SetView(27); else if (args[2] == "sound") f.SetView(24); else if (args[2] == "display") { f.SetView(25); if (args.Contains("try")) Later(4000, delegate { f.TestMonitors(args[1]); }); } else if (args[2] == "mouse") { f.SetView(26); if (args.Contains("guard")) Later(4000, delegate { f.TestGuard(args[1]); }); if (args.Contains("try")) Later(4000, delegate { f.TestMouse(args[1]); }); } else if (args[2] == "gpu") f.SetView(3); else if (args[2] == "svcs") { f.SetView(11); Later(6000, f.TestPick); } else if (args[2] == "boots") { f.SetView(12); Later(6000, f.TestPick); } else if (args[2] == "tweaks") f.SetView(16); else if (args[2] == "checkup") f.SetView(21); else if (args[2] == "phoneapp") { f.SetView(23); Later(6000, f.TestPhoneApp); } else if (args[2] == "phone") { f.SetView(23); Later(4000, delegate { f.AskPhones("on"); }); Later(8000, delegate { f.AskPhones("pair"); }); } else if (args[2] == "firm") { f.SetView(22); Later(5000, f.TestFirm); } else if (args[2] == "profiles") { f.SetView(5); Later(6000, delegate { f.TestProfiles(args[1]); }); } else if (args[2] == "crashes") f.SetView(17); else if (args[2] == "drivers") f.SetView(19); else if (args[2] == "ups") { f.SetView(13); Later(3000, f.TestUps); } else if (args[2] == "trial") { f.SetView(5); Later(4000, delegate { f.TestTrials(args[1] + ".trial.png"); }); } else if (args[2] == "stale") f.SetView(20); else if (args[2] == "undo") { f.SetView(18); Later(5000, delegate { f.TestLeft(args[1] + ".left.png"); }); } else if (args[2] == "softs") f.SetView(13); else if (args[2] == "clean") f.SetView(14); else if (args[2] == "repair") { f.SetView(15); Later(3000, f.TestRepair); } else if (args[2] == "conns") { f.SetView(10); if (args.Length > 3) f.TestConns(int.Parse(args[3])); } else if (args[2] == "procs") { f.SetView(4); Later(5000, delegate { f.Choose("explorer.exe"); }); Later(12000, delegate { f.TestTasks(args[1]); f.TestMove(args[1]); f.TestWall(args[1]); f.TestLimits(args[1]); }); } else if (args[2] == "rulesave") { f.SetView(4); Later(4000, delegate { f.TestSave(args[1]); }); } else if (args[2] == "firm") { f.SetView(4); Later(5000, delegate { f.TestFirm(args[1]); }); } else if (args[2] == "states") { f.SetView(4); Later(5000, delegate { f.OpenRules(); }); Later(26000, delegate { f.TestStates(args[1]); }); } else if (args[2] == "rtss") { f.SetView(5); Later(3000, delegate { f.TestRtss(args[1], args[3]); }); } else if (args[2] == "games") f.SetView(5); else if (args[2] == "update") { f.TestUpdate(); Later(16000, delegate { using (Form d = f.TestDialog()) using (Bitmap b = new Bitmap(d.Width, d.Height)) { d.DrawToBitmap(b, new Rectangle(Point.Empty, b.Size)); b.Save(args[1] + ".dialog.png"); } f.ShowOptions(); }); } else if (args[2] == "preview") { f.SetView(5); Later(3000, f.TestPreview); } else if (args[2] == "capture") f.CaptureTest(int.Parse(args[3])); else if (args[2] == "frames") f.SelfTest(args.Length > 3 ? int.Parse(args[3]) : 0); else if (args[2] == "options") Later(18000, delegate { f.ShowOptions(); }); else if (args[2] == "net") { f.SetView(7); if (args.Contains("libre")) f.UseSite(1); if (args.Contains("speed")) Later(3000, f.RunSpeed); } else if (args[2] == "health") f.SetView(8); else if (args[2] == "score") { f.SetView(9); if (args.Contains("wei")) Later(3000, f.RunWei); else Later(3000, f.RunScore); } else { f.SetView(1); f.SetMode(int.Parse(args[2])); } };
             if (args.Contains("small")) f.Shown += delegate { f.Size = f.MinimumSize; }; t.Start(); Application.Run(f); return;
         }
         bool first;

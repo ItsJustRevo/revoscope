@@ -64,10 +64,11 @@ fun pages(a: MainActivity): List<Entry> {
     return listOf(
         e("Hardware", "CPU Cores", "How busy each core is, and its clock", "processor usage threads", R.drawable.go_cores) { CoresPage(a) },
         e("Hardware", "System", "What's inside this PC", "specs specifications motherboard bios windows version", R.drawable.go_specs) { SpecsPage(a) },
+        e("Hardware", "Storage", "Drive health, SMART life, temps and volumes", "disk ssd nvme hdd smart partitions health space", R.drawable.go_storage) { ListPage(a, "Storage", "storage", listOf("Drives" to 1, "Volumes" to 2)) },
         e("Hardware", "Drivers", "Which drivers this PC uses, and how old they are", "", R.drawable.go_drivers) { ListPage(a, "Drivers", "drivers", listOf("Important" to 1, "Not Microsoft" to 2, "All" to 0)) },
         e("Performance", "Game Reports", "FPS and stutters from your past sessions", "history sessions captures frames", R.drawable.go_reports) { ListPage(a, "Game Reports", "reports", listOf("All" to 0, "Sessions" to 1, "Captures" to 2)) },
         e("Performance", "Capture", "Record FPS and stutters while you play", "start stop frames game", R.drawable.go_capture) { CapturePage(a) },
-        e("Performance", "Graphics & Power", "Windows' gaming settings and power plans", "game mode hdr vrr mouse balanced ultimate settings graphics power tweaks", R.drawable.go_tweaks) { ListPage(a, "Graphics & Power", "tweaks", listOf("Settings" to 1, "Power Plans" to 2)) },
+        e("Performance", "Graphics & Power", "Windows' gaming, per-app GPU settings and power plans", "game mode hdr vrr mouse balanced ultimate settings graphics power rebar sam tweaks", R.drawable.go_tweaks) { ListPage(a, "Graphics & Power", "tweaks", listOf("Settings" to 1, "Apps" to 4, "Power Plans" to 2)) },
         e("Windows", "Processes", "What's using your PC right now", "programs tasks task manager", R.drawable.go_procs) { ProcsPage(a) },
         e("Windows", "Services", "What Windows runs in the background", "", R.drawable.go_svcs) { ListPage(a, "Services", "svcs", listOf("All" to 0, "Running" to 1, "Not Microsoft" to 2)) },
         e("Windows", "Startup Apps", "What starts when you sign in to Windows", "boot autostart", R.drawable.go_boots) { ListPage(a, "Startup Apps", "boots", listOf("All" to 0, "Enabled" to 1, "Disabled" to 2)) },

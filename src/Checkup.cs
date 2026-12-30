@@ -78,6 +78,24 @@ static class Checkup
     public static bool Built(string gpu) { return Regex.IsMatch(gpu ?? "", @"Intel(?!.*Arc\(TM\) [AB]\d)|Radeon\(TM\) (\d{3}M? )?Graphics|Radeon Graphics|Radeon \d{3}M|Vega \d+ Graphics", RegexOptions.IgnoreCase); }
     public static Finding Plugged(string main, string card, bool laptop) { return card == "" || laptop ? null : Built(main) && !Built(card) ? new Finding("Screen Connection", 2, "The main screen runs on the processor's own graphics (" + main + "), not on the " + card + ".", "Plug the screen's cable into the graphics card, lower on the back of the PC, instead of the motherboard.") : new Finding("Screen Connection", 0, "The main screen runs on the " + main + "."); }
     public static bool Resizes(string card) { return Regex.IsMatch(card ?? "", @"RTX\s*(PRO\s*)?[3-9]\d{3}|RX\s*(5[5-7]\d\d|[6-9]\d{3})|Arc\(TM\)\s*[AB]\d{3}", RegexOptions.IgnoreCase); }
+    public static string RebarState(out bool? on)
+    {
+        on = null;
+        try
+        {
+            ManagementBaseObject g = Specs.Wmi("SELECT Name, PNPDeviceID FROM Win32_VideoController").Where(x => Specs.Str(x, "PNPDeviceID").StartsWith("PCI")).OrderBy(x => Built(Specs.Str(x, "Name")) ? 1 : 0).ThenByDescending(x => Specs.Vram(Specs.Str(x, "Name"))).FirstOrDefault();
+            if (g == null) return "Unknown";
+            string card = Specs.Str(g, "Name"), id = Specs.Str(g, "PNPDeviceID");
+            if (Built(card) || !Resizes(card)) return "Not supported";
+            uint d;
+            if (CM_Locate_DevNodeW(out d, id, 0) != 0) return "Unknown";
+            long win = Window(d);
+            if (win <= 0) return "Unknown";
+            on = win > 512;
+            return on.Value ? "Enabled" : "Disabled";
+        }
+        catch (Exception) { return "Unknown"; }
+    }
     public static Finding Bar(string card, long windowMb)
     {
         const string n = "Resizable BAR"; if (!Resizes(card)) return card == "" ? null : new Finding(n, 0, "The " + card + " doesn't support it, so there's nothing to turn on."); if (windowMb <= 0) return new Finding(n, 3, "Windows doesn't say how the card is reached.");

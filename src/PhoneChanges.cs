@@ -14,7 +14,7 @@ partial class Form1
     [DllImport("user32.dll", SetLastError = true)] static extern bool LockWorkStation();
     const string OnPc = "This one needs Windows' permission, so do it in RevoScope on the PC.";
 
-    static bool PhoneCanUndo(Change c) { return Can(c) && (c.Kind == "Tweak" && c.Id != "hags" || c.Kind == "Power Plan" || c.Kind == "Startup App" && !(c.Id ?? "").StartsWith("M|") || c.Kind == "Cool and Quiet"); }
+    static bool PhoneCanUndo(Change c) { return Can(c) && (c.Kind == "Tweak" && c.Id != "hags" || c.Kind == "Power Plan" || c.Kind == "Startup App" && !(c.Id ?? "").StartsWith("M|") || c.Kind == "Cool and Quiet" || c.Kind == "App Graphics"); }
 
     // the same lines as in PhoneLists.cs, and three more: what the change is aimed at, which change, and the words on its button
     Dictionary<string, object> PhoneActs(string name)
@@ -29,7 +29,24 @@ partial class Form1
         }
         else if (name == "tweaks")
         {
-            foreach (Tweak w in Tweaks.Sample()) r.Add(new object[] { w.Name, w.About, w.On == null ? "Default" : w.On.Value ? "On" : "Off", w.On == true ? 0 : 3, Lines(w.About + ".", "Takes effect: " + w.When.ToLowerInvariant(), w.On == null ? "Never changed on this PC, so Windows decides." : "", w.Admin ? OnPc : ""), 1, w.Id, w.Admin ? "" : w.On == true ? "tweak-off" : "tweak-on", w.On == true ? "Turn Off" : "Turn On" });
+            foreach (Tweak w in Tweaks.Sample())
+            {
+                string status = w.ReadOnly ? (w.Status ?? (w.On == null ? "Unknown" : w.On.Value ? "Enabled" : "Disabled")) : (w.On == null ? "Default" : w.On.Value ? "On" : "Off");
+                int lvl = w.On == true ? 0 : (w.ReadOnly && w.On == false ? 1 : 3);
+                string note = w.ReadOnly ? "Change this setting in your motherboard BIOS." : w.Admin ? OnPc : "";
+                string act = w.Admin || w.ReadOnly ? "" : w.On == true ? "tweak-off" : "tweak-on";
+                r.Add(new object[] { w.Name, w.About, status, lvl, Lines(w.About + ".", "Takes effect: " + w.When.ToLowerInvariant(), w.On == null && !w.ReadOnly ? "Never changed on this PC, so Windows decides." : "", note), 1, w.Id, act, w.On == true ? "Turn Off" : "Turn On" });
+            }
+            List<GpuInfo> gpus = AppGpu.Adapters();
+            foreach (AppGpuEntry e in AppGpu.List())
+            {
+                string gpuText = AppGpu.GpuLabel(e, gpus);
+                string shortGpu = e.Missing ? "Missing" : e.GpuPref == 2 ? "High perf" : e.GpuPref == 1 ? "Power save" : e.GpuPref == 1073741824 ? "Specific GPU" : "Default";
+                string winText = e.Windowed == null ? "Global" : e.Windowed.Value ? "On" : "Off";
+                string hdrText = e.AutoHdr == null ? "Global" : e.AutoHdr.Value ? "On" : "Off";
+                r.Add(new object[] { e.Name, Dots(gpuText, e.Missing ? "file missing" : ""), shortGpu, e.Missing ? 1 : 5,
+                    Lines("GPU: " + gpuText, "Optimizations for windowed games: " + winText, "Auto HDR: " + hdrText, "App: " + e.Key, e.Missing ? "The file is missing." : "", "Edit or remove per-app graphics rules in RevoScope on the PC."), 4, e.Key, "", "" });
+            }
             Guid now = Plans.Active(); foreach (KeyValuePair<Guid, string> p in Plans.All()) r.Add(new object[] { p.Value, "Power plan", p.Key == now ? "In use" : "", p.Key == now ? 0 : 3, p.Key == now ? "Windows uses this power plan now." : "Switches Windows to this power plan right away.", 2, p.Key.ToString(), p.Key == now ? "" : "plan", "Use" });
         }
         else   // power
@@ -50,12 +67,12 @@ partial class Form1
         int rc; if (what == "undo")
         {
             Changes.Load(); Change c = Changes.All.FirstOrDefault(x => x.Key == id); if (c == null) return "That change isn't in the list anymore."; if (c.Undone) { ok = true; return "It was already undone."; } if (!PhoneCanUndo(c)) return "Undo this one in RevoScope on the PC."; string[] p = (c.Id ?? "").Split(new[] { '|' }, 3);
-            if (c.Kind == "Tweak") rc = Tweaks.Restore(c.Id, c.Old); else if (c.Kind == "Power Plan") rc = Plans.Use(new Guid(c.Old)); else if (c.Kind == "Startup App") rc = p.Length < 3 ? 87 : Boots.Set(false, p[1], p[2], c.Old == "on"); else { if (Radeon.Card == null) rc = 2; else { Radeon.Card.Put(c.Old); rc = 0; } }
+            if (c.Kind == "Tweak") rc = Tweaks.Restore(c.Id, c.Old); else if (c.Kind == "Power Plan") rc = Plans.Use(new Guid(c.Old)); else if (c.Kind == "Startup App") rc = p.Length < 3 ? 87 : Boots.Set(false, p[1], p[2], c.Old == "on"); else if (c.Kind == "App Graphics") rc = AppGpu.Restore(c.Id, c.Old); else { if (Radeon.Card == null) rc = 2; else { Radeon.Card.Put(c.Old); rc = 0; } }
             if (rc != 0) return Why(rc); c.Undone = true; Changes.Save(); if (view == 18) ShowUndo(); if (view == 16) LoadTweaks(); phoneLists.Remove("boots"); procNudge.Set(); ok = true; PhoneDid(c.Name + " was put back"); return "";
         }
         if (what == "tweak-on" || what == "tweak-off")
         {
-            bool on = what == "tweak-on"; Tweak w = Tweaks.Sample().FirstOrDefault(x => x.Id == id); if (w == null) return "RevoScope doesn't know that setting."; if (w.Admin) return OnPc; if (w.On == on) { ok = true; return ""; } string raw = Tweaks.Raw(id); rc = Tweaks.Set(id, on); if (rc != 0) return Why(rc);
+            bool on = what == "tweak-on"; Tweak w = Tweaks.Sample().FirstOrDefault(x => x.Id == id); if (w == null) return "RevoScope doesn't know that setting."; if (w.ReadOnly) return "Change this setting in your motherboard BIOS."; if (w.Admin) return OnPc; if (w.On == on) { ok = true; return ""; } string raw = Tweaks.Raw(id); rc = Tweaks.Set(id, on); if (rc != 0) return Why(rc);
             Note("Tweak", id, w.Name, (w.On == null ? "Default" : w.On.Value ? "On" : "Off") + " to " + (on ? "On" : "Off"), raw); if (view == 16) LoadTweaks(); ok = true; PhoneDid(w.Name + " is " + (on ? "on" : "off")); return w.When == "Right away" ? "" : "Takes effect: " + w.When.ToLowerInvariant() + ".";
         }
         if (what == "plan")

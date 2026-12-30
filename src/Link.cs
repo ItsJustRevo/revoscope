@@ -41,7 +41,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Web.Script.Serialization;
 
-[assembly: AssemblyVersion("1.43.6.0")]
+[assembly: AssemblyVersion("1.44.0.0")]
 [assembly: AssemblyTitle("RevoScope phone link")]
 [assembly: AssemblyProduct("RevoScope")]
 
@@ -203,7 +203,7 @@ class Link
     static readonly string[] Starts = { "checkup", "score", "speed", "winsat", "capture" };
     static readonly string[] Displays = { "state", "brightness", "contrast", "hdr", "hz", "keep", "back" }, Mice = { "state", "dpi", "rate", "steps" };
     static readonly string[] Sounds = { "state", "device", "calls", "volume", "mute", "program-volume", "program-mute" };
-    static readonly string[] Pages = { "procs", "cores", "specs", "boots", "apps", "svcs", "drivers", "conns", "health", "crashes", "reports", "undo", "tweaks", "clean", "power" };
+    static readonly string[] Pages = { "procs", "cores", "specs", "storage", "boots", "apps", "svcs", "drivers", "conns", "health", "crashes", "reports", "undo", "tweaks", "clean", "power" };
     public const int Port = 48612; const int MaxClients = 8, PairSecs = 180, MaxWrong = 5;
     readonly Store store; readonly Readings readings = new Readings(); readonly Past past = new Past(); readonly string pipe; readonly int port; readonly IPAddress bind;
     readonly object gate = new object(); readonly Dictionary<TcpClient, string> clients = new Dictionary<TcpClient, string>(); readonly Dictionary<string, KeyValuePair<int, bool>> cells = new Dictionary<string, KeyValuePair<int, bool>>();   // cells: the battery of each phone, and whether it charges. Only kept in memory

@@ -28,9 +28,10 @@ It never changes fan speeds, voltages or clocks. It changes Windows only when yo
 - **Sensors** with current, lowest, highest and average values, and smooth graphs
 - **CPU** overall, per core and per thread, with the apps that use each core, grouped by CCD (AMD) or by P-cores and E-cores (Intel)
 - **GPU** usage, power, temperatures, clocks, fan, voltage and video memory
-- **Wireless batteries:** how full your mouse, headset or keyboard is, without the maker's app. For Razer, Logitech, SteelSeries, Corsair, HyperX, Audeze and Bluetooth. Not every model is tested yet, so [tell us](https://discord.gg/P2dc452cVe) if yours is missing. Your phone's battery shows up there too while the phone app is connected
+- **Storage:** physical drive health, SMART wear/life, temperatures, power-on time, data written, proportional partition map and mounted volumes (also on the phone app)
+- **Wireless batteries:** how full your mouse, headset or keyboard is, without the maker's app. For Razer, Logitech, SteelSeries, Corsair, HyperX, Audeze, JBL Quantum and Bluetooth. Not every model is tested yet, so [tell us](https://discord.gg/P2dc452cVe) if yours is missing. Your phone's battery shows up there too while the phone app is connected
 - **Sound:** pick your output and microphone, their volume and quality, and the volume of each program. A hotkey can switch between two outputs
-- **Display:** resolution, refresh rate, HDR, scale, brightness, color profiles and the driver of each monitor. A picture that doesn't work goes back after 15 seconds
+- **Display:** drag-to-rearrange layout, resolution, refresh rate, HDR, scale, brightness, color profiles and the driver of each monitor. A picture that doesn't work goes back after 15 seconds
 - **Mouse:** DPI, DPI button steps and polling rate without the maker's app, for the Razer Basilisk V3 Pro so far. Windows' pointer settings for every mouse
 - **Alerts** when something overheats, a wireless battery runs low, a fan or pump stops, or a program is stuck while you are away
 - **[Phone app](#phone-app)** for Android, on your home network only
@@ -69,7 +70,7 @@ It never changes fan speeds, voltages or clocks. It changes Windows only when yo
 ### Tune
 
 - **PC Checkup** finds speed your PC is losing, such as slow memory settings, Resizable BAR off or a screen below its fastest refresh rate. It only looks and changes nothing
-- **Tweaks**: Game Mode, power plans, GPU scheduling and Windows' other gaming settings in one place
+- **Graphics & Power:** Game Mode, power plans, GPU scheduling, per-app GPU preferences, Resizable BAR (SAM) status and Windows' other gaming settings in one place
 - **Stability Test** works one core at a time at its highest clock, to find an unstable Curve Optimizer value, undervolt or overclock
 - **Benchmark** for the processor, memory, drive and graphics card
 - **Move to Cores**: choose which cores an app may use, and have it remembered

@@ -13,7 +13,7 @@ using System.Text.RegularExpressions;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-class Tweak { public string Id, Name, About, When; public bool Admin; public bool? On; }   // On: null = never set, Windows decides
+class Tweak { public string Id, Name, About, When, Status; public bool Admin, ReadOnly; public bool? On; }   // On: null = never set, Windows decides
 
 static class Tweaks
 {
@@ -30,7 +30,7 @@ static class Tweaks
 
     public static List<Tweak> Sample()
     {
-        string dx = DxText(); int? hags = Num(Registry.LocalMachine, Gpu, "HwSchMode"); int[] m = new int[3]; bool got = SystemParametersInfoW(3, 0, m, 0);
+        string dx = DxText(); int? hags = Num(Registry.LocalMachine, Gpu, "HwSchMode"); int[] m = new int[3]; bool got = SystemParametersInfoW(3, 0, m, 0); bool? rebarOn; string rebarStatus = Checkup.RebarState(out rebarOn);
         return new List<Tweak> {
             new Tweak { Id = "gamemode", Name = "Game Mode", About = "Windows holds back updates and background work while you play", When = "Next game", On = Yes(Num(Registry.CurrentUser, Bar, "AutoGameModeEnabled")) ?? true },
             new Tweak { Id = "capture", Name = "Game Bar Recording", About = "Lets Xbox Game Bar record clips. Off can save a little performance if you record another way", When = "Next game", On = Yes(Num(Registry.CurrentUser, Dvr, "AppCaptureEnabled")) },
@@ -38,7 +38,8 @@ static class Tweaks
             new Tweak { Id = "windowed", Name = "Optimizations for Windowed Games", About = "Lower delay for older games (DirectX 10 and 11) in windowed and borderless mode", When = "Next game", On = Read(dx, "SwapEffectUpgradeEnable") },
             new Tweak { Id = "vrr", Name = "Variable Refresh Rate", About = "FreeSync or G-Sync for games that don't support it themselves. Needs a monitor that has it", When = "Next game", On = Read(dx, "VRROptimizeEnable") },
             new Tweak { Id = "autohdr", Name = "Auto HDR", About = "Adds HDR to older games. Only works while HDR is on for your monitor", When = "Next game", On = Read(dx, "AutoHDREnable") },
-            new Tweak { Id = "mouse", Name = "Enhance Pointer Precision", About = "Mouse acceleration. Most shooter players turn it off for steadier aim", When = "Right away", On = got ? (bool?)(m[2] != 0) : null } };
+            new Tweak { Id = "mouse", Name = "Enhance Pointer Precision", About = "Mouse acceleration. Most shooter players turn it off for steadier aim", When = "Right away", On = got ? (bool?)(m[2] != 0) : null },
+            new Tweak { Id = "rebar", Name = "Resizable BAR (SAM)", About = "Lets the CPU access all GPU VRAM at once (AMD SAM / NVIDIA ReBAR). Set in BIOS", When = "BIOS setting", ReadOnly = true, On = rebarOn, Status = rebarStatus } };
     }
     // the exact stored values, so undo can also bring back "never set"
     static string S(int? v) { return v.HasValue ? v.Value.ToString() : "-"; }
@@ -453,7 +454,7 @@ partial class Form1
         appGpuBar.Controls.AddRange(new Control[] { appGpuTitle, appGpuAdd, appGpuEdit, appGpuRemove });
         appGpuBar.Resize += delegate { LayoutAppGpuBar(); };
 
-        Panel top = new Panel { Dock = DockStyle.Top, Height = Skin.S(212), BackColor = Skin.Back };
+        Panel top = new Panel { Dock = DockStyle.Top, Height = Skin.S(238), BackColor = Skin.Back };
         tweakGrid.Dock = DockStyle.Fill; tweakGrid.Visible = true; top.Controls.Add(tweakGrid);
         appGpuGrid.Dock = DockStyle.Fill; appGpuGrid.Visible = true;
 
@@ -478,8 +479,8 @@ partial class Form1
     void WatchPlan() { if (Plans.Active() != planShown) LoadTweaks(); }   // tools like Process Lasso change the plan on their own
     void ShowTweaks()
     {
-        Fill(tweakGrid, tweaks.Select(t => t.Id).ToList(), tweaks.Select(t => new[] { t.Name, t.About, t.On == null ? "Default" : t.On.Value ? "On" : "Off", t.When }).ToList(), tweaks.Select(t => t.On == false).ToList(), tweaks.Select(t => Wrap(t.About) + (t.On == null ? "\n\nNever changed on this PC, so Windows decides." : "")).ToArray(), -1, tweakPicked);
-        Tweak p = tweaks.FirstOrDefault(t => t.Id == tweakPicked); tweakSwitch.Text = p != null && p.On != true ? "Turn On" : "Turn Off"; tweakSwitch.ForeColor = p == null || changing ? Skin.Muted : Skin.Text;
+        Fill(tweakGrid, tweaks.Select(t => t.Id).ToList(), tweaks.Select(t => new[] { t.Name, t.About, t.Status ?? (t.On == null ? "Default" : t.On.Value ? "On" : "Off"), t.When }).ToList(), tweaks.Select(t => t.On == false).ToList(), tweaks.Select(t => Wrap(t.About) + (t.ReadOnly ? "\n\nChange this setting in your motherboard BIOS." : t.On == null ? "\n\nNever changed on this PC, so Windows decides." : "")).ToArray(), -1, tweakPicked);
+        Tweak p = tweaks.FirstOrDefault(t => t.Id == tweakPicked); tweakSwitch.Text = p != null && p.ReadOnly ? "BIOS Setting" : p != null && p.On != true ? "Turn On" : "Turn Off"; tweakSwitch.ForeColor = p == null || p.ReadOnly || changing ? Skin.Muted : Skin.Text;
     }
     void ShowAppGpus()
     {
@@ -542,7 +543,7 @@ partial class Form1
     }
     void SwitchTweak()
     {
-        if (changing) return; Tweak t = tweaks.FirstOrDefault(x => x.Id == tweakPicked); if (t == null) { Message("Graphics & Power", "Pick a setting first", "Click a setting in the list, then turn it on or off."); return; } bool on = t.On != true;
+        if (changing) return; Tweak t = tweaks.FirstOrDefault(x => x.Id == tweakPicked); if (t == null) { Message("Graphics & Power", "Pick a setting first", "Click a setting in the list, then turn it on or off."); return; } if (t.ReadOnly) { Message("Graphics & Power", t.Name + " is a BIOS setting", "Windows cannot toggle Resizable BAR / AMD Smart Access Memory directly. Restart into BIOS, enable Above 4G Decoding and Resizable BAR (or Smart Access Memory), and turn CSM off."); return; } bool on = t.On != true;
         string raw = Tweaks.Raw(t.Id); Action note = delegate { Note("Tweak", t.Id, t.Name, (t.On == null ? "Default" : t.On.Value ? "On" : "Off") + " to " + (on ? "On" : "Off"), raw); };
         if (t.Admin) { Admin("Graphics & Power", "--tweak " + t.Id + " " + (on ? "on" : "off"), t.Name + " wasn't changed", note); return; } int rc = Tweaks.Set(t.Id, on); if (rc == 0) note(); LoadTweaks(); if (rc != 0) Message("Graphics & Power", t.Name + " wasn't changed", new Win32Exception(rc).Message);
     }

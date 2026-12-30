@@ -2,7 +2,7 @@
 param([switch]$Unlock)   # with the lock screen part. Needs Microsoft's C++ build tools
 $ErrorActionPreference = 'Stop'
 if (-not (Test-Path "$PSScriptRoot\downloads\lhm")) { throw 'Run Get-Dependencies.ps1 first.' }
-$ver = '1.43.5'
+$ver = '1.43.6'
 $root = $PSScriptRoot; $lhm = "$root\downloads\lhm"; $out = "$root\build"; $obj = "$root\obj"; $dist = "$root\dist"
 $csc = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 foreach ($d in $out, $obj, $dist) { if (Test-Path $d) { Remove-Item $d -Recurse -Force }; New-Item -ItemType Directory $d | Out-Null }

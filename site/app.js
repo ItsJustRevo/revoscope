@@ -383,66 +383,71 @@
   });
 
   // Non-blocking GitHub Releases latest version updater
+  // The PC app and the phone app are released separately, so each gets the newest release that has its file.
   // Uses /releases so beta prereleases resolve cleanly (skips drafts & -test tags).
-  // Keeps static v1.47.2 fallback when offline, rate-limited, or unavailable.
+  // Keeps the static fallback when offline, rate-limited, or unavailable.
   async function syncLatestRelease() {
     try {
-      const resp = await fetch('https://api.github.com/repos/ItsJustRevo/revoscope/releases?per_page=10', {
+      const resp = await fetch('https://api.github.com/repos/ItsJustRevo/revoscope/releases?per_page=50', {
         headers: { Accept: 'application/vnd.github+json' },
       });
       if (!resp.ok) return;
       const list = await resp.json();
       if (!Array.isArray(list)) return;
 
-      const data = list.find((r) => r && !r.draft && /^v\d+\.\d+\.\d+$/i.test(String(r.tag_name || '')));
-      if (!data) return;
+      const published = list.filter((r) => r && !r.draft && /^v\d+\.\d+\.\d+$/i.test(String(r.tag_name || '')));
+      const newest = (pattern) => {
+        for (const release of published) {
+          const asset = (Array.isArray(release.assets) ? release.assets : []).find((a) => pattern.test(a.name || ''));
+          if (asset) return { release, asset, version: String(release.tag_name).replace(/^v/i, '') };
+        }
+        return null;
+      };
+      const win = newest(/^RevoScope-Setup-.*\.exe$/i);
+      const apk = newest(/^RevoScope-Phone-.*\.apk$/i);
+      const setText = (id, text) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = text;
+      };
+      const hashFor = (release, name) => {
+        const match = String(release.body || '').match(new RegExp(`([0-9A-Fa-f]{64})\\s+${name}`));
+        return match ? match[1].toUpperCase() : null;
+      };
 
-      const tag = String(data.tag_name);
-      const version = tag.replace(/^v/i, '');
-      const assets = Array.isArray(data.assets) ? data.assets : [];
-      const winAsset = assets.find((a) => /^RevoScope-Setup-.*\.exe$/i.test(a.name || ''));
-      const apkAsset = assets.find((a) => /^RevoScope-Phone-.*\.apk$/i.test(a.name || ''));
-
-      document.querySelectorAll('[data-version-badge]').forEach((el) => {
-        el.textContent = `v${version}`;
-      });
-      if (data.html_url) {
-        document.querySelectorAll('[data-release-notes]').forEach((el) => {
-          el.href = data.html_url;
+      if (win) {
+        document.querySelectorAll('[data-version-badge]:not([data-version-badge="apk"])').forEach((el) => {
+          el.textContent = `v${win.version}`;
         });
-      }
-      if (winAsset && winAsset.browser_download_url) {
+        if (win.release.html_url) {
+          document.querySelectorAll('[data-release-notes]').forEach((el) => {
+            el.href = win.release.html_url;
+          });
+        }
         document.querySelectorAll('[data-download-win]').forEach((el) => {
-          el.href = winAsset.browser_download_url;
+          el.href = win.asset.browser_download_url;
         });
-        const winMeta = document.getElementById('dl-win-file');
-        if (winMeta) winMeta.textContent = winAsset.name;
-        const cmdHash = document.getElementById('cmd-win-hash');
-        if (cmdHash) cmdHash.textContent = `Get-FileHash ${winAsset.name}`;
-        const cmdAttest = document.getElementById('cmd-attest');
-        if (cmdAttest) cmdAttest.textContent = `gh attestation verify ${winAsset.name} --repo ItsJustRevo/revoscope`;
+        setText('dl-win-file', win.asset.name);
+        setText('cmd-win-hash', `Get-FileHash ${win.asset.name}`);
+        setText('cmd-attest', `gh attestation verify ${win.asset.name} --repo ItsJustRevo/revoscope`);
+        const hash = hashFor(win.release, 'RevoScope-Setup-');
+        if (hash) {
+          setText('hash-win', hash);
+          setText('hash-win-label', `Expected Windows Installer SHA-256 (v${win.version})`);
+        }
       }
-      if (apkAsset && apkAsset.browser_download_url) {
+      if (apk) {
+        document.querySelectorAll('[data-version-badge="apk"]').forEach((el) => {
+          el.textContent = `v${apk.version}`;
+        });
         document.querySelectorAll('[data-download-apk]').forEach((el) => {
-          el.href = apkAsset.browser_download_url;
+          el.href = apk.asset.browser_download_url;
         });
-        const apkMeta = document.getElementById('dl-apk-file');
-        if (apkMeta) apkMeta.textContent = apkAsset.name;
-      }
-      const body = String(data.body || '');
-      const winHashMatch = body.match(/([0-9A-Fa-f]{64})\s+RevoScope-Setup-/);
-      if (winHashMatch) {
-        const winHashEl = document.getElementById('hash-win');
-        if (winHashEl) winHashEl.textContent = winHashMatch[1].toUpperCase();
-        const winHashLabel = document.getElementById('hash-win-label');
-        if (winHashLabel) winHashLabel.textContent = `Expected Windows Installer SHA-256 (v${version})`;
-      }
-      const apkHashMatch = body.match(/([0-9A-Fa-f]{64})\s+RevoScope-Phone-/);
-      if (apkHashMatch) {
-        const apkHashEl = document.getElementById('hash-apk');
-        if (apkHashEl) apkHashEl.textContent = apkHashMatch[1].toUpperCase();
-        const apkHashLabel = document.getElementById('hash-apk-label');
-        if (apkHashLabel) apkHashLabel.textContent = `Expected Android APK SHA-256 (v${version})`;
+        setText('dl-apk-file', apk.asset.name);
+        const hash = hashFor(apk.release, 'RevoScope-Phone-');
+        if (hash) {
+          setText('hash-apk', hash);
+          setText('hash-apk-label', `Expected Android APK SHA-256 (v${apk.version})`);
+        }
       }
     } catch {
       // Silently preserve static fallback links & version

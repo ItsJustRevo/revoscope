@@ -30,7 +30,7 @@ abstract class GearPage(a: MainActivity, title: String, private val op: String) 
         addView(banner)
         addView(ScrollView(a).apply { addView(a.column().apply { setPadding(a.dp(16), 0, a.dp(16), a.dp(24)); for (v in cards) addView(v, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = a.dp(12) }) }) }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
     }
-    protected fun button(t: String, go: () -> Unit) = a.label(15f, TEXT, true).apply { text = t; gravity = Gravity.CENTER; a.press(this, a.box(0xFF2A2440.toInt(), 12)); setOnClickListener { go() } }
+    protected fun button(t: String, go: () -> Unit) = a.label(15f, TEXT, true).apply { text = t; gravity = Gravity.CENTER; a.press(this, a.box(RAISED, 12)); setOnClickListener { go() } }
     /** A name on the left and what it is now on the right. */
     protected fun choice(t: String, go: () -> Unit): Pair<LinearLayout, TextView> {
         val v = a.label(15f, ACCENT, true).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END; gravity = Gravity.END }

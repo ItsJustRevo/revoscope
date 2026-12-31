@@ -37,7 +37,7 @@ class Release(val v: String, val url: String, val notes: String) {
 /** Looks for a newer version on GitHub and says so. The browser downloads it and Android installs it, so this app needs no right to install apps:
  *  Play Protect blocks apps that ask for that. Android itself refuses an update that isn't signed with the same key. */
 object Updates {
-    private const val FEED = "https://api.github.com/repos/ItsJustRevo/revoscope/releases?per_page=10"
+    private const val FEED = "https://api.github.com/repos/ItsJustRevo/revoscope/releases?per_page=50"
     private const val FILES = "https://github.com/ItsJustRevo/revoscope/releases/download/"
     private const val DAY = 24 * 60 * 60 * 1000L
 

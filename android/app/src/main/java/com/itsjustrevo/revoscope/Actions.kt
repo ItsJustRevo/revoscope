@@ -56,7 +56,7 @@ abstract class ActionPage(a: MainActivity, title: String, about: String) : Page(
     }
     protected fun paint(t: String, on: Boolean, busy: Boolean) {
         if (button.text.toString() != t) button.text = t
-        a.press(button, a.box(if (busy) 0xFF4A3218.toInt() else if (on) ACCENT else PANEL, 12, if (busy) ACCENT else LINE)); button.isClickable = on; button.isEnabled = on
+        a.press(button, a.box(if (busy) DIM else if (on) ACCENT else PANEL, 12, if (busy) ACCENT else LINE)); button.isClickable = on; button.isEnabled = on
         button.setTextColor(if (busy) TEXT else if (on) 0xFF1B1206.toInt() else MUTED)
     }
     protected fun TextView.say(t: String) { if (text.toString() != t) text = t; visibility = if (t == "") View.GONE else View.VISIBLE }
@@ -173,6 +173,9 @@ class CapturePage(a: MainActivity) : ActionPage(a, "Capture", "Records FPS and s
         super.show(o)
     }
 
+    /** The button and what it says, for the top of the Reports tab. */
+    fun header(): List<View> = listOf(banner, button, time, note).onEach { (it.parent as? android.view.ViewGroup)?.removeView(it) }
+
     override fun tapped() = send(if (state?.optJSONObject("capture")?.optBoolean("on") == true) "stop" else "start", "capture")
 
     override fun draw(d: JSONObject) {
@@ -181,7 +184,7 @@ class CapturePage(a: MainActivity) : ActionPage(a, "Capture", "Records FPS and s
         paint(if (on) "Stop Capture" else "Start Capture", on || can, on)
         note.say(if (on) "Capturing $game" else if (can) "Ready: $game" else if (game != "") "$game is running, but its frames aren't being measured yet." else "Start a game on the PC first.")
         time.say(if (on) "${s / 60}:${(s % 60).toString().padStart(2, '0')}" else "")
-        hint.text = "When you stop, the report appears under More > Game Reports, after a few seconds."
+        hint.text = "When you stop, the report appears under Reports, after a few seconds."
 
         if (!c.has("auto")) { sessionCard.visibility = View.GONE; return }
         sessionCard.visibility = View.VISIBLE

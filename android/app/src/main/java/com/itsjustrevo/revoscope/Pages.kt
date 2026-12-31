@@ -50,7 +50,7 @@ abstract class Page(protected val a: MainActivity, val title: String) {
     /** A row of choices, one of them picked. */
     protected fun chips(names: List<String>, start: Int, pick: (Int) -> Unit): LinearLayout {
         val r = a.row().apply { setPadding(a.dp(16), 0, a.dp(16), a.dp(8)) }
-        fun paint(on: Int) { for (i in 0 until r.childCount) (r.getChildAt(i) as TextView).apply { isSelected = i == on; a.press(this, a.box(if (i == on) 0xFF4A3218.toInt() else PANEL, 12, if (i == on) ACCENT else LINE)) } }
+        fun paint(on: Int) { for (i in 0 until r.childCount) (r.getChildAt(i) as TextView).apply { isSelected = i == on; a.press(this, a.box(if (i == on) DIM else PANEL, 12, if (i == on) ACCENT else LINE)) } }
         names.forEachIndexed { i, t -> r.addView(a.label(15f, TEXT, true).apply { text = t; gravity = Gravity.CENTER; setOnClickListener { paint(i); pick(i) } }, LinearLayout.LayoutParams(0, a.dp(48), 1f).apply { if (i > 0) marginStart = a.dp(8) }) }
         paint(start)
         return r
@@ -62,10 +62,12 @@ abstract class Page(protected val a: MainActivity, val title: String) {
 fun pages(a: MainActivity): List<Entry> {
     fun e(group: String, name: String, about: String, words: String, icon: Int, make: () -> Page) = Entry(group, name, about, words, icon) { a.open(make()) }
     return listOf(
+        e("Hardware", "Sensors", "Every reading this PC has", "temperatures voltages fans clocks power", R.drawable.tab_sensors) { a.sensorsPage() },
         e("Hardware", "CPU Cores", "How busy each core is, and its clock", "processor usage threads", R.drawable.go_cores) { CoresPage(a) },
         e("Hardware", "System", "What's inside this PC", "specs specifications motherboard bios windows version", R.drawable.go_specs) { SpecsPage(a) },
         e("Hardware", "Storage", "Drive health, SMART life, temps and volumes", "disk ssd nvme hdd smart partitions health space", R.drawable.go_storage) { ListPage(a, "Storage", "storage", listOf("Drives" to 1, "Volumes" to 2)) },
         e("Hardware", "Drivers", "Which drivers this PC uses, and how old they are", "", R.drawable.go_drivers) { ListPage(a, "Drivers", "drivers", listOf("Important" to 1, "Not Microsoft" to 2, "All" to 0)) },
+        e("Performance", "Tests", "Checkup, scores and stability tests", "benchmark stress winsat", R.drawable.tab_tests) { a.testsPage() },
         e("Performance", "Game Reports", "FPS and stutters from your past sessions", "history sessions captures frames", R.drawable.go_reports) { ListPage(a, "Game Reports", "reports", listOf("All" to 0, "Sessions" to 1, "Captures" to 2)) },
         e("Performance", "Capture", "Record FPS and stutters while you play", "start stop frames game", R.drawable.go_capture) { CapturePage(a) },
         e("Performance", "Graphics & Power", "Windows' gaming, per-app GPU settings and power plans", "game mode hdr vrr mouse balanced ultimate settings graphics power rebar sam tweaks igpu integrated", R.drawable.go_tweaks) { ListPage(a, "Graphics & Power", "tweaks", listOf("Settings" to 1, "Apps" to 4, "Power Plans" to 2)) },
@@ -201,6 +203,7 @@ class ListPage(a: MainActivity, title: String, name: String, private val groups:
         addView(ListView(a).apply { divider = null; adapter = this@ListPage.adapter; setOnItemClickListener { _, _, i, _ -> tap(items[i]) } }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
     }
     init { ask = page(name) }
+    fun reload() { ask = page(source); a.reask() }
     private val source = name
     private fun tap(x: Item) {
         val b = android.app.AlertDialog.Builder(a).setTitle(x.name).setMessage(x.more).setPositiveButton("Close", null)

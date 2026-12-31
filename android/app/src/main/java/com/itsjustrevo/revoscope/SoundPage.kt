@@ -32,7 +32,7 @@ class SoundPage(a: MainActivity) : Page(a, "Sound") {
             })
         }
         val view = a.row().apply { gravity = Gravity.CENTER_VERTICAL; addView(bar, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)); addView(num, LinearLayout.LayoutParams(a.dp(52), WRAP_CONTENT)); addView(quiet, LinearLayout.LayoutParams(a.dp(76), a.dp(44)).apply { marginStart = a.dp(10) }) }
-        private fun paint() { quiet.text = if (on) "Muted" else "Mute"; quiet.contentDescription = "$name, " + quiet.text; quiet.setTextColor(if (on) 0xFF1B1206.toInt() else TEXT); a.press(quiet, a.box(if (on) HOT else 0xFF2A2440.toInt(), 12)); bar.alpha = if (on) 0.45f else 1f }
+        private fun paint() { quiet.text = if (on) "Muted" else "Mute"; quiet.contentDescription = "$name, " + quiet.text; quiet.setTextColor(if (on) 0xFF1B1206.toInt() else TEXT); a.press(quiet, a.box(if (on) HOT else RAISED, 12)); bar.alpha = if (on) 0.45f else 1f }
         fun show(v: Int, m: Boolean) {
             quiet.isEnabled = may; bar.isEnabled = may; view.alpha = if (may) 1f else 0.6f
             if (drag || SystemClock.elapsedRealtime() - held < 1500) return   // what the finger just did counts more than an older answer

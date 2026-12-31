@@ -45,7 +45,7 @@ class TestsPage(private val a: MainActivity, private val order: (JSONObject) -> 
             val can = online && state != null && !waiting && (run == "" || me && stop != "")
             button.text = if (me) stop.ifEmpty { "Running..." } else start
             button.isEnabled = can
-            a.press(button, a.box(if (me) 0xFF4A3218.toInt() else Color.TRANSPARENT, 12, if (can) ACCENT else LINE))
+            a.press(button, a.box(if (me) DIM else Color.TRANSPARENT, 12, if (can) ACCENT else LINE))
             button.isClickable = can
             button.setTextColor(if (can) TEXT else MUTED)
             val s = state

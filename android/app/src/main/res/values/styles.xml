@@ -7,4 +7,34 @@
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
+    <color name="back_EventHorizon">#0A0810</color>
+    <style name="App.EventHorizon">
+        <item name="android:windowBackground">@color/back_EventHorizon</item>
+        <item name="android:colorAccent">#FFB45C</item>
+    </style>
+    <color name="back_Chip">#090D14</color>
+    <style name="App.Chip">
+        <item name="android:windowBackground">@color/back_Chip</item>
+        <item name="android:colorAccent">#60D6DE</item>
+    </style>
+    <color name="back_Reactor">#04121A</color>
+    <style name="App.Reactor">
+        <item name="android:windowBackground">@color/back_Reactor</item>
+        <item name="android:colorAccent">#5CE2FF</item>
+    </style>
+    <color name="back_NightCity">#090D1E</color>
+    <style name="App.NightCity">
+        <item name="android:windowBackground">@color/back_NightCity</item>
+        <item name="android:colorAccent">#FFCE78</item>
+    </style>
+    <color name="back_Cluster">#151310</color>
+    <style name="App.Cluster">
+        <item name="android:windowBackground">@color/back_Cluster</item>
+        <item name="android:colorAccent">#FF8A4F</item>
+    </style>
+    <color name="back_Terminal">#030A05</color>
+    <style name="App.Terminal">
+        <item name="android:windowBackground">@color/back_Terminal</item>
+        <item name="android:colorAccent">#76FF8C</item>
+    </style>
 </resources>

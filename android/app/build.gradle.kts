@@ -13,8 +13,8 @@ android {
         applicationId = "com.itsjustrevo.revoscope"
         minSdk = 29
         targetSdk = 36
-        versionCode = 14800   // 1.47.2: major, two digits of minor, patch, and a spare digit for test builds
-        versionName = "1.48.0"
+        versionCode = 14810   // 1.47.2: major, two digits of minor, patch, and a spare digit for test builds
+        versionName = "1.48.1"
     }
     signingConfigs {
         if (signing != null) create("release") {

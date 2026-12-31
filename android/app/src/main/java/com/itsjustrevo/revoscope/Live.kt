@@ -88,12 +88,12 @@ class LivePage(private val a: MainActivity, private val dash: Boolean = false) {
     }
     fun show(every: List<Card>, hardware: List<Hw>) {
         val picture = if (!dash) null else Scene.data(every, hardware)
-        // Dashboard: wireless devices and the two temperatures. Live: everything else.
-        val cards = if (!dash) every.filter { it.title != "Wireless" }
+        // Dashboard: wireless devices and the two temperatures. Live: everything, wireless devices on top.
+        val cards = if (!dash) every
             else every.filter { it.title == "Wireless" || it.title == "CPU" || (it.title == "GPU" && !it.rows) }.map { c -> if (c.title == "Wireless") c else Card(c.title, c.about, c.stats.filter { it.name == "Temperature" }) }
         fun of(l: List<Card>) = l.flatMap { c -> c.stats.map { c to it } }
         val game = cards.firstOrNull { it.title == "Game" && !it.rows }
-        val (first, last) = cards.filter { it.rows }.partition { it.title == "Game" || (dash && it.title == "Wireless") }
+        val (first, last) = cards.filter { it.rows }.partition { it.title == "Game" || it.title == "Wireless" }
         val (dials, rest) = of(cards.filter { !it.rows && it !== game }).partition { it.second.name == "Temperature" }
         val tiles = rest.sortedBy { when (it.second.name) { "Load" -> 0; "Power" -> 1; "Clock", "Top clock" -> 2; else -> 3 } }   // CPU next to GPU
         val play = if (dash) every.firstOrNull { it.title == "Game" && !it.rows } else null   // the Dashboard's game panel, at the bottom
@@ -105,7 +105,7 @@ class LivePage(private val a: MainActivity, private val dash: Boolean = false) {
             shape = s; list.removeAllViews(); slots.clear()
             val side = if (picture != null && wide) a.column() else null; into = side ?: list
             (scene?.parent as? android.view.ViewGroup)?.removeView(scene); if (dash) (pastBox.parent as? android.view.ViewGroup)?.removeView(pastBox)
-            first.forEach { add(if (dash && it.title == "Wireless") strip(it) else rows(it)) }
+            first.forEach { add(if (it.title == "Wireless") strip(it) else rows(it)) }
             val fps = game?.let { hero(it) }
             val round = if (picture != null) emptyList() else dials.map { (c, _) -> dial(c, wide || game != null) }
             if (wide) line(listOfNotNull(fps) + round, if (fps != null) 2.7f else 1f) else { fps?.let { add(it) }; line(round) }

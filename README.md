@@ -125,7 +125,7 @@ An Android app (Android 10 or newer) that shows your PC while you're at home. It
 
 ![The phone app: Live, Display, Mouse and More](docs/phone.png)
 
-- **Dashboard** in six themes, each with a live picture of your PC, plus your wireless devices and FPS. Pick one under **Theme** in the `⋮` menu, and turn the phone sideways for a wide view
+- **Dashboard** in six themes, each with a live picture of your PC, plus your wireless devices and FPS. Pick one under **Theme** in the `⋮` menu, and turn the phone sideways for a wide view. Swipe left or right to move between tabs
 - **Live page** with your wireless devices, temperature dials, a tile for each reading, and big FPS while you play. The screen stays on while you look at it
 - **See** live readings with history graphs, processes, CPU cores, drivers, services, installed apps, crash history, network health, connections and game reports
 - **Start** PC Checkup, Stability Test, the benchmarks, a speed test or a capture

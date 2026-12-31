@@ -119,7 +119,7 @@ class MainActivity : Activity() {
         tabs = row().apply { setBackgroundColor(PANEL) }
         listOf("Dashboard" to R.drawable.tab_dash, "Live" to R.drawable.tab_live, "Reports" to R.drawable.go_reports, "More" to R.drawable.tab_more).forEachIndexed { i, (t, icon) ->
             tabs.addView((if (wide()) row() else column()).apply {
-                gravity = Gravity.CENTER; press(this, box(Color.TRANSPARENT, 12)); setOnClickListener { if (tab != i) { tab = i; draw(); slide(tabView(), 0); if (i == 2) reports.refresh() } }
+                gravity = Gravity.CENTER; press(this, box(Color.TRANSPARENT, 12)); setOnClickListener { go(i, 0) }
                 addView(ImageView(this@MainActivity).apply { setImageResource(icon) }, LinearLayout.LayoutParams(dp(24), dp(24)))
                 addView(label(13f, MUTED, true).apply { text = t; maxLines = 1; if (wide()) setPadding(dp(8), 0, 0, 0) else setPadding(0, dp(3), 0, 0) }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
             }, LinearLayout.LayoutParams(0, dp(if (wide()) 48 else 58), 1f))
@@ -141,6 +141,38 @@ class MainActivity : Activity() {
         draw()
         if (state == null) wanted(intent)
     }
+    // ---- swiping between the tabs ----
+    private var downX = 0f
+    private var downY = 0f
+    private var swipe = -1   // -1 not a swipe, 0 not known yet, 1 swiping
+    private fun go(i: Int, from: Int) { if (tab == i) return; tab = i; draw(); slide(tabView(), from); if (i == 2) reports.refresh() }
+    /** A sideways swipe moves to the next tab. Only on the four tabs themselves, not on a page opened on top of them. */
+    override fun dispatchTouchEvent(e: android.view.MotionEvent): Boolean {
+        when (e.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> {
+                downX = e.x; downY = e.y
+                val r = android.graphics.Rect()
+                swipe = if (sub == null && tabs.visibility == View.VISIBLE && body.getGlobalVisibleRect(r) && r.contains(e.x.toInt(), e.y.toInt())) 0 else -1
+            }
+            android.view.MotionEvent.ACTION_POINTER_DOWN -> if (swipe == 0) swipe = -1
+            android.view.MotionEvent.ACTION_MOVE -> if (swipe == 0) {
+                val x = kotlin.math.abs(e.x - downX); val y = kotlin.math.abs(e.y - downY); val slop = android.view.ViewConfiguration.get(this).scaledTouchSlop
+                if (y > slop && y >= x) swipe = -1
+                else if (x > slop && x > y * 1.5f) {
+                    swipe = 1
+                    // let go of whatever is under the finger, so it isn't tapped too
+                    val c = android.view.MotionEvent.obtain(e); c.action = android.view.MotionEvent.ACTION_CANCEL; super.dispatchTouchEvent(c); c.recycle()
+                }
+            }
+            android.view.MotionEvent.ACTION_UP -> if (swipe == 1) {
+                val x = e.x - downX
+                val i = tab + if (x < 0) 1 else -1
+                if (kotlin.math.abs(x) > dp(60).toFloat() && i in 0..3) go(i, if (x < 0) 1 else -1)
+            }
+        }
+        return swipe == 1 || super.dispatchTouchEvent(e)
+    }
+
     /** Keeps clear of the phone's own bars. The tabs run down to the edge of the screen. */
     private fun edges() { val on = tabs.visibility == View.VISIBLE; root.setPadding(edge[0], edge[1], edge[2], if (on) 0 else edge[3]); tabs.setPadding(dp(8), if (wide()) 0 else dp(4), dp(8), (if (wide()) 0 else dp(4)) + if (on) edge[3] else 0) }
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); wanted(i) }

@@ -15,13 +15,17 @@ const NAMES = { 'inside-the-chip': 'Inside the Chip', 'event-horizon': 'Event Ho
 // ---- simulated readings ----
 const rnd = (a, b) => a + Math.random() * (b - a), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const cores = Array.from({ length: 16 }, () => ({ u: 10, to: 10 }));
-const s = { gpu: 30, gpuTo: 30, t: 0, next: 0, ccd: [0, 0], cpuT: 55, gpuT: 40, hot: 52 };
+const s = { gpu: 30, gpuTo: 30, t: 0, next: 0, ccd: [0, 0], flow: [0, 0], bub: [], turn: 0, cpuT: 55, gpuT: 40, hot: 52 };
 let ox = 0, G = 8, info = { cpu: '', gpu: '', ccd: false, hot: false, watts: null }, to = null;
 const cols = () => Math.max(4, Math.ceil(G / 2));
 const lab = k => info.ccd ? 'CCD ' + k : 'Cores ' + k * G + '-' + (Math.min(cores.length, k * G + G) - 1);
 function groups() { s.ccd = [0, 1].map(i => { const l = cores.slice(i * G, i * G + G); return l.reduce((a, c) => a + c.u, 0) / (l.length || 1); }); }
 function step(dt) {
-  s.t += dt; if (!to) return;
+  s.t += dt;
+  s.ccd.forEach((u, i) => s.flow[i] = (s.flow[i] + dt * (.12 + u / 200)) % 1);   // the bits move step by step: load changes their speed, never their place
+  cores.forEach((c, i) => s.bub[i] = ((s.bub[i] || 0) + dt * (.16 + c.u / 260)) % 1);   // the same for the bubbles
+  s.turn += dt * (.25 + s.gpu / 45);   // and the fan rings
+  if (!to) return;
   const k = 1 - Math.exp(-dt * 5);
   cores.forEach(c => c.u += (c.to - c.u) * k);
   for (const n in to) s[n] += (to[n] - s[n]) * k;
@@ -68,7 +72,7 @@ function chip() {
   for (let gr = 0; gr < 2; gr++) for (let n = 0; n < 5; n++) {
     const p = route(gr, n); for (let q = 0; q < 3; q++) line(c.P(...p[q], -.18), c.P(...p[q + 1], -.18), '#469688', 1.3);
     const len = p.slice(1).map((v, q) => Math.abs(v[0] - p[q][0]) + Math.abs(v[1] - p[q][1])), sum = len[0] + len[1] + len[2];
-    let go = ((s.t * (.22 + s.ccd[gr] / 64) + (gr * 5 + n) * .37) % 1) * sum, q = 0; while (q < 2 && go > len[q]) go -= len[q++];
+    let go = ((s.flow[gr] + (gr * 5 + n) * .37) % 1) * sum, q = 0; while (q < 2 && go > len[q]) go -= len[q++];
     const f = len[q] ? go / len[q] : 0; oval(...c.P(p[q][0] + (p[q + 1][0] - p[q][0]) * f, p[q][1] + (p[q + 1][1] - p[q][1]) * f, -.18), 2.4, 1.8, rgb(mix(TINT[gr], [255, 255, 255], .5)));
   }
   silicon(c, 5, .35, 6.5, 4.45, .02);
@@ -132,14 +136,14 @@ function reactor() {
     box(x, y0, w, y1 - y0, 'rgba(2,10,18,.8)', 13); glow(cx, top + f / 2, w * 1.7, f / 2 + w, RT[gr].join(), .15 + .6 * Math.min(1, v / 70));
     const col = mix(RT[gr], [255, 138, 56], (v - 55) / 40), f2 = g.createLinearGradient(x, 0, x + w, 0); f2.addColorStop(0, rgb(mix(col, [4, 20, 34], .35))); f2.addColorStop(.42, rgb(mix(col, [255, 255, 255], .7))); f2.addColorStop(1, rgb(mix(col, [4, 20, 34], .35)));
     box(x + 3, top, w - 6, f, f2, 10); box(x - 2, y1 - 4, w + 4, 9, '#768e9a', 2); box(x - 2, y0 - 5, w + 4, 9, '#768e9a', 2);
-    for (let b = 0; b < 1 + v / 18; b++) { const ph2 = (s.t * (.16 + v / 260) + b * .618 + i * .37) % 1; oval(cx + (b % 2 ? -1 : 1) * 18 + Math.sin(s.t * 2 + b * 2 + i) * 3, y1 - ph2 * (y1 - py - 26), 1.6 + b % 3, 1.6 + b % 3, null, `rgba(190,236,255,${.75 * (1 - ph2)})`); }
+    for (let b = 0; b < 1 + v / 18; b++) { const ph2 = ((s.bub[i] || 0) + b * .618 + i * .37) % 1; oval(cx + (b % 2 ? -1 : 1) * 18 + Math.sin(s.t * 2 + b * 2 + i) * 3, y1 - ph2 * (y1 - py - 26), 1.6 + b % 3, 1.6 + b % 3, null, `rgba(190,236,255,${.75 * (1 - ph2)})`); }
     txt('C' + i, cx, y1 + 22, 12, '#8ab', 'center', true); txt(Math.round(v) + '%', cx, y1 + 38, 12, '#eafaff', 'center', true);
   });
   g.restore();
   const rx = 985, ry = 360, R = 178, heat = mix([176, 128, 255], [255, 150, 84], (s.hot - 55) / 45);
   oval(rx, ry, R, R, '#081822', '#2c5468', 2); oval(rx, ry, R * .7, R * .7, '#050e16', '#2c5468', 1.5);
   for (let i = 0; i < 60; i++) { const a = -Math.PI / 2 + (i + .5) * TAU / 60, on = i < s.gpu * .6, p = [rx + R * .77 * Math.cos(a), ry + R * .77 * Math.sin(a)], q = [rx + R * .93 * Math.cos(a), ry + R * .93 * Math.sin(a)]; if (on) line(p, q, rgb(heat, .28), R * .13); line(p, q, on ? rgb(mix(heat, [255, 255, 255], .25)) : '#22485c', R * (on ? .07 : .05)); }
-  const turn = s.t * (.25 + s.gpu / 45);
+  const turn = s.turn;
   for (let i = 0; i < 3; i++) { const a = turn * (i == 1 ? -.8 : 1) + i * 2.1; g.beginPath(); g.arc(rx, ry, R * (.64 - i * .045), a, a + 1.5 + s.gpu / 100); g.strokeStyle = rgb(heat, .35 + s.gpu / 180); g.lineWidth = 3 - i * .6; g.stroke(); }
   txt(deg(s.gpuT), rx, ry + 18, 74, '#eafaff', 'center', true); txt(Math.round(s.gpu) + '% busy', rx, ry + 54, 18, '#82aaba', 'center');
   txt(info.cpu, 26, 34, 15, '#82aaba', 'left', true); txt(deg(s.cpuT), 26, 90, 58, '#eafaff', 'left', true);
@@ -220,7 +224,7 @@ function reactorN() {
     const gr = i / G | 0, x = px + 20 + (i % G) * 456 / G, y0 = py + 32 + gr * 164, y1 = y0 + 90, w = Math.min(30, 240 / G), v = c.u, f = Math.max(w, (y1 - y0 - 8) * v / 100), top = y1 - 4 - f, cx = x + w / 2, col = mix(RT[gr], [255, 138, 56], (v - 55) / 40);
     box(x, y0, w, y1 - y0, 'rgba(2,10,18,.8)', 15); glow(cx, top + f / 2, w * 1.5, f / 2 + w, RT[gr].join(), .15 + .6 * Math.min(1, v / 70)); box(x + 3, top, w - 6, f, rgb(col), 12);
     box(x - 2, y1 - 4, w + 4, 8, '#768e9a', 2); box(x - 2, y0 - 4, w + 4, 8, '#768e9a', 2);
-    const p = (s.t * (.16 + v / 260) + i * .37) % 1; oval(cx + 20, y1 - p * 90, 2.4, 2.4, null, `rgba(190,236,255,${.75 * (1 - p)})`);
+    const p = ((s.bub[i] || 0) + i * .37) % 1; oval(cx + 20, y1 - p * 90, 2.4, 2.4, null, `rgba(190,236,255,${.75 * (1 - p)})`);
     txt('C' + i, cx, y1 + 22, Math.min(16, 128 / G), '#8ab', 'center', true); txt(Math.round(v) + '%', cx, y1 + 42, Math.min(17, 136 / G), '#eafaff', 'center', true);
   });
   const rx = 250, ry = 556, R = 76, heat = mix([176, 128, 255], [255, 150, 84], (s.hot - 55) / 45);

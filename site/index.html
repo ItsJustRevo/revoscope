@@ -21,6 +21,7 @@
   <meta name="theme-color" content="#070b13">
   <link rel="icon" type="image/png" href="assets/icon.png">
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="themes.css">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -43,6 +44,7 @@
       </nav>
 
       <div class="nav-actions">
+        <div class="swatches" aria-label="Site theme"><button type="button" data-scene="retro-terminal" title="retro terminal" aria-label="retro terminal theme" style="background:#76ff8c"></button><button type="button" data-scene="instrument-cluster" title="instrument cluster" aria-label="instrument cluster theme" style="background:#ff8a4f"></button><button type="button" data-scene="reactor" title="reactor" aria-label="reactor theme" style="background:#5ce2ff"></button><button type="button" data-scene="event-horizon" title="event horizon" aria-label="event horizon theme" style="background:#ffb45c"></button><button type="button" data-scene="night-city" title="night city" aria-label="night city theme" style="background:#c8aaff"></button><button type="button" data-scene="inside-the-chip" title="inside the chip" aria-label="inside the chip theme" style="background:#60d6de"></button></div>
         <a class="btn btn-ghost btn-sm" href="https://discord.gg/P2dc452cVe" target="_blank" rel="noopener noreferrer">Discord</a>
         <a class="btn btn-primary btn-sm" href="#download">Download</a>
         <button class="nav-toggle" id="nav-toggle" type="button" aria-expanded="false" aria-controls="mobile-menu" aria-label="Toggle navigation menu">
@@ -68,18 +70,13 @@
   <main id="main">
     <!-- Hero -->
     <section class="hero" id="top">
-      <div class="container">
-        <div class="hero-badge">
-          <span class="dot" aria-hidden="true"></span>
-          <span>Free &amp; Open Source (GPLv3) &bull; Windows 10/11 + Android &bull; Zero Telemetry</span>
-        </div>
-
-        <h1>Monitor Your PC. Find Every Stutter. Ditch Peripheral Bloatware.</h1>
-        <p class="hero-sub">
-          Live temperatures, fans, power, clocks, FPS and stutter diagnosis, wireless battery levels and peripheral controls, plus a local Wi-Fi Android companion app &mdash; no ads, no accounts, no tracking.
-        </p>
-
-        <div class="hero-ctas">
+      <div class="wide">
+        <div class="hero-top">
+          <div>
+            <h1>Why did it <em>stutter?</em></h1>
+            <p>RevoScope traces what held up your worst frames: a background app, a slow driver, a storage stall, heat, or the game itself. Free and open source, no ads, no accounts, no tracking.</p>
+          </div>
+          <div class="hero-ctas">
           <a class="btn btn-primary" data-download-win href="https://github.com/ItsJustRevo/revoscope/releases/download/v1.47.2/RevoScope-Setup-1.47.2.exe">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
@@ -102,84 +99,31 @@
             <span>Watch Walkthrough (9:15)</span>
           </a>
         </div>
-
-        <div class="trust-strip" aria-label="Key guarantees">
-          <span><b class="check" aria-hidden="true">&#10003;</b> Built by GitHub Actions</span>
-          <span><b class="check" aria-hidden="true">&#10003;</b> SHA-256 &amp; Attestation Verified</span>
-          <span><b class="check" aria-hidden="true">&#10003;</b> No In-Game Injection</span>
-          <span><b class="check" aria-hidden="true">&#10003;</b> No Ads or Accounts</span>
         </div>
 
-        <!-- Interactive 6-Theme Switcher -->
-        <div class="theme-stage" id="themes">
-          <div class="theme-bar" role="tablist" aria-label="Dashboard visual styles">
-            <button class="theme-btn" type="button" role="tab" aria-selected="true" data-theme="inside-the-chip">Inside the Chip</button>
-            <button class="theme-btn" type="button" role="tab" aria-selected="false" data-theme="event-horizon">Event Horizon</button>
-            <button class="theme-btn" type="button" role="tab" aria-selected="false" data-theme="reactor">Reactor</button>
-            <button class="theme-btn" type="button" role="tab" aria-selected="false" data-theme="night-city">Night City</button>
-            <button class="theme-btn" type="button" role="tab" aria-selected="false" data-theme="instrument-cluster">Instrument Cluster</button>
-            <button class="theme-btn" type="button" role="tab" aria-selected="false" data-theme="retro-terminal">Retro Terminal</button>
+        <div id="themes">
+          <div class="scene-bar" aria-label="Pick a style; the whole site changes with it">
+            <button type="button" data-scene="inside-the-chip" aria-pressed="true">Inside the Chip</button>
+            <button type="button" data-scene="event-horizon" aria-pressed="false">Event Horizon</button>
+            <button type="button" data-scene="reactor" aria-pressed="false">Reactor</button>
+            <button type="button" data-scene="night-city" aria-pressed="false">Night City</button>
+            <button type="button" data-scene="instrument-cluster" aria-pressed="false">Instrument Cluster</button>
+            <button type="button" data-scene="retro-terminal" aria-pressed="false">Retro Terminal</button>
+            <button type="button" id="scene-pause">Pause animation</button>
           </div>
-
-          <div class="theme-frame">
-            <img
-              id="theme-preview-img"
-              src="assets/live-inside-the-chip.jpg"
-              alt="RevoScope™ dashboard in the Inside the Chip style"
-              data-zoom
-              data-caption="Inside the Chip — Silicon-inspired layout with live CPU, GPU, memory, power and temperature cards."
-              width="1280"
-              height="720"
-            >
-          </div>
-
-          <div class="theme-meta">
-            <span>
-              <strong id="theme-preview-name">Inside the Chip</strong>:
-              <span id="theme-preview-desc">Silicon-inspired layout with live CPU, GPU, memory, power and temperature cards.</span>
-            </span>
-            <span class="zoom-hint">6 styles &times; 6 color schemes &bull; Click image to zoom</span>
-          </div>
+          <canvas id="live-scene" role="img" aria-label="Animated dashboard demo with simulated readings"></canvas>
+          <p class="scene-note">Demo with simulated readings. In the app, these show your own hardware. Pick a style and the whole site follows.</p>
         </div>
-      </div>
-    </section>
 
-    <!-- What's New in 1.47.2 -->
-    <section class="whats-new-wrap" aria-label="What is new in version 1.47.2">
-      <div class="container">
-        <div class="whats-new-card">
-          <div class="whats-new-head">
-            <h2>
-              <span>What&rsquo;s New in</span>
-              <span class="version-pill" data-version-badge>v1.47.2</span>
-            </h2>
-            <a data-release-notes href="https://github.com/ItsJustRevo/revoscope/releases/tag/v1.47.2" target="_blank" rel="noopener noreferrer">Full release notes &rarr;</a>
+        <div class="why">
+          <div class="why-panel">
+            <h2>An example session: click a slow frame</h2>
+            <div id="frame-strip"></div>
           </div>
-          <div class="new-grid">
-            <div class="new-item">
-              <strong>Android App Exit &amp; Alert Pause</strong>
-              <span>Exit from the &#8942; menu, More tab, Welcome screen, or Search with confirmation &mdash; stops background alerts until reopened.</span>
-            </div>
-            <div class="new-item">
-              <strong>Per-Game FPS &amp; Stutter Trends</strong>
-              <span>Charts up to the last 30 sessions per game with Average FPS, 1% Low, stutter bars, delta, and click-to-open report.</span>
-            </div>
-            <div class="new-item">
-              <strong>1-Click Share Report Card (PNG)</strong>
-              <span>Generates a 960&times;468 dark summary card with Glance ring, 1% low, stutters, display path, and Copy Image / Save PNG.</span>
-            </div>
-            <div class="new-item">
-              <strong>Compact Horizontal Bar Overlay</strong>
-              <span>Slim single-line in-game overlay with vertical dividers and an inline live frame-time sparkline.</span>
-            </div>
-            <div class="new-item">
-              <strong>Tray Quick Menu &amp; Profile Hz/Sound</strong>
-              <span>Quick capture, overlay, sound output, and power plan tray menu plus per-game Hz and audio switching with crash-safe restore.</span>
-            </div>
-            <div class="new-item">
-              <strong>Diagnosis &amp; DXGI GPU Fallback</strong>
-              <span>Automatic thermal/VRAM/RAM warnings in reports plus read-only DXGI + PDH fallback for Qualcomm/Adreno GPUs.</span>
-            </div>
+          <div class="why-panel" aria-live="polite">
+            <h2>Why it stuttered</h2>
+            <strong id="cause-title"></strong>
+            <span id="cause-body"></span>
           </div>
         </div>
       </div>
@@ -190,7 +134,7 @@
       <div class="container">
         <div class="section-head">
           <span class="eyebrow">Everything in One Lightweight App</span>
-          <h2>Built for Real Gamers, Not Marketing Charts</h2>
+          <h2>Find the Cause, Not Just the FPS Drop</h2>
           <p>RevoScope™ never changes fan speeds, voltages, or clocks. It modifies Windows only when you click something &mdash; or through a rule you set up yourself.</p>
         </div>
 
@@ -352,6 +296,47 @@
     </section>
 
     <!-- Walkthrough Video -->
+    <!-- What's New in 1.47.2 -->
+    <section class="whats-new-wrap" aria-label="What is new in version 1.47.2">
+      <div class="container">
+        <div class="whats-new-card">
+          <div class="whats-new-head">
+            <h2>
+              <span>What&rsquo;s New in</span>
+              <span class="version-pill" data-version-badge>v1.47.2</span>
+            </h2>
+            <a data-release-notes href="https://github.com/ItsJustRevo/revoscope/releases/tag/v1.47.2" target="_blank" rel="noopener noreferrer">Full release notes &rarr;</a>
+          </div>
+          <div class="new-grid">
+            <div class="new-item">
+              <strong>Android App Exit &amp; Alert Pause</strong>
+              <span>Exit from the &#8942; menu, More tab, Welcome screen, or Search with confirmation &mdash; stops background alerts until reopened.</span>
+            </div>
+            <div class="new-item">
+              <strong>Per-Game FPS &amp; Stutter Trends</strong>
+              <span>Charts up to the last 30 sessions per game with Average FPS, 1% Low, stutter bars, delta, and click-to-open report.</span>
+            </div>
+            <div class="new-item">
+              <strong>1-Click Share Report Card (PNG)</strong>
+              <span>Generates a 960&times;468 dark summary card with Glance ring, 1% low, stutters, display path, and Copy Image / Save PNG.</span>
+            </div>
+            <div class="new-item">
+              <strong>Compact Horizontal Bar Overlay</strong>
+              <span>Slim single-line in-game overlay with vertical dividers and an inline live frame-time sparkline.</span>
+            </div>
+            <div class="new-item">
+              <strong>Tray Quick Menu &amp; Profile Hz/Sound</strong>
+              <span>Quick capture, overlay, sound output, and power plan tray menu plus per-game Hz and audio switching with crash-safe restore.</span>
+            </div>
+            <div class="new-item">
+              <strong>Diagnosis &amp; DXGI GPU Fallback</strong>
+              <span>Automatic thermal/VRAM/RAM warnings in reports plus read-only DXGI + PDH fallback for Qualcomm/Adreno GPUs.</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <section class="section section-alt" id="walkthrough">
       <div class="container">
         <div class="section-head">
@@ -709,5 +694,6 @@
   </div>
 
   <script src="app.js" defer></script>
+  <script src="themes.js" defer></script>
 </body>
 </html>

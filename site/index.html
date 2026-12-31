@@ -37,6 +37,7 @@
       <nav class="nav-links" aria-label="Primary">
         <a href="#themes">Themes</a>
         <a href="#features">Features</a>
+        <a href="#android">Android</a>
         <a href="#walkthrough">Video</a>
         <a href="#devices">Devices</a>
         <a href="#security">Security</a>
@@ -58,7 +59,8 @@
     <div class="mobile-menu" id="mobile-menu">
       <a href="#themes">Themes</a>
       <a href="#features">Features</a>
-      <a href="#walkthrough">Walkthrough Video</a>
+      <a href="#android">Android App</a>
+        <a href="#walkthrough">Walkthrough Video</a>
       <a href="#devices">Supported Devices</a>
       <a href="#security">Security &amp; Anti-Cheat</a>
       <a href="#faq">FAQ</a>
@@ -85,7 +87,7 @@
             </svg>
             <span>Download for Windows</span>
           </a>
-          <a class="btn btn-secondary" data-download-apk href="https://github.com/ItsJustRevo/revoscope/releases/download/v1.48.5/RevoScope-Phone-1.48.5.apk">
+          <a class="btn btn-secondary" data-download-apk href="https://github.com/ItsJustRevo/revoscope/releases/download/v1.48.6/RevoScope-Phone-1.48.6.apk">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <rect x="7" y="2" width="10" height="20" rx="2" ry="2"/>
               <line x1="12" y1="18" x2="12.01" y2="18"/>
@@ -102,6 +104,7 @@
         </div>
 
         <div id="themes">
+          <canvas id="live-scene" role="img" aria-label="Animated dashboard demo with simulated readings"></canvas>
           <div class="scene-bar" aria-label="Pick a style; the whole site changes with it">
             <button type="button" data-scene="inside-the-chip" aria-pressed="true">Inside the Chip</button>
             <button type="button" data-scene="event-horizon" aria-pressed="false">Event Horizon</button>
@@ -111,7 +114,6 @@
             <button type="button" data-scene="retro-terminal" aria-pressed="false">Retro Terminal</button>
             <button type="button" id="scene-pause">Pause animation</button>
           </div>
-          <canvas id="live-scene" role="img" aria-label="Animated dashboard demo with simulated readings"></canvas>
           <p class="scene-note">Demo with simulated readings. In the app, these show your own hardware. Pick a style and the whole site follows.</p>
         </div>
 
@@ -252,8 +254,8 @@
             </div>
             <div class="shot-grid single">
               <figure class="shot-card contain">
-                <img src="assets/phone.png" alt="RevoScope™ Android companion app showing Live, Display, Mouse and More tabs" loading="lazy" data-zoom data-caption="RevoScope™ Android app — Live telemetry, Display, Mouse, Sound, Storage and Game Reports over local Wi-Fi.">
-                <figcaption>Android companion app &mdash; Live, Display, Mouse, Sound &amp; Game Reports</figcaption>
+                <img src="assets/phone.png" alt="RevoScope™ Android companion app showing the Dashboard, Live, Reports and More tabs" loading="lazy" data-zoom data-caption="RevoScope™ Android app — Live telemetry, Display, Mouse, Sound, Storage and Game Reports over local Wi-Fi.">
+                <figcaption>Android companion app &mdash; Dashboard, Live, Reports &amp; PC controls</figcaption>
               </figure>
             </div>
           </div>
@@ -302,14 +304,14 @@
         <div class="whats-new-card">
           <div class="whats-new-head">
             <h2>
-              <span>What&rsquo;s New in</span>
+              <span>What&rsquo;s New in PC</span>
               <span class="version-pill" data-version-badge>v1.47.2</span>
             </h2>
             <a data-release-notes href="https://github.com/ItsJustRevo/revoscope/releases/tag/v1.47.2" target="_blank" rel="noopener noreferrer">Full release notes &rarr;</a>
           </div>
           <div class="new-grid">
             <div class="new-item">
-              <strong>Android App Exit &amp; Alert Pause</strong>
+              <strong>Phone App: Exit &amp; Alert Pause</strong>
               <span>Exit from the &#8942; menu, More tab, Welcome screen, or Search with confirmation &mdash; stops background alerts until reopened.</span>
             </div>
             <div class="new-item">
@@ -332,6 +334,39 @@
               <strong>Diagnosis &amp; DXGI GPU Fallback</strong>
               <span>Automatic thermal/VRAM/RAM warnings in reports plus read-only DXGI + PDH fallback for Qualcomm/Adreno GPUs.</span>
             </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Android app -->
+    <section class="section" id="android">
+      <div class="container">
+        <div class="section-head">
+          <span class="eyebrow">Android Companion</span>
+          <h2>Your PC, on your phone</h2>
+          <p>A live second screen and remote over your home Wi-Fi. No cloud, no account.</p>
+        </div>
+        <div class="panel-split">
+          <div class="panel-copy">
+            <ul class="feature-list">
+              <li><strong>Live and alerts:</strong> temps, load, FPS, wireless batteries, and alerts for overheating, a stopped fan, or a low battery.</li>
+              <li><strong>Remote control:</strong> change volume, audio device, monitor brightness, refresh rate, HDR, and mouse DPI.</li>
+              <li><strong>Game reports:</strong> start captures, browse reports, and share them from your phone.</li>
+              <li><strong>Unlock PC (opt-in beta):</strong> unlock Windows with your fingerprint. Your password stays encrypted on the PC.</li>
+              <li><strong>Swipe between tabs</strong> and a smoother Live view (phone 1.48.5).</li>
+            </ul>
+            <div class="dl-actions" style="margin-top: 20px;">
+              <a class="btn btn-primary" data-download-apk href="https://github.com/ItsJustRevo/revoscope/releases/download/v1.48.6/RevoScope-Phone-1.48.6.apk">Download Android App <span class="version-pill" data-version-badge="apk">v1.48.6</span></a>
+              <a class="btn btn-ghost" href="#faq">Pairing Guide</a>
+            </div>
+            <p class="scene-note">Android 10 or newer. Pair once with a QR code from the PC app.</p>
+          </div>
+          <div class="shot-grid single">
+            <figure class="shot-card contain">
+              <img src="assets/phone.png" alt="RevoScope™ Android app showing the Dashboard, Live, Reports and More tabs" loading="lazy" data-zoom data-caption="RevoScope™ Android app: Dashboard, Live telemetry, Game Reports and PC controls over local Wi-Fi.">
+              <figcaption>Tap a screen to enlarge</figcaption>
+            </figure>
           </div>
         </div>
       </div>
@@ -362,7 +397,7 @@
           </div>
 
           <div class="video-pills">
-            <a class="video-pill" href="https://youtu.be/4kvnKW7lPNA" target="_blank" rel="noopener noreferrer">Full v1.46.0 Walkthrough (9:15)</a>
+            <a class="video-pill" href="https://youtu.be/4kvnKW7lPNA" target="_blank" rel="noopener noreferrer">Full Walkthrough (9:15)</a>
             <a class="video-pill" href="https://youtu.be/3lrdanKzeDk" target="_blank" rel="noopener noreferrer">96-Second Overview</a>
             <a class="video-pill" href="https://youtu.be/ClHYrcNh_QA" target="_blank" rel="noopener noreferrer">Monitors &amp; Mouse (0:47)</a>
             <a class="video-pill" href="https://youtu.be/RSr8rl-IEAk" target="_blank" rel="noopener noreferrer">Phone Sound Control (0:35)</a>
@@ -464,7 +499,7 @@
 
         <div class="verify-box">
           <div class="verify-box-head">
-            <h3>Verify Your <span data-version-badge>v1.47.2</span> Download</h3>
+            <h3>Verify Your Downloads</h3>
             <a href="https://github.com/ItsJustRevo/revoscope/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">Read SECURITY.md &rarr;</a>
           </div>
 
@@ -495,8 +530,8 @@
 
             <div class="verify-row">
               <div class="verify-code-wrap">
-                <span class="verify-label" id="hash-apk-label">Expected Android APK SHA-256 (v1.48.5)</span>
-                <code id="hash-apk">6DCD4A3D86D824ED49ECDFDA8EDEA898629297DE0952FAE9CDD673C63042B0BB</code>
+                <span class="verify-label" id="hash-apk-label">Expected Android APK SHA-256 (v1.48.6)</span>
+                <code id="hash-apk">D9AF892B29DC836A279723C7B8BBA53CCBC3D59DA6A5BD234842F1AB1A7BA596</code>
               </div>
               <button class="copy-btn" type="button" data-copy-target="hash-apk">Copy</button>
             </div>
@@ -634,7 +669,7 @@
         <div class="download-grid">
           <div class="dl-card featured">
             <h3>
-              <span>Windows 10 / 11 (64-bit)</span>
+              <span class="dl-title"><img class="dl-icon" src="assets/icon.png" alt="" width="30" height="30">Windows 10 / 11 (64-bit)</span>
               <span class="version-pill" data-version-badge>v1.47.2</span>
             </h3>
             <p>Full PC monitor, stutter finder, peripheral controls, and local Android link service. Built by GitHub Actions directly from public source.</p>
@@ -647,13 +682,13 @@
 
           <div class="dl-card">
             <h3>
-              <span>Android Companion App</span>
-              <span class="version-pill" data-version-badge="apk">v1.48.5</span>
+              <span class="dl-title"><img class="dl-icon" src="assets/icon.png" alt="" width="30" height="30">Android Companion App</span>
+              <span class="version-pill" data-version-badge="apk">v1.48.6</span>
             </h3>
             <p>Live dashboard, alerts, Sound/Display/Mouse/Keyboard controls, Game Reports, and opt-in Unlock PC. Android 10+ (PIN requires Android 11+).</p>
-            <div class="dl-meta" id="dl-apk-file">RevoScope-Phone-1.48.5.apk</div>
+            <div class="dl-meta" id="dl-apk-file">RevoScope-Phone-1.48.6.apk</div>
             <div class="dl-actions">
-              <a class="btn btn-emerald" data-download-apk href="https://github.com/ItsJustRevo/revoscope/releases/download/v1.48.5/RevoScope-Phone-1.48.5.apk">Download APK</a>
+              <a class="btn btn-primary" data-download-apk href="https://github.com/ItsJustRevo/revoscope/releases/download/v1.48.6/RevoScope-Phone-1.48.6.apk">Download APK</a>
               <a class="btn btn-ghost" href="#faq">Pairing Guide</a>
             </div>
           </div>

@@ -1403,7 +1403,25 @@ input {
   }
 }
 
+.dl-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.dl-icon {
+  width: 30px;
+  height: 30px;
+  flex: none;
+}
+
 @media (max-width: 520px) {
+  .hero-ctas .btn {
+    flex: 1 1 100%;
+    justify-content: center;
+    white-space: normal;
+  }
+
   .brand .version-pill {
     display: none;
   }
@@ -1440,4 +1458,11 @@ input {
     transition: none !important;
     animation: none !important;
   }
+}
+
+.btn-primary .version-pill {
+  background: rgba(0, 0, 0, 0.28);
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.35);
+  margin-left: 8px;
 }

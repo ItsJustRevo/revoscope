@@ -123,7 +123,7 @@ An overlay on the same screen as the game can add a few milliseconds of response
 
 An Android app (Android 10 or newer) that shows your PC while you're at home. It's optional, and phone access is off until you turn it on.
 
-![The phone app: Live, Display, Mouse and More](docs/phone.png)
+![The phone app: Dashboard, Live, Reports and More](docs/phone.png)
 
 - **Dashboard** in six themes, each with a live picture of your PC, plus your wireless devices and FPS. Pick one under **Theme** in the `⋮` menu, and turn the phone sideways for a wide view. Swipe left or right to move between tabs
 - **Live page** with your wireless devices, temperature dials, a tile for each reading, and big FPS while you play. The screen stays on while you look at it

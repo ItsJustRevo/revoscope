@@ -1,5 +1,7 @@
 # Builds the RevoScope setup file from the source in this repository.
 # It never publishes a release. The setup file is kept with the run, along with a signed record of the commit it came from.
+# Our programs and the setup file are code-signed with Microsoft Artifact Signing. No password is stored: Azure trusts
+# only this repository's main branch, and the two ids below are not secrets.
 name: Build
 
 on:
@@ -16,7 +18,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
-      id-token: write       # these two are only for the signed record
+      id-token: write       # for the Azure sign-in and the signed record
       attestations: write
     defaults:
       run:
@@ -30,8 +32,19 @@ jobs:
       - name: Download the bundled projects and check their SHA-256
         run: .\Get-Dependencies.ps1
 
-      - name: Build
-        run: .\Build.ps1 -Unlock
+      - name: Sign in to Azure for code signing
+        uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
+        with:
+          client-id: 023791ad-eb02-417b-b97d-ccfe27230ec7
+          tenant-id: a096418a-46f4-4829-bf86-32c7e90d91ee
+          allow-no-subscriptions: true
+
+      - name: Get Microsoft's signing module
+        shell: pwsh
+        run: Install-Module -Name ArtifactSigning -RequiredVersion 0.1.22 -Repository PSGallery -Scope CurrentUser -Force
+
+      - name: Build and sign
+        run: .\Build.ps1 -Unlock -Sign
 
       - name: Show the SHA-256
         run: |

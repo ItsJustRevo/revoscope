@@ -1,5 +1,6 @@
 # Builds the service, the window and the shareable setup file with the compiler built into Windows.
-param([switch]$Unlock)   # with the lock screen part. Needs Microsoft's C++ build tools
+param([switch]$Unlock,   # with the lock screen part. Needs Microsoft's C++ build tools
+      [switch]$Sign)     # sign our files. Only works in GitHub's build (src\Sign.ps1)
 $ErrorActionPreference = 'Stop'
 if (-not (Test-Path "$PSScriptRoot\downloads\lhm")) { throw 'Run Get-Dependencies.ps1 first.' }
 $ver = '1.48.4'
@@ -16,6 +17,7 @@ $pm = Get-AuthenticodeSignature "$root\downloads\PresentMon.exe"
 if ($pm.Status -ne 'Valid' -or $pm.SignerCertificate.Subject -notmatch 'CN=Intel Corporation') { throw 'PresentMon.exe signature is not valid' }
 
 $ico = "$root\src\app.ico"
+function Invoke-Sign { & pwsh -NoProfile -File "$root\src\Sign.ps1" @args; if ($LASTEXITCODE) { throw 'Signing failed' } }
 
 function New-Manifest($file, $level) {
     @"
@@ -50,10 +52,17 @@ foreach ($f in 'manifest.json', 'server/index.js') { [void][IO.Compression.ZipFi
 $z.Dispose()
 Copy-Item "$root\README.txt", "$root\LICENSE", "$root\COPYRIGHT.txt", "$root\THIRD-PARTY-NOTICES.txt", "$root\downloads\PawnIO_setup.exe", "$root\downloads\PresentMon.exe" $out
 Copy-Item "$root\licenses" "$out\licenses" -Recurse
+# our own programs are signed before they are packed; other projects' files stay as they came
+if ($Sign) {
+    $own = "$out\RevoScope.Service.exe", "$out\RevoScope.Link.exe", "$out\RevoScope.exe"
+    if ($Unlock) { $own += "$out\RevoScope.Unlock.dll" }
+    Invoke-Sign @own
+}
 # setup: everything above in one file
 [IO.Compression.ZipFile]::CreateFromDirectory($out, "$obj\payload.zip")
 $setup = "$dist\RevoScope-Setup-$ver.exe"
 Invoke-Csc "/win32manifest:$obj\admin.manifest" "/out:$setup" "/resource:$obj\payload.zip,payload.zip" /r:System.Core.dll /r:Microsoft.CSharp.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll `
     /r:System.ServiceProcess.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll "$root\src\Setup.cs"
+if ($Sign) { Invoke-Sign $setup }
 Copy-Item "$root\README.txt" $dist
 "Built $setup ($([Math]::Round((Get-Item $setup).Length / 1MB, 1)) MB) SHA256 $((Get-FileHash $setup).Hash)"

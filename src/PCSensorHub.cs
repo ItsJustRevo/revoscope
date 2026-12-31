@@ -17,7 +17,7 @@ using System.Threading;
 using LibreHardwareMonitor.Hardware;
 using Microsoft.Win32;
 
-[assembly: AssemblyVersion("1.48.4.0")]
+[assembly: AssemblyVersion("1.48.7.0")]
 [assembly: AssemblyTitle("RevoScope service")]
 [assembly: AssemblyProduct("RevoScope")]
 

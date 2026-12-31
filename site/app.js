@@ -384,7 +384,7 @@
 
   // Non-blocking GitHub Releases latest version updater
   // Uses /releases so beta prereleases resolve cleanly (skips drafts & -test tags).
-  // Keeps static v1.47.1 fallback when offline, rate-limited, or unavailable.
+  // Keeps static v1.47.2 fallback when offline, rate-limited, or unavailable.
   async function syncLatestRelease() {
     try {
       const resp = await fetch('https://api.github.com/repos/ItsJustRevo/revoscope/releases?per_page=10', {

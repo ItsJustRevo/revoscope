@@ -148,7 +148,7 @@ If the phone can't reach the PC, check that Windows treats your home network as 
 
 **How it's protected**
 
-- The app talks straight to your PC. There's no server in between, and it doesn't work from outside your network. It contacts GitHub only for its own updates.
+- The app talks straight to your PC. There's no server in between, and it doesn't work from outside your network on its own (see [using it away from home](docs/away-from-home.md) for a workaround). It contacts GitHub only for its own updates.
 - The app can't install anything itself. Your browser downloads updates, and Android refuses one that isn't signed with RevoScope's key.
 - The connection is encrypted, and the phone accepts only the PC whose code it scanned. A code works once and for three minutes.
 - Changes are off for every phone until you allow them. After that, sound, display and mouse changes work without a fingerprint. For every other change, the phone signs it with a key that its security chip only unlocks with your fingerprint, or with the phone's PIN, pattern or password if you allow that, and the PC checks that signature. The phone asks which one you want at the first change. To choose again, turn changes off and on for that phone on the PC. The PIN needs Android 11 or newer. Windows' own programs can't be ended.

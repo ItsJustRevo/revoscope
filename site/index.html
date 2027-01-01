@@ -31,7 +31,7 @@
       <a class="brand" href="#top" aria-label="RevoScope™ home">
         <img src="assets/icon.png" alt="" width="30" height="30">
         <span>RevoScope™</span>
-        <span class="version-pill" data-version-badge>v1.47.2</span>
+        <span class="version-pill" data-version-badge>v1.48.7</span>
       </a>
 
       <nav class="nav-links" aria-label="Primary">
@@ -79,7 +79,7 @@
             <p>RevoScope traces what held up your worst frames: a background app, a slow driver, a storage stall, heat, or the game itself. Free and open source, no ads, no accounts, no tracking.</p>
           </div>
           <div class="hero-ctas">
-          <a class="btn btn-primary" data-download-win href="https://github.com/ItsJustRevo/revoscope/releases/download/v1.47.2/RevoScope-Setup-1.47.2.exe">
+          <a class="btn btn-primary" data-download-win href="https://github.com/ItsJustRevo/revoscope/releases/download/v1.48.7/RevoScope-Setup-1.48.7.exe">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
               <polyline points="7 10 12 15 17 10"/>
@@ -298,21 +298,21 @@
     </section>
 
     <!-- Walkthrough Video -->
-    <!-- What's New in 1.47.2 -->
-    <section class="whats-new-wrap" aria-label="What is new in version 1.47.2">
+    <!-- What's New in 1.48.7 -->
+    <section class="whats-new-wrap" aria-label="What is new in version 1.48.7">
       <div class="container">
         <div class="whats-new-card">
           <div class="whats-new-head">
             <h2>
               <span>What&rsquo;s New in PC</span>
-              <span class="version-pill" data-version-badge>v1.47.2</span>
+              <span class="version-pill" data-version-badge>v1.48.7</span>
             </h2>
-            <a data-release-notes href="https://github.com/ItsJustRevo/revoscope/releases/tag/v1.47.2" target="_blank" rel="noopener noreferrer">Full release notes &rarr;</a>
+            <a data-release-notes href="https://github.com/ItsJustRevo/revoscope/releases/tag/v1.48.7" target="_blank" rel="noopener noreferrer">Full release notes &rarr;</a>
           </div>
           <div class="new-grid">
             <div class="new-item">
-              <strong>Phone App: Exit &amp; Alert Pause</strong>
-              <span>Exit from the &#8942; menu, More tab, Welcome screen, or Search with confirmation &mdash; stops background alerts until reopened.</span>
+              <strong>Code-Signed Windows App</strong>
+              <span>The installer and RevoScope&rsquo;s programs are now signed. Get the App and the update check are also improved.</span>
             </div>
             <div class="new-item">
               <strong>Per-Game FPS &amp; Stutter Trends</strong>
@@ -468,8 +468,7 @@
           <div class="sec-card">
             <h3>SmartScreen &amp; Code Signing</h3>
             <p>
-              RevoScope™ isn&rsquo;t code-signed yet, so Windows SmartScreen may show a <strong>Keep</strong> / <strong>More info</strong> prompt. Microsoft Artifact Signing is planned once the
-              <a href="https://ko-fi.com/itsjustrevo" target="_blank" rel="noopener noreferrer">Ko-fi goal</a> is reached.
+              RevoScope&trade; for Windows is code-signed from 1.48.7 on. Windows SmartScreen may still show a <strong>Keep</strong> / <strong>More info</strong> prompt while a new signed file builds up reputation.
             </p>
           </div>
 
@@ -505,15 +504,15 @@
             <div class="verify-row">
               <div class="verify-code-wrap">
                 <span class="verify-label">PowerShell &mdash; Verify Windows Installer SHA-256</span>
-                <code id="cmd-win-hash">Get-FileHash RevoScope-Setup-1.47.2.exe</code>
+                <code id="cmd-win-hash">Get-FileHash RevoScope-Setup-1.48.7.exe</code>
               </div>
               <button class="copy-btn" type="button" data-copy-target="cmd-win-hash">Copy</button>
             </div>
 
             <div class="verify-row">
               <div class="verify-code-wrap">
-                <span class="verify-label" id="hash-win-label">Expected Windows Installer SHA-256 (v1.47.2)</span>
-                <code id="hash-win">97A84375A7630290EB8C795BBA7F61DD408FE5C956AD858A2AEAFDB36E5EC994</code>
+                <span class="verify-label" id="hash-win-label">Expected Windows Installer SHA-256 (v1.48.7)</span>
+                <code id="hash-win">610CA175B70740AD5073CE76CDB4340E62FAFF2BFADDD300DC58E234F30E7319</code>
               </div>
               <button class="copy-btn" type="button" data-copy-target="hash-win">Copy</button>
             </div>
@@ -521,7 +520,7 @@
             <div class="verify-row">
               <div class="verify-code-wrap">
                 <span class="verify-label">GitHub CLI &mdash; Verify Signed Build Attestation</span>
-                <code id="cmd-attest">gh attestation verify RevoScope-Setup-1.47.2.exe --repo ItsJustRevo/revoscope</code>
+                <code id="cmd-attest">gh attestation verify RevoScope-Setup-1.48.7.exe --repo ItsJustRevo/revoscope</code>
               </div>
               <button class="copy-btn" type="button" data-copy-target="cmd-attest">Copy</button>
             </div>
@@ -571,7 +570,7 @@
           <details class="faq-item" open>
             <summary>Why does Windows SmartScreen or an antivirus warn when downloading?</summary>
             <div class="faq-body">
-              <p>RevoScope™ isn&rsquo;t code-signed yet, so Windows SmartScreen and heuristic scanners sometimes flag new releases. Always compare the SHA-256 hash against the Releases page and verify the GitHub Actions build attestation with <code>gh attestation verify</code>. Code signing with Microsoft Artifact Signing is planned once the Ko-fi goal is reached.</p>
+              <p>RevoScope&trade; for Windows is code-signed from 1.48.7 on, but Windows SmartScreen and heuristic scanners can still flag new files. You can compare the SHA-256 hash against the Releases page and verify the GitHub Actions build attestation with <code>gh attestation verify</code>.</p>
             </div>
           </details>
 
@@ -638,7 +637,7 @@
             <div class="faq-body">
               <p>Yes:</p>
               <ul>
-                <li><strong>Install:</strong> <code>RevoScope-Setup-1.47.2.exe /quiet [/nodriver] [/noshortcut]</code></li>
+                <li><strong>Install:</strong> <code>RevoScope-Setup-1.48.7.exe /quiet [/nodriver] [/noshortcut]</code></li>
                 <li><strong>Uninstall:</strong> <code>&quot;C:\Program Files\RevoScope\Setup.exe&quot; /uninstall /quiet [/removedriver] [/removesettings]</code></li>
               </ul>
               <p>Session reports live in <code>Documents\RevoScope\Sessions</code> and Crash History logs stay in <code>Documents\RevoScope\Readings</code> for 60 days.</p>
@@ -648,7 +647,7 @@
           <details class="faq-item">
             <summary>Is RevoScope™ really free? What license is it under?</summary>
             <div class="faq-body">
-              <p>100% free and open source under <strong>GPLv3</strong> (versions up to 1.39.0 keep MIT). Zero ads, zero subscriptions, zero accounts, zero telemetry. Optional donations on <a href="https://ko-fi.com/itsjustrevo" target="_blank" rel="noopener noreferrer">Ko-fi</a> go directly toward Microsoft Artifact Signing.</p>
+              <p>100% free and open source under <strong>GPLv3</strong> (versions up to 1.39.0 keep MIT). Zero ads, zero subscriptions, zero accounts, zero telemetry. Optional donations on <a href="https://ko-fi.com/itsjustrevo" target="_blank" rel="noopener noreferrer">Ko-fi</a> help pay for Microsoft Artifact Signing.</p>
             </div>
           </details>
         </div>
@@ -668,13 +667,13 @@
           <div class="dl-card featured">
             <h3>
               <span class="dl-title"><img class="dl-icon" src="assets/icon.png" alt="" width="30" height="30">Windows 10 / 11 (64-bit)</span>
-              <span class="version-pill" data-version-badge>v1.47.2</span>
+              <span class="version-pill" data-version-badge>v1.48.7</span>
             </h3>
             <p>Full PC monitor, stutter finder, peripheral controls, and local Android link service. Built by GitHub Actions directly from public source.</p>
-            <div class="dl-meta" id="dl-win-file">RevoScope-Setup-1.47.2.exe</div>
+            <div class="dl-meta" id="dl-win-file">RevoScope-Setup-1.48.7.exe</div>
             <div class="dl-actions">
-              <a class="btn btn-primary" data-download-win href="https://github.com/ItsJustRevo/revoscope/releases/download/v1.47.2/RevoScope-Setup-1.47.2.exe">Download Installer</a>
-              <a class="btn btn-ghost" data-release-notes href="https://github.com/ItsJustRevo/revoscope/releases/tag/v1.47.2" target="_blank" rel="noopener noreferrer">Release Notes</a>
+              <a class="btn btn-primary" data-download-win href="https://github.com/ItsJustRevo/revoscope/releases/download/v1.48.7/RevoScope-Setup-1.48.7.exe">Download Installer</a>
+              <a class="btn btn-ghost" data-release-notes href="https://github.com/ItsJustRevo/revoscope/releases/tag/v1.48.7" target="_blank" rel="noopener noreferrer">Release Notes</a>
             </div>
           </div>
 

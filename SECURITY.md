@@ -22,7 +22,7 @@ Include the RevoScope version, what component is affected (PC app, service, phon
   ```
 
 - **Android APK signing:** official phone releases are signed with RevoScope's release key (certificate SHA-256: `8fbdab96760660147a7865d84d498ae1e11a7f5fe2a9e45d8ba8a558ab84c9e7`). Android refuses updates signed with any other key.
-- **Unsigned Windows installer:** the Windows setup file isn't code-signed yet, so Windows SmartScreen or antivirus heuristics may warn on it. You can verify the attestation above or build the setup file yourself from source with `Get-Dependencies.ps1` and `Build.ps1`.
+- **Signed Windows installer:** from 1.48.7 on, the Windows setup file and RevoScope's programs are code-signed with Microsoft Artifact Signing. Windows SmartScreen or antivirus heuristics may still warn on a new file. You can verify the attestation above or build the setup file yourself from source with `Get-Dependencies.ps1` and `Build.ps1`.
 - **Third-party binaries:** `PawnIO_setup.exe`, `PresentMon.exe`, and `LibreHardwareMonitorLib` are downloaded unmodified from their official upstream releases, verified by SHA-256 in `Get-Dependencies.ps1`, and Authenticode-checked for `PawnIO_setup.exe` and `PresentMon.exe` in `Build.ps1`.
 
 ## Security design and privacy

@@ -1,4 +1,4 @@
-REVOSCOPE 1.47.2
+REVOSCOPE 1.48.7
 Shows temperatures, fans, power, clocks and voltages. It never changes fan speeds,
 voltages or clocks. Windows settings, services and files change only when you click something that says so.
 
@@ -6,9 +6,9 @@ REQUIREMENTS
   64-bit Windows 10 or 11. Nothing else to install.
 
 INSTALL
-  Run RevoScope-Setup-1.47.2.exe. The setup file is not code-signed, so Windows
-  SmartScreen may warn you: choose More info, then Run anyway, only if you got the
-  file from someone you trust.
+  Run RevoScope-Setup-1.48.7.exe. The setup file is code-signed. Windows
+  SmartScreen may still warn you: choose More info, then Run anyway, only if you got the
+  file from the RevoScope website or its GitHub releases.
 
 UPDATES
   The app looks for a newer version on GitHub shortly after it starts and every 6 hours, and shows an Update button when

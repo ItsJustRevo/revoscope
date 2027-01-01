@@ -106,7 +106,7 @@ It never changes fan speeds, voltages or clocks. It changes Windows only when yo
 
 Download the setup file from [Releases](../../releases). You need 64-bit Windows 10 or 11 and nothing else.
 
-The setup file isn't code-signed yet, so Windows SmartScreen will probably warn you. Compare the file's SHA-256 with the one on the release page, or build it yourself. See the [code signing policy](#code-signing-policy).
+The setup file is code-signed from 1.48.7 on. Windows SmartScreen may still warn while a new file builds up reputation. Compare the file's SHA-256 with the one on the release page, or build it yourself. See the [code signing policy](#code-signing-policy).
 
 ## Read this first if you play online games
 
@@ -237,7 +237,7 @@ Session reports are kept in `Documents\RevoScope\Sessions`. A log of temperature
 
 ## Code signing policy
 
-**RevoScope isn't code-signed yet.** We plan to sign it with [Microsoft Artifact Signing](https://azure.microsoft.com/products/artifact-signing), under the developer's own name. This section will say so if that changes.
+**The Windows app is code-signed** from release 1.48.7 on, with [Microsoft Artifact Signing](https://azure.microsoft.com/products/artifact-signing), under the developer's own name. The setup file and RevoScope's own programs are signed during the GitHub build. Releases 1.47.2 and older are not signed.
 
 - **Where releases come from:** every release after 1.32.0 is built by [GitHub Actions](.github/workflows/build.yml) from the source in this repository, not on a developer's PC. 1.32.0 and older were built on the developer's PC.
 - **Check it yourself:** GitHub keeps a signed record of the commit each of those files was built from. With [GitHub CLI](https://cli.github.com): `gh attestation verify RevoScope-Setup-<version>.exe --repo ItsJustRevo/revoscope`

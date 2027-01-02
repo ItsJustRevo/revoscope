@@ -19,12 +19,12 @@ using System.Windows.Forms;
 using System.Windows.Forms.Integration;
 using Microsoft.Win32;
 
-[assembly: AssemblyVersion("1.48.7.0")]
+[assembly: AssemblyVersion("1.48.8.0")]
 [assembly: AssemblyTitle("RevoScope")]
 [assembly: AssemblyProduct("RevoScope")]
 
 class Reading { public string Label, Type, Id; public double? Value, Min, Max, Avg; }
-class Hw { static readonly string[] Makers = { "Razer ", "Audeze ", "Logitech ", "SteelSeries ", "Corsair ", "HyperX ", "JBL " }; public string Name, Type, Id; public bool Charging; public string Brief { get { foreach (string m in Makers) if (Name.StartsWith(m) && Name.Length > m.Length + 2) return Name.Substring(m.Length); return Name; } } public List<Reading> Readings = new List<Reading>(); }
+class Hw { static readonly string[] Makers = { "Razer ", "Audeze ", "Logitech ", "SteelSeries ", "Corsair ", "HyperX ", "JBL " }; public string Name, Type, Id; public bool Charging, Off, CanOff; public string Brief { get { foreach (string m in Makers) if (Name.StartsWith(m) && Name.Length > m.Length + 2) return Name.Substring(m.Length); return Name; } } public List<Reading> Readings = new List<Reading>(); }
 class Snap { public bool Ready; public string Driver = ""; public long Updated; public FrameStats Frames; public CoreUse Cores; public List<Hw> Hardware = new List<Hw>(); }
 
 static class Hub
@@ -40,6 +40,18 @@ static class Hub
             while ((n = p.Read(b, 0, b.Length)) > 0) { m.Write(b, 0, n); if (b[n - 1] == 10) break; }
             if (rate > 0) { byte[] q = Encoding.ASCII.GetBytes(rate + " " + game + " " + cores + "\n"); p.Write(q, 0, q.Length); }
             return Parse(Encoding.UTF8.GetString(m.ToArray()));
+        }
+    }
+
+    // asks the service to stop reading a device, or to read it again
+    public static void Turn(string id, bool on)
+    {
+        using (NamedPipeClientStream p = new NamedPipeClientStream(".", PipeName, PipeDirection.InOut))
+        {
+            p.Connect(1500);
+            byte[] b = new byte[65536]; int n;
+            while ((n = p.Read(b, 0, b.Length)) > 0) if (b[n - 1] == 10) break;
+            byte[] q = Encoding.ASCII.GetBytes((on ? "on " : "off ") + id + "\n"); p.Write(q, 0, q.Length);
         }
     }
 
@@ -63,7 +75,7 @@ static class Hub
         foreach (object x in (IEnumerable)o["hardware"])
         {
             IDictionary<string, object> h = (IDictionary<string, object>)x;
-            Hw hw = new Hw { Name = Convert.ToString(h["name"]).Trim(), Type = Convert.ToString(h["type"]), Id = Convert.ToString(h["id"]), Charging = h.ContainsKey("charging") && Convert.ToBoolean(h["charging"]) };
+            Hw hw = new Hw { Name = Convert.ToString(h["name"]).Trim(), Type = Convert.ToString(h["type"]), Id = Convert.ToString(h["id"]), Charging = h.ContainsKey("charging") && Convert.ToBoolean(h["charging"]), Off = h.ContainsKey("off") && Convert.ToBoolean(h["off"]), CanOff = h.ContainsKey("can_off") && Convert.ToBoolean(h["can_off"]) };
             foreach (object y in (IEnumerable)h["readings"])
             {
                 IDictionary<string, object> q = (IDictionary<string, object>)y;
@@ -302,8 +314,8 @@ partial class Form1 : Form
             grid.Columns.Add(c);
         }
         grid.CellValueNeeded += CellValue; grid.CellFormatting += CellFormat;
-        grid.CellClick += delegate(object o, DataGridViewCellEventArgs e) { Toggle(e.RowIndex); };
-        grid.KeyDown += delegate(object o, KeyEventArgs e) { if (e.KeyCode == Keys.Enter && grid.CurrentCell != null) { Toggle(grid.CurrentCell.RowIndex); e.Handled = true; } };
+        grid.CellMouseClick += delegate(object o, DataGridViewCellMouseEventArgs e) { if (e.Button == MouseButtons.Left) Toggle(e.RowIndex); else if (e.Button == MouseButtons.Right) SensorMenu(e.RowIndex); };
+        grid.KeyDown += delegate(object o, KeyEventArgs e) { if (e.KeyCode == Keys.Enter && grid.CurrentCell != null) { Toggle(grid.CurrentCell.RowIndex); e.Handled = true; } else if (e.KeyCode == Keys.Apps && grid.CurrentCell != null) { SensorMenu(grid.CurrentCell.RowIndex); e.Handled = true; } };
         grid.SelectionChanged += delegate { if (!rebuilding) { Row r = Current(); if (r != null && r.R != null) { selected = r.R.Id; graphs[r.H.Type.StartsWith("Gpu") ? 1 : 0].Id = selected; ShowGraph(); } } };
 
         BuildPages(); BuildNet(); StyleSpecs();
@@ -454,7 +466,7 @@ partial class Form1 : Form
         snap = s;
         if (s.Updated != lastUpdate) { lastUpdate = s.Updated; Accumulate(s); }
         offline.Visible = false; grid.Visible = view == 0; liveHost.Visible = view == 6;
-        Hw chip = s.Hardware.FirstOrDefault(h => h.Type == "Cpu"); if (cpuView != null && chip != null) { cpuView.Model.Attach(chip); cpuView.CpuName = chip.Name; }
+        Hw chip = s.Hardware.FirstOrDefault(h => h.Type == "Cpu"); if (cpuView != null && chip != null && !chip.Off) { cpuView.Model.Attach(chip); cpuView.CpuName = chip.Name; }
         Rebuild(false); Tiles(); OnSnap(s);
         if (graphs[0].Id == null) graphs[0].Id = FirstTemp(false, "Tctl", "Package", "Core Max", "Core");
         if (graphs[1].Id == null) graphs[1].Id = FirstTemp(true, "GPU Core", "GPU");
@@ -483,7 +495,9 @@ partial class Form1 : Form
         if ((!r.Value.HasValue && h.Type != "Battery") || (r.Label == "Fullscreen FPS" && r.Max < 0)) return false;
         string q = find.Text.Trim();
         if (q.Length > 0) return (h.Name + " " + r.Label + " " + r.Type).IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0;
-        if (!hide.Checked || h.Type == "Battery") return true;
+        if (!hide.Checked) return true;
+        if (Ignored(h, r)) return false;
+        if (h.Type == "Battery") return true;
         if (r.Type == "Fan" && h.Type.StartsWith("Gpu")) return true;   // 0 RPM is normal for an idle GPU
         return r.Max.HasValue && (r.Max.Value != 0 || r.Min.Value != 0);
     }
@@ -497,8 +511,8 @@ partial class Form1 : Form
         foreach (Hw h in snap.Hardware)
         {
             List<Reading> rs = h.Readings.Where(r => Wanted(h, r)).ToList();
-            if (rs.Count == 0) continue;
-            n.Add(new Row { H = h }); sig.Append(h.Id).Append(';');
+            if (rs.Count == 0 && !(h.Off && (!searching || h.Name.IndexOf(find.Text.Trim(), StringComparison.OrdinalIgnoreCase) >= 0))) continue;
+            n.Add(new Row { H = h }); sig.Append(h.Id).Append(h.Off ? '!' : ';');
             if (collapsed.Contains(h.Id) && !searching) { sig.Append("-;"); continue; }
             foreach (Reading r in rs) { n.Add(new Row { H = h, R = r }); sig.Append(r.Id).Append(';'); }
         }
@@ -529,16 +543,44 @@ partial class Form1 : Form
     {
         if (e.RowIndex >= rows.Count) return;
         Row r = rows[e.RowIndex];
-        if (r.R == null) { e.Value = e.ColumnIndex == 0 ? (collapsed.Contains(r.H.Id) && find.Text.Trim().Length == 0 ? "\u25B8  " : "\u25BE  ") + r.H.Name : ""; return; }
+        if (r.R == null) { e.Value = e.ColumnIndex == 0 ? (collapsed.Contains(r.H.Id) && find.Text.Trim().Length == 0 ? "\u25B8  " : "\u25BE  ") + r.H.Name + (r.H.Off ? "  (not being read)" : ignored.Contains(r.H.Id) ? "  (ignored)" : "") : ""; return; }
         Acc a = null; if (useLocal) local.TryGetValue(r.R.Id, out a);
         switch (e.ColumnIndex)
         {
-            case 0: e.Value = "      " + r.R.Label + Kind(r.R.Type); break;
+            case 0: e.Value = "      " + r.R.Label + Kind(r.R.Type) + (Ignored(r.H, r.R) ? "  (ignored)" : ""); break;
             case 1: e.Value = Hub.Format(r.R.Type, r.R.Value); break;
             case 2: e.Value = Hub.Format(r.R.Type, a != null ? a.Min : r.R.Min); break;
             case 3: e.Value = Hub.Format(r.R.Type, a != null ? a.Max : r.R.Max); break;
             case 4: e.Value = Hub.Format(r.R.Type, a != null ? a.Sum / a.N : r.R.Avg); break;
         }
+    }
+
+    // ---- ignoring sensors (no alerts, hidden with Hide Unused) and turning devices off (the service stops reading them)
+    readonly HashSet<string> ignored = LoadIgnored();
+    readonly ContextMenuStrip sensorMenu = new ContextMenuStrip { ShowImageMargin = false };
+    static HashSet<string> LoadIgnored() { try { return new HashSet<string>((Registry.GetValue(@"HKEY_CURRENT_USER\Software\PCSensorHub", "Ignored", null) as string[]) ?? new string[0]); } catch { return new HashSet<string>(); } }
+    bool Ignored(Hw h, Reading r) { return ignored.Contains(r.Id) || ignored.Contains(h.Id); }
+    void Ignore(string id)
+    {
+        if (!ignored.Remove(id)) ignored.Add(id);
+        try { Registry.SetValue(@"HKEY_CURRENT_USER\Software\PCSensorHub", "Ignored", ignored.ToArray(), RegistryValueKind.MultiString); } catch { }
+        signature = null; Rebuild(false); grid.Invalidate();
+    }
+    void TurnDevice(Hw h)
+    {
+        bool on = h.Off; string id = h.Id;
+        if (!on && MessageBox.Show(this, "Stop reading " + h.Name + "?\n\nUse this if reading it causes stutter, fans changing speed or crashes. Its readings and alerts are gone until you turn it back on. This applies to everyone who uses this PC.", "RevoScope", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.OK) return;
+        System.Threading.ThreadPool.QueueUserWorkItem(delegate { try { Hub.Turn(id, on); } catch { } });
+    }
+    void SensorMenu(int i)
+    {
+        if (i < 0 || i >= rows.Count) return;
+        Row r = rows[i]; if (r.R != null) grid.CurrentCell = grid.Rows[i].Cells[0];
+        Hw h = r.H; string id = r.R != null ? r.R.Id : h.Id;
+        sensorMenu.Items.Clear(); sensorMenu.Renderer = new ToolStripProfessionalRenderer(new MenuColors()); sensorMenu.BackColor = Skin.Panel; sensorMenu.ForeColor = Skin.Text;
+        if (!h.Off) sensorMenu.Items.Add((ignored.Contains(id) ? "Stop Ignoring This " : "Ignore This ") + (r.R != null ? "Sensor" : "Device"), null, delegate { Ignore(id); });
+        if (h.CanOff) sensorMenu.Items.Add(h.Off ? "Read This Device Again" : "Stop Reading This Device", null, delegate { TurnDevice(h); });
+        if (sensorMenu.Items.Count > 0) sensorMenu.Show(Cursor.Position);
     }
 
     static string Kind(string t) { return t == "Load" ? " load" : t == "Clock" ? " clock" : t == "Control" ? " duty" : t == "Power" ? " power" : t == "Voltage" ? " voltage" : ""; }
@@ -548,6 +590,7 @@ partial class Form1 : Form
         if (e.RowIndex >= rows.Count) return;
         Row r = rows[e.RowIndex];
         if (r.R == null) { e.CellStyle.BackColor = Skin.Panel; e.CellStyle.SelectionBackColor = Skin.Panel; e.CellStyle.ForeColor = e.CellStyle.SelectionForeColor = Skin.Accent; return; }
+        if (Ignored(r.H, r.R)) { e.CellStyle.ForeColor = e.CellStyle.SelectionForeColor = Skin.Muted; return; }
         if (e.ColumnIndex == 1) e.CellStyle.ForeColor = e.CellStyle.SelectionForeColor = Skin.ForHeat(Hub.Heat(r.H, r.R));
         else if (e.ColumnIndex > 1) e.CellStyle.ForeColor = e.CellStyle.SelectionForeColor = Skin.Muted;
     }

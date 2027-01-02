@@ -3,7 +3,7 @@ param([switch]$Unlock,   # with the lock screen part. Needs Microsoft's C++ buil
       [switch]$Sign)     # sign our files. Only works in GitHub's build (src\Sign.ps1)
 $ErrorActionPreference = 'Stop'
 if (-not (Test-Path "$PSScriptRoot\downloads\lhm")) { throw 'Run Get-Dependencies.ps1 first.' }
-$ver = '1.48.7'
+$ver = '1.48.8'
 $root = $PSScriptRoot; $lhm = "$root\downloads\lhm"; $out = "$root\build"; $obj = "$root\obj"; $dist = "$root\dist"
 $csc = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 foreach ($d in $out, $obj, $dist) { if (Test-Path $d) { Remove-Item $d -Recurse -Force }; New-Item -ItemType Directory $d | Out-Null }

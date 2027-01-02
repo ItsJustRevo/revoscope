@@ -434,11 +434,11 @@ partial class Form1
         bool warm = (ct != null && ct.Value > 60) || (gt != null && gt.Value > 60);
         foreach (Hw h in s.Hardware) foreach (Reading r in h.Readings)
         {
-            if (r.Type == "Temperature") { if (For(r.Id, Hub.Heat(h, r) == 2, 10)) Tell(r.Id, "Running hot", h.Name + ": " + r.Label + " is at " + Hub.Format(r.Type, r.Value) + "."); }
+            if (Ignored(h, r)) continue; if (r.Type == "Temperature") { if (For(r.Id, Hub.Heat(h, r) == 2, 10)) Tell(r.Id, "Running hot", h.Name + ": " + r.Label + " is at " + Hub.Format(r.Type, r.Value) + "."); }
             else if (h.Type == "Battery") LowLook(h, r);
             else if (r.Type == "Fan" && h.Type == "SuperIO" && r.Value.HasValue)
             {
-                if (r.Value > 300) spun.Add(r.Id); bool pump = r.Label.IndexOf("pump", StringComparison.OrdinalIgnoreCase) >= 0;
+                if (For(r.Id + " up", r.Value > 300, 10)) spun.Add(r.Id); bool pump = r.Label.IndexOf("pump", StringComparison.OrdinalIgnoreCase) >= 0;
                 if (For(r.Id, spun.Contains(r.Id) && r.Value < 1 && (pump || warm), 8)) Tell(r.Id, r.Label + " has stopped", r.Label + " was spinning and now reads 0 RPM.");
             }
         }

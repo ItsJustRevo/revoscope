@@ -17,7 +17,7 @@ using System.Threading;
 using LibreHardwareMonitor.Hardware;
 using Microsoft.Win32;
 
-[assembly: AssemblyVersion("1.48.7.0")]
+[assembly: AssemblyVersion("1.48.8.0")]
 [assembly: AssemblyTitle("RevoScope service")]
 [assembly: AssemblyProduct("RevoScope")]
 
@@ -55,6 +55,25 @@ class Poller
     volatile string[] json = { "{\"ready\":false}" };   // the readings, cut in two where the frames go
     Thread worker; bool spd;
     DateTime lastStorage = DateTime.MinValue;
+
+    // devices the user turned off, kept for the whole PC
+    const string OffKey = @"SOFTWARE\PCSensorHub";
+    readonly object offGate = new object();
+    readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> known = new System.Collections.Concurrent.ConcurrentDictionary<string, bool>();
+    volatile HashSet<string> off = LoadOff();
+    static HashSet<string> LoadOff() { try { using (RegistryKey k = Registry.LocalMachine.OpenSubKey(OffKey)) return new HashSet<string>((k == null ? null : k.GetValue("SensorsOff") as string[]) ?? new string[0]); } catch { return new HashSet<string>(); } }
+    public void Turn(string id, bool read)
+    {
+        if (!known.ContainsKey(id)) return;
+        lock (offGate)
+        {
+            HashSet<string> n = new HashSet<string>(off);
+            if (read ? !n.Remove(id) : !n.Add(id)) return;
+            off = n;
+            try { using (RegistryKey k = Registry.LocalMachine.CreateSubKey(OffKey)) k.SetValue("SensorsOff", new List<string>(n).ToArray(), RegistryValueKind.MultiString); } catch { }
+        }
+        wake.Set();
+    }
 
     public string Json { get { string[] j = json; return j.Length < 2 ? j[0] : j[0] + Frames.Json() + j[1]; } }   // frames are as new as the question, however slowly the sensors are read
 
@@ -105,7 +124,9 @@ class Poller
     void Refresh(IHardware h, bool storage, List<IHardware> all)
     {
         bool stick = h.HardwareType == HardwareType.Memory && h.Sensors.Any(z => z.SensorType == SensorType.Temperature);   // read over a slow bus
-        if (stick ? spd : (h.HardwareType != HardwareType.Storage || storage))
+        string hid = h.Identifier.ToString(); known[hid] = true;
+        if (off.Contains(hid)) { errors.Remove(hid); cost.Remove(hid); }
+        else if (stick ? spd : (h.HardwareType != HardwareType.Storage || storage))
         {
             string key = h.Identifier.ToString();
             System.Diagnostics.Stopwatch sw = System.Diagnostics.Stopwatch.StartNew();
@@ -131,11 +152,11 @@ class Poller
         foreach (IHardware h in all)
         {
             ISensor[] sensors = h.Sensors;
-            if (sensors.Length == 0) continue;
+            bool gone = off.Contains(h.Identifier.ToString()); if (gone) sensors = new ISensor[0]; else if (sensors.Length == 0) continue;
             if (!first) b.Append(','); first = false;
             b.Append("{\"name\":").Append(Q(h.Name)).Append(",\"type\":").Append(Q(h.HardwareType.ToString()));
             double ms; cost.TryGetValue(h.Identifier.ToString(), out ms);
-            b.Append(",\"id\":").Append(Q(h.Identifier.ToString())).Append(",\"update_ms\":").Append(Num(ms)).Append(",\"readings\":[");
+            b.Append(",\"id\":").Append(Q(h.Identifier.ToString())).Append(",\"can_off\":true").Append(gone ? ",\"off\":true" : "").Append(",\"update_ms\":").Append(Num(ms)).Append(",\"readings\":[");
             bool f2 = true;
             foreach (ISensor s in sensors)
             {
@@ -245,10 +266,10 @@ class PipeHost
             if (w.AsyncWaitHandle.WaitOne(3000))
             {
                 p.EndWrite(w);
-                byte[] ask = new byte[32];   // optional: the update rate the client wants in ms, the id of a game to measure, and 1 to see which program runs on which core. Or the word phone, while the phone app is on screen. Then the client hangs up.
+                byte[] ask = new byte[256];   // optional: the update rate the client wants in ms, the id of a game to measure, and 1 to see which program runs on which core. Or the word phone, while the phone app is on screen. Then the client hangs up.
                 IAsyncResult q = p.BeginRead(ask, 0, ask.Length, null, null);
                 if (q.AsyncWaitHandle.WaitOne(3000)) { int n = p.EndRead(q), ms; string[] w2 = Encoding.ASCII.GetString(ask, 0, Math.Max(0, n)).Trim().Split(' '); int id;
-                    if (poller.Frames.Look == null) poller.Frames.Look = poller.Cores.Look; if (w2[0] == "phone") poller.Phone(); else if (int.TryParse(w2[0], out ms)) poller.Request(ms); if (w2.Length > 1 && int.TryParse(w2[1], out id) && id > 0) { poller.Frames.Want(id); poller.Rules.Playing(id); } else id = 0; if (w2.Length > 2 && w2[2] == "1") poller.Cores.Want(id); }
+                    if (poller.Frames.Look == null) poller.Frames.Look = poller.Cores.Look; if ((w2[0] == "off" || w2[0] == "on") && w2.Length == 2) poller.Turn(w2[1], w2[0] == "on"); else if (w2[0] == "phone") poller.Phone(); else if (int.TryParse(w2[0], out ms)) poller.Request(ms); if (w2.Length > 1 && int.TryParse(w2[1], out id) && id > 0) { poller.Frames.Want(id); poller.Rules.Playing(id); } else id = 0; if (w2.Length > 2 && w2[2] == "1") poller.Cores.Want(id); }
             }
         }
         catch { }
